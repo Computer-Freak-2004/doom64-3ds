@@ -1,0 +1,194 @@
+#ifndef __N3DS_H__
+#define __N3DS_H__
+
+//
+// Platform header for the Nintendo 3DS port.
+//
+// Deliberately WITHOUT libctru/citro3d includes: the engine files only see
+// this slim interface. The 3DS-specific includes stay in
+// n3ds.c, gx.c, gx_tex.c and n3ds_snd.c.
+//
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <stdint.h>
+#include <stdarg.h>
+#include <strings.h>
+#include <math.h>
+#include <ctype.h>
+
+#include "doomtype.h"
+
+// Port version, set in the Makefile (APP_VERSION)
+#ifndef PORT_VERSION
+#define PORT_VERSION "dev"
+#endif
+
+// ----------------------------------------------------------------------
+// DS relics that have no meaning on the 3DS
+// ----------------------------------------------------------------------
+#define ARM9_MAIN       main
+#define ITCM_CODE
+#define DTCM_DATA
+#define I_CheckGFX()    ((void)0)
+
+#define SHORT(x)        (x)
+#define LONG(x)         (x)
+
+// ----------------------------------------------------------------------
+// Colors (identical to libnds, so existing constants stay valid)
+//   RGB15  : 5 bits per channel, red in the lower bits (BGR555)
+//   ARGB16 : like RGB15, alpha (5 bits) from bit 15
+// ----------------------------------------------------------------------
+#define RGB15(r, g, b)      ((r) | ((g) << 5) | ((b) << 10))
+#define RGB8(r, g, b)       RGB15((r) >> 3, (g) >> 3, (b) >> 3)
+#define ARGB16(a, r, g, b)  (((a) << 15) | (r) | ((g) << 5) | ((b) << 10))
+
+// ----------------------------------------------------------------------
+// Polygon flags (same bit layout as libnds)
+// ----------------------------------------------------------------------
+#define POLY_ALPHA(n)           ((n) << 16)
+#define POLY_ID(n)              ((n) << 24)
+#define POLY_CULL_NONE          (3 << 6)
+// Hardware: bit 6 = draw back faces, bit 7 = draw front faces.
+// The name states the side that is discarded.
+#define POLY_CULL_FRONT         (1 << 6)
+#define POLY_CULL_BACK          (2 << 6)
+#define POLY_MODULATION         0
+#define POLY_FOG                (1 << 15)
+#define POLY_NEW_DEPTH          (1 << 11)
+#define POLY_DEPTHTEST_EQUAL    (1 << 14)
+
+// ----------------------------------------------------------------------
+// Keys. The engine still uses the DS key layout; n3ds.c
+// translates 3DS input (D-Pad, Circle Pad, C-Stick, ZL/ZR) into these bits.
+// ----------------------------------------------------------------------
+#define DKEY_A          (1 << 0)
+#define DKEY_B          (1 << 1)
+#define DKEY_SELECT     (1 << 2)
+#define DKEY_START      (1 << 3)
+#define DKEY_RIGHT      (1 << 4)
+#define DKEY_LEFT       (1 << 5)
+#define DKEY_UP         (1 << 6)
+#define DKEY_DOWN       (1 << 7)
+#define DKEY_R          (1 << 8)
+#define DKEY_L          (1 << 9)
+#define DKEY_X          (1 << 10)
+#define DKEY_Y          (1 << 11)
+#define DKEY_RUN        (1 << 16)   // additionally: run without "use"
+
+// ----------------------------------------------------------------------
+// Platform functions
+// ----------------------------------------------------------------------
+void        I_Init(void);
+void        I_Shutdown(void);
+void        I_Error(const char *s, ...);
+void        I_Quit(void);
+void        I_Printf(const char *s, ...);
+void        I_PrintWait(const char *s, ...);
+void        I_Log(const char *s, ...);
+void        I_StartTic(void);
+int         I_GetTime(void);
+int         I_GetTimeMS(void);
+extern unsigned long long dbg_tk[4];   // 0 TexInit, 1 TexUpload, 2 Sound, 3 File
+extern int dbg_n[4];
+unsigned long long I_GetSysTick(void);   // 268.11 MHz
+void        I_Sleep(uint32 ms);
+int         I_GetTimeTicks(void);
+dboolean    I_MainLoopRunning(void);
+
+void        I_StartFrame(void);
+void        I_FinishFrame(void);
+
+const char* I_FilePath(const char* file);
+int         I_ReadFile(char const* name, byte** buffer);
+long        I_FileLength(FILE *handle);
+int         I_FileExists(char *filename);
+
+// Analog input (-1.0 .. 1.0), evaluated by G_BuildTiccmd
+typedef struct
+{
+    float   move_x;     // Circle Pad  (strafe)
+    float   move_y;     // Circle Pad  (forward/back)
+    float   look_x;     // C-Stick     (turn)
+    float   look_y;
+} analog_t;
+
+extern analog_t i_analog;
+
+// Timing for the developer statistics (devparm)
+void        I_TimingStart(void);
+int         I_TimingEnd(void);
+#define cpuStartTiming(n)       I_TimingStart()
+#define cpuEndTiming()          I_TimingEnd()
+#define timerTicks2msec(x)      (x)
+
+// Bottom screen half: automap (native 320x240, 8 bit)
+#define BGMAIN_WIDTH     320
+#define BGMAIN_HEIGHT    240
+
+extern byte bg_buffer[BGMAIN_WIDTH * BGMAIN_HEIGHT];
+
+static inline void I_PlotSubBGPixel(int x, int y, int c)
+{
+    bg_buffer[(y * BGMAIN_WIDTH) + x] = c;
+}
+
+void        I_SetSubPalette(int index, int r, int g, int b);
+void        I_RefreshBG(int update);
+void        I_ClearSubBG(void);
+dboolean    I_DmaBGBusy(void);
+
+// Loading screen (blocking, renders a frame immediately)
+void        I_ShowLoading(const byte* indexed, int w, int h, const uint16* pal,
+                          int x, int y);
+
+// Audio (n3ds_snd.c)
+void        I_SoundInit(void);
+void        I_SoundShutdown(void);
+int         SoundReady(void);
+void        I_MusicInit(void);
+void        I_MusicPlay(const void* midi, int length);
+void        I_MusicStop(void);
+void        I_MusicPump(void);
+void        I_MusicSetVolume(float percent);
+void        I_MusicShutdown(void);
+int         I_SoundPlay(int sfx_id, const void* pcm16, int bytes, int rate,
+                        int volume, int pan, dboolean loop);
+void        I_SoundKill(int handle);
+
+// libnds helper functions used by the engine
+#define SCREEN_WIDTH    256
+#define SCREEN_HEIGHT   192
+
+#define stricmp         strcasecmp
+#define strnicmp        strncasecmp
+
+static inline int div32(int num, int den)
+{
+    return num / den;
+}
+
+static inline unsigned sqrt32(unsigned a)
+{
+    return (unsigned)sqrt((double)a);
+}
+
+// libnds: fixed-point division (20.12)
+static inline int divf32(int num, int den)
+{
+    return (int)((((int64_t)num) << 12) / den);
+}
+
+static inline uint16_t I_Swap16(uint16_t x)
+{
+    return (uint16_t)((x << 8) | (x >> 8));
+}
+
+static inline uint32_t I_Swap32(uint32_t x)
+{
+    return ((x << 24) | ((x << 8) & 0x00FF0000) | ((x >> 8) & 0x0000FF00) | (x >> 24));
+}
+
+#endif // __N3DS_H__

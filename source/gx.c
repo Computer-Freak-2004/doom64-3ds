@@ -1,0 +1,1259 @@
+//
+// gx.c - immediate-mode layer on citro3d (PICA200)
+//
+// Sequence per frame:
+//   GX_BeginFrame()            clear buffers
+//   GX_Begin3D/2D/Bottom()     new "pass" (matrix + target display)
+//   GX_Begin ... GX_End        collect vertices, bundle them into draw blocks
+//   GX_EndFrame()              C3D_FrameBegin, clear, draw all passes
+//
+// The 3D geometry stays in Doom coordinates (1 unit = 1/1024 GL unit,
+// exactly as on the DS: fixed 16.16 >> 26). Transparent 3D polygons are drawn
+// after all opaque ones (as on the DS).
+//
+
+#include <math.h>
+#include <string.h>
+#include <stdlib.h>
+
+#include "gx_priv.h"
+#include "n3ds.h"
+
+#include "gx_shbin.h"
+
+// ----------------------------------------------------------------------
+// Constants
+// ----------------------------------------------------------------------
+
+#define GX_MAX_VERTS        200000
+#define GX_MAX_RECORDS      12288
+#define GX_MAX_PASSES       256
+
+#define GX_WORLD_K          (1.0f / 67108864.0f)    // Fixed 16.16 -> GL (1/2^26)
+#define GX_MAPUNIT_K        (1.0f / 1024.0f)        // map points -> GL
+
+#define GX_NEAR             0.002f
+#define GX_FAR              24.0f
+
+#define DISPLAY_TRANSFER_FLAGS \
+    (GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(0) | GX_TRANSFER_RAW_COPY(0) | \
+    GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGB8) | \
+    GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO))
+
+#define PF_CULL_MASK        (3 << 6)
+
+typedef struct
+{
+    float   x, y, z;
+    float   u, v;
+    u8      r, g, b, a;
+} gxvtx_t;
+
+typedef struct
+{
+    u32         first;
+    u32         count;
+    gxtex_t*    tex;
+    u32         polyflags;      // masked, without alpha
+    u16         texflags;
+    u8          pass;
+    u8          blend;
+    u8          defer;
+} gxrec_t;
+
+typedef struct
+{
+    u8          target;         // 0 = top, 1 = bottom
+    u8          is3d;
+    u8          hud;            // 1 = 2D pass without scaling (HUD, weapon)
+    u8          kind;           // 0 = 3D, 1 = 2D (virtual 256x192), 2 = sky plane
+    C3D_Mtx     mtx;
+    float       ox, oy, sc;     // mapping virtual 256x192 -> target pixels
+    float       w, h;           // target size
+} gxpass_t;
+
+// ----------------------------------------------------------------------
+// State
+// ----------------------------------------------------------------------
+
+u32     gx_frame = 0;
+int     gx_stat_verts = 0;
+int     gx_stat_batches = 0;
+int     gx_prev_verts = 0;
+int     gx_prev_batches = 0;
+unsigned long long gx_tk[4];     // ticks: flush, FrameBegin (wait time), draw commands, FrameEnd
+
+static C3D_RenderTarget*    tgt_top = NULL;
+static C3D_RenderTarget*    tgt_bot = NULL;
+
+static DVLB_s*              vsh_dvlb = NULL;
+static shaderProgram_s      vsh_prog;
+static int                  uloc_proj = -1;
+
+static gxvtx_t*             vbuf = NULL;        // buffer of the current frame
+static gxvtx_t*             vbuf_base = NULL;   // 2 buffers (the GPU may still be reading the previous frame)
+static int                  vcount = 0;
+static int                  vstart = 0;
+static int                  voverflow = 0;
+
+static gxrec_t              recs[GX_MAX_RECORDS];
+static int                  nrecs = 0;
+
+static gxpass_t             passes[GX_MAX_PASSES];
+static int                  npasses = 0;
+static int                  curpass = -1;
+
+// State of the current vertex input
+static u32                  cur_poly = POLY_ALPHA(31) | POLY_CULL_NONE;
+static gxtex_t*             cur_tex = NULL;
+static int                  cur_texflags = 0;
+static float                cur_tw = 1.0f, cur_th = 1.0f;
+static u8                   cur_r = 255, cur_g = 255, cur_b = 255, cur_a = 255;
+static float                cur_u = 0, cur_v = 0;
+static int                  cur_prim = GX_TRIANGLES;
+static int                  prim_n = 0;
+static gxvtx_t              prim_v[3];
+
+static float                fov_y = 74.0f;
+static u32                  clear_color = 0x000000FF;
+
+// Fog
+static int                  fog_on = 0;
+static int                  fog_near = -1;
+static u32                  fog_color = 0;
+static C3D_FogLut           fog_lut;
+
+// ----------------------------------------------------------------------
+// Helper functions
+// ----------------------------------------------------------------------
+
+static inline u8 Expand5(u32 v)
+{
+    v &= 31;
+    return (u8)((v << 3) | (v >> 2));
+}
+
+static void SetCurrentColor15(u32 c)
+{
+    cur_r = Expand5(c);
+    cur_g = Expand5(c >> 5);
+    cur_b = Expand5(c >> 10);
+}
+
+static void UpdateAlpha(void)
+{
+    u32 a = (cur_poly >> 16) & 31;
+
+    if(a == 0 || a >= 31)
+        cur_a = 255;
+    else
+        cur_a = (u8)((a * 255) / 31);
+}
+
+// DS fog: computes the fog strength (0..1) for a view depth z (GL units)
+static float DSFogAmount(float z, int nearparam)
+{
+    const float n = 0.002f, f = 1000.0f;
+    float zndc, d, d0, idx, v;
+    int i;
+
+    if(z < n)
+        z = n;
+
+    zndc = ((f + n) / (f - n)) - ((2.0f * f * n) / ((f - n) * z));
+    d = (zndc + 1.0f) * 0.5f * 32767.0f;
+    d0 = 32767.0f - ((float)(1000 - nearparam) * 10.0f);
+
+    idx = (d - d0) / 8.0f;      // step width 0x400 >> 7
+
+    if(idx <= 0.0f)
+        return 0.0f;
+
+    if(idx >= 31.0f)
+        return 127.0f / 128.0f;
+
+    i = (int)idx;
+
+    // table: i*4 (i < 31), entry 31 = 0x7F, linearly interpolated
+    v = (float)(i * 4) + ((idx - (float)i) * 4.0f);
+
+    if(i >= 30)
+        v = 120.0f + ((idx - 30.0f) * 7.0f);
+
+    return v / 128.0f;
+}
+
+static void BuildFogLut(int nearparam)
+{
+    float data[256];
+    int i;
+
+    for(i = 0; i <= 128; i++)
+    {
+        float depth = (float)i / 128.0f;
+        // citro3d: depth 0 = far, 1 = near
+        float z = (GX_FAR * GX_NEAR) / ((depth * (GX_FAR - GX_NEAR)) + GX_NEAR);
+        float t = 1.0f - DSFogAmount(z, nearparam);
+
+        if(i < 128)
+            data[i] = t;
+
+        if(i > 0)
+            data[127 + i] = t - data[i - 1];
+    }
+
+    FogLut_FromArray(&fog_lut, data);
+}
+
+static void NewPass(int target, int is3d)
+{
+    gxpass_t* p;
+
+    if(npasses >= GX_MAX_PASSES)
+    {
+        curpass = -1;
+        return;
+    }
+
+    p = &passes[npasses];
+    p->target = (u8)target;
+    p->is3d = (u8)is3d;
+    p->kind = (u8)(is3d ? 0 : 1);
+    p->hud = 0;
+    p->ox = 0.0f;
+    p->oy = 0.0f;
+    p->sc = 1.0f;
+    p->w = target ? (float)GX_BOT_W : (float)GX_TOP_W;
+    p->h = (float)GX_TOP_H;
+
+    Mtx_Identity(&p->mtx);
+
+    curpass = npasses++;
+}
+
+//
+// State
+//
+
+void GX_PolyFormat(uint32 flags)
+{
+    cur_poly = flags;
+    UpdateAlpha();
+}
+
+void GX_Texture(gxtex_t* tex, int texflags)
+{
+    cur_tex = tex;
+    cur_texflags = texflags;
+
+    if(tex)
+    {
+        GXTex_Touch(tex);
+        cur_tw = (float)GXTex_Width(tex);
+        cur_th = (float)GXTex_Height(tex);
+    }
+    else
+    {
+        cur_tw = cur_th = 1.0f;
+    }
+}
+
+void GX_NoTexture(void)
+{
+    cur_tex = NULL;
+    cur_texflags = 0;
+    cur_tw = cur_th = 1.0f;
+}
+
+void GX_Color15(rcolor c)
+{
+    SetCurrentColor15((u32)c);
+}
+
+void GX_ColorRGB(int r, int g, int b)
+{
+    cur_r = (u8)r;
+    cur_g = (u8)g;
+    cur_b = (u8)b;
+}
+
+void GX_TexCoord(float u, float v)
+{
+    cur_u = u / cur_tw;
+    // PICA: v = 0 is at the bottom (last memory row) -> flip vertically
+    cur_v = 1.0f - (v / cur_th);
+}
+
+void GX_SetClearColor(rcolor color)
+{
+    u32 c = (u32)color;
+
+    clear_color = ((u32)Expand5(c) << 24) | ((u32)Expand5(c >> 5) << 16) |
+                  ((u32)Expand5(c >> 10) << 8) | 0xFF;
+}
+
+void GX_SetFog(rcolor color, int nearparam)
+{
+    u32 c = (u32)color;
+
+    fog_color = (u32)Expand5(c) | ((u32)Expand5(c >> 5) << 8) | ((u32)Expand5(c >> 10) << 16);
+    fog_on = 1;
+
+    if(nearparam != fog_near)
+    {
+        fog_near = nearparam;
+        BuildFogLut(nearparam);
+    }
+}
+
+void GX_SetFogOff(void)
+{
+    fog_on = 0;
+}
+
+void GX_SetFov(float fovy_degrees)
+{
+    fov_y = fovy_degrees;
+}
+
+float GX_GpuMs(void)
+{
+    return C3D_GetDrawingTime();
+}
+
+float GX_CmdMs(void)
+{
+    return C3D_GetProcessingTime();
+}
+
+static int wide_frame = 0;
+
+void GX_SetWide(int on)
+{
+    wide_frame = on;
+}
+
+//
+// Passes
+//
+
+void GX_Begin3D(fixed_t x, fixed_t y, fixed_t z, unsigned yaw, unsigned pitch)
+{
+    C3D_Mtx proj, view;
+    float a, p, sy, cy, sp, cp;
+    float px, py, pz;
+    gxpass_t* pass;
+
+    NewPass(0, 1);
+
+    if(curpass < 0)
+        return;
+
+    pass = &passes[curpass];
+
+    a = (float)yaw * (6.28318530718f / 4294967296.0f);
+    p = (float)(int)pitch * (6.28318530718f / 4294967296.0f);
+    sy = sinf(a);
+    cy = cosf(a);
+    sp = sinf(p);
+    cp = cosf(p);
+
+    px = (float)x * GX_WORLD_K;
+    py = (float)y * GX_WORLD_K;
+    pz = (float)z * GX_WORLD_K;
+
+    // view matrix (camera looks along -Z, right-handed)
+    //   right = ( sy, -cy, 0)
+    //   up    = (-cy*sp, -sy*sp, cp)
+    //   look  = ( cy*cp,  sy*cp, sp)
+    Mtx_Identity(&view);
+
+    view.r[0].x = sy;           view.r[0].y = -cy;          view.r[0].z = 0.0f;
+    view.r[0].w = -((sy * px) + (-cy * py));
+
+    view.r[1].x = -cy * sp;     view.r[1].y = -sy * sp;     view.r[1].z = cp;
+    view.r[1].w = -((-cy * sp * px) + (-sy * sp * py) + (cp * pz));
+
+    view.r[2].x = -cy * cp;     view.r[2].y = -sy * cp;     view.r[2].z = -sp;
+    view.r[2].w = -((-cy * cp * px) + (-sy * cp * py) + (-sp * pz));
+
+    // 400x240 window; the middle 320 pixels are exactly 4:3
+    Mtx_PerspTilt(&proj, C3D_AngleFromDegrees(fov_y),
+        (float)GX_TOP_W / (float)GX_TOP_H, GX_NEAR, GX_FAR, false);
+
+    Mtx_Multiply(&pass->mtx, &proj, &view);
+}
+
+// Cloud plane: perspective without camera (coordinates in GL space, 1 unit = 1024)
+void GX_BeginSkyPlane(float fovy_degrees)
+{
+    gxpass_t* pass;
+
+    NewPass(0, 0);
+
+    if(curpass < 0)
+        return;
+
+    pass = &passes[curpass];
+    pass->kind = 2;
+
+    Mtx_PerspTilt(&pass->mtx, C3D_AngleFromDegrees(fovy_degrees),
+        (float)GX_TOP_W / (float)GX_TOP_H, GX_NEAR, GX_FAR, false);
+}
+
+static void Begin2DPass(int target, int hud)
+{
+    gxpass_t* pass;
+
+    // Consecutive 2D calls share the same pass
+    if(npasses > 0)
+    {
+        pass = &passes[npasses - 1];
+
+        if(pass->kind == 1 && pass->target == (u8)target && pass->hud == (u8)hud)
+        {
+            curpass = npasses - 1;
+            return;
+        }
+    }
+
+    NewPass(target, 0);
+
+    if(curpass < 0)
+        return;
+
+    pass = &passes[curpass];
+    pass->hud = (u8)hud;
+
+    if(target == 0 && hud)
+    {
+        // hud 1: HUD/weapon 1:1 pixels (256x192), bottom center of the 400x240 screen
+        // hud 2: messages 1:1, top left at the screen edge
+        // hud 3: menus 1:1, centered (256x192 in 400x240)
+        pass->ox = (hud == 2) ? 0.0f : (float)((GX_TOP_W - 256) / 2);
+        pass->oy = (hud == 2) ? 0.0f : (hud == 3) ? (float)((GX_TOP_H - 192) / 2) : (float)(GX_TOP_H - 192);
+        pass->w = (float)GX_TOP_W;
+        pass->sc = 1.0f;
+        pass->h = (float)GX_TOP_H;
+        Mtx_OrthoTilt(&pass->mtx, 0.0f, pass->w, pass->h, 0.0f, -1.0f, 1.0f, true);
+        return;
+    }
+
+    if(target == 0)
+    {
+        pass->ox = (float)GX_VIEW_X;
+        pass->w = (float)GX_TOP_W;
+    }
+    else
+    {
+        pass->ox = 0.0f;
+        pass->w = (float)GX_BOT_W;
+    }
+
+    pass->oy = 0.0f;
+
+    if(target == 0)
+    {
+        pass->sc = GX_2D_SCALE;
+        pass->h = (float)GX_TOP_H;
+    }
+    else
+    {
+        // Bottom screen: native 320x240, no scaling
+        pass->sc = 1.0f;
+        pass->h = (float)GX_BOT_H;
+    }
+
+    Mtx_OrthoTilt(&pass->mtx, 0.0f, pass->w, pass->h, 0.0f, -1.0f, 1.0f, true);
+}
+
+void GX_Begin2D(void)
+{
+    Begin2DPass(0, 0);
+}
+
+void GX_Begin2DHud(void)
+{
+    Begin2DPass(0, 1);
+}
+
+void GX_Begin2DCenter(void)
+{
+    Begin2DPass(0, 3);
+}
+
+void GX_Begin2DTopLeft(void)
+{
+    Begin2DPass(0, 2);
+}
+
+void GX_BeginBottom(void)
+{
+    Begin2DPass(1, 0);
+}
+
+void GX_Layer2D(int layer)
+{
+    (void)layer;    // call order determines the overlap
+}
+
+//
+// Vertex input
+//
+
+static void PushRaw(const gxvtx_t* v)
+{
+    if(vcount >= GX_MAX_VERTS)
+    {
+        voverflow = 1;
+        return;
+    }
+
+    vbuf[vcount++] = *v;
+}
+
+//
+// Clipping against the view frustum
+//
+// The PICA200 has no guard band: triangles that lie far outside the
+// image (e.g. large walls when standing right in front of them) are
+// rasterized incorrectly on hardware (emulators do not show this).
+// Therefore triangles of the 3D passes are clipped here at the near plane and at a
+// frustum of twice the size.
+//
+
+#define GX_GUARD    1.05f
+
+typedef struct
+{
+    gxvtx_t v;
+    float   cx, cy, cw;
+} clipv_t;
+
+static gxvtx_t  tri_v[3];
+static int      tri_n = 0;
+
+static inline float ClipDist(const clipv_t* c, int plane)
+{
+    switch(plane)
+    {
+    case 0:  return c->cw - GX_NEAR;
+    case 1:  return (GX_GUARD * c->cw) - c->cx;
+    case 2:  return (GX_GUARD * c->cw) + c->cx;
+    case 3:  return (GX_GUARD * c->cw) - c->cy;
+    default: return (GX_GUARD * c->cw) + c->cy;
+    }
+}
+
+static void ToClip(const C3D_Mtx* m, const gxvtx_t* v, clipv_t* c)
+{
+    c->v = *v;
+    c->cx = (m->r[0].x * v->x) + (m->r[0].y * v->y) + (m->r[0].z * v->z) + m->r[0].w;
+    c->cy = (m->r[1].x * v->x) + (m->r[1].y * v->y) + (m->r[1].z * v->z) + m->r[1].w;
+    c->cw = (m->r[3].x * v->x) + (m->r[3].y * v->y) + (m->r[3].z * v->z) + m->r[3].w;
+}
+
+static void LerpClip(const clipv_t* a, const clipv_t* b, float t, clipv_t* o)
+{
+    o->v.x = a->v.x + ((b->v.x - a->v.x) * t);
+    o->v.y = a->v.y + ((b->v.y - a->v.y) * t);
+    o->v.z = a->v.z + ((b->v.z - a->v.z) * t);
+    o->v.u = a->v.u + ((b->v.u - a->v.u) * t);
+    o->v.v = a->v.v + ((b->v.v - a->v.v) * t);
+    o->v.r = (u8)((float)a->v.r + (((float)b->v.r - (float)a->v.r) * t) + 0.5f);
+    o->v.g = (u8)((float)a->v.g + (((float)b->v.g - (float)a->v.g) * t) + 0.5f);
+    o->v.b = (u8)((float)a->v.b + (((float)b->v.b - (float)a->v.b) * t) + 0.5f);
+    o->v.a = (u8)((float)a->v.a + (((float)b->v.a - (float)a->v.a) * t) + 0.5f);
+    o->cx = a->cx + ((b->cx - a->cx) * t);
+    o->cy = a->cy + ((b->cy - a->cy) * t);
+    o->cw = a->cw + ((b->cw - a->cw) * t);
+}
+
+static void EmitTriangle(const gxvtx_t* t)
+{
+    const gxpass_t* p;
+    clipv_t in[12], out[12];
+    int nin, nout;
+    int plane, i;
+    int allin;
+
+    if(curpass < 0)
+        return;
+
+    p = &passes[curpass];
+
+    if(p->kind == 1 || p->target != 0)
+    {
+        PushRaw(&t[0]);
+        PushRaw(&t[1]);
+        PushRaw(&t[2]);
+        return;
+    }
+
+    // Cheapest test: small triangle far in front of the camera -> cannot
+    // break the frustum (BSP culling has already removed invisible geometry)
+    {
+        float w0, w1, w2, wmin, lmax, l;
+        const C3D_FVec* rw = &p->mtx.r[3];
+
+        w0 = (rw->x * t[0].x) + (rw->y * t[0].y) + (rw->z * t[0].z) + rw->w;
+        w1 = (rw->x * t[1].x) + (rw->y * t[1].y) + (rw->z * t[1].z) + rw->w;
+        w2 = (rw->x * t[2].x) + (rw->y * t[2].y) + (rw->z * t[2].z) + rw->w;
+        wmin = (w0 < w1) ? w0 : w1;
+        if(w2 < wmin) wmin = w2;
+
+        lmax = fabsf(t[0].x - t[1].x) + fabsf(t[0].y - t[1].y) + fabsf(t[0].z - t[1].z);
+        l = fabsf(t[1].x - t[2].x) + fabsf(t[1].y - t[2].y) + fabsf(t[1].z - t[2].z);
+        if(l > lmax) lmax = l;
+        l = fabsf(t[2].x - t[0].x) + fabsf(t[2].y - t[0].y) + fabsf(t[2].z - t[0].z);
+        if(l > lmax) lmax = l;
+
+        if(wmin > (lmax * 6.0f) && wmin > GX_NEAR)
+        {
+            PushRaw(&t[0]);
+            PushRaw(&t[1]);
+            PushRaw(&t[2]);
+            return;
+        }
+    }
+
+    for(i = 0; i < 3; i++)
+        ToClip(&p->mtx, &t[i], &in[i]);
+
+    // Quick test: entirely inside / entirely outside of a plane
+    allin = 1;
+
+    for(plane = 0; plane < 5; plane++)
+    {
+        int cnt = 0;
+
+        for(i = 0; i < 3; i++)
+        {
+            if(ClipDist(&in[i], plane) >= 0.0f)
+                cnt++;
+        }
+
+        if(cnt == 0)
+            return;         // entirely outside: discard
+
+        if(cnt < 3)
+            allin = 0;
+    }
+
+    if(allin)
+    {
+        PushRaw(&t[0]);
+        PushRaw(&t[1]);
+        PushRaw(&t[2]);
+        return;
+    }
+
+    nin = 3;
+
+    for(plane = 0; plane < 5; plane++)
+    {
+        nout = 0;
+
+        for(i = 0; i < nin; i++)
+        {
+            const clipv_t* a = &in[i];
+            const clipv_t* b = &in[(i + 1) % nin];
+            float da = ClipDist(a, plane);
+            float db = ClipDist(b, plane);
+
+            if(da >= 0.0f)
+                out[nout++] = *a;
+
+            if((da >= 0.0f) != (db >= 0.0f))
+            {
+                float tt = da / (da - db);
+                LerpClip(a, b, tt, &out[nout++]);
+            }
+        }
+
+        if(nout < 3)
+            return;
+
+        nin = nout;
+        memcpy(in, out, sizeof(clipv_t) * (size_t)nout);
+    }
+
+    for(i = 1; i + 1 < nin; i++)
+    {
+        PushRaw(&in[0].v);
+        PushRaw(&in[i].v);
+        PushRaw(&in[i + 1].v);
+    }
+}
+
+static void PushVtx(const gxvtx_t* v)
+{
+    tri_v[tri_n++] = *v;
+
+    if(tri_n == 3)
+    {
+        tri_n = 0;
+        EmitTriangle(tri_v);
+    }
+}
+
+static void EmitVertex(float x, float y, float z)
+{
+    gxvtx_t v;
+
+    if(curpass < 0)
+        return;
+
+    v.x = x;
+    v.y = y;
+    v.z = z;
+    v.u = cur_u;
+    v.v = cur_v;
+    v.r = cur_r;
+    v.g = cur_g;
+    v.b = cur_b;
+    v.a = cur_a;
+
+    switch(cur_prim)
+    {
+    case GX_TRIANGLES:
+        PushVtx(&v);
+        break;
+
+    case GX_QUADS:     // handled in EmitVertexQ
+        break;
+
+    case GX_TRISTRIP:
+        if(prim_n < 2)
+        {
+            prim_v[prim_n++] = v;
+        }
+        else
+        {
+            // triangle (k-2, k-1, k) or (k-1, k-2, k) for odd k
+            if(vstart & 1)
+            {
+                PushVtx(&prim_v[1]);
+                PushVtx(&prim_v[0]);
+            }
+            else
+            {
+                PushVtx(&prim_v[0]);
+                PushVtx(&prim_v[1]);
+            }
+
+            PushVtx(&v);
+
+            prim_v[0] = prim_v[1];
+            prim_v[1] = v;
+            vstart ^= 1;
+        }
+        break;
+    }
+}
+
+// Quads need 4 vertices: separate buffer
+static gxvtx_t quad_v[4];
+static int quad_n = 0;
+
+static void EmitVertexQ(float x, float y, float z)
+{
+    gxvtx_t v;
+
+    if(cur_prim != GX_QUADS)
+    {
+        EmitVertex(x, y, z);
+        return;
+    }
+
+    if(curpass < 0)
+        return;
+
+    v.x = x;
+    v.y = y;
+    v.z = z;
+    v.u = cur_u;
+    v.v = cur_v;
+    v.r = cur_r;
+    v.g = cur_g;
+    v.b = cur_b;
+    v.a = cur_a;
+
+    quad_v[quad_n++] = v;
+
+    if(quad_n == 4)
+    {
+        PushVtx(&quad_v[0]);
+        PushVtx(&quad_v[1]);
+        PushVtx(&quad_v[2]);
+        PushVtx(&quad_v[0]);
+        PushVtx(&quad_v[2]);
+        PushVtx(&quad_v[3]);
+        quad_n = 0;
+    }
+}
+
+static int rec_start = 0;
+
+void GX_Begin(int prim)
+{
+    tri_n = 0;
+    cur_prim = prim;
+    prim_n = 0;
+    quad_n = 0;
+    vstart = 0;
+    rec_start = vcount;
+}
+
+void GX_Vertex3x(fixed_t x, fixed_t y, fixed_t z)
+{
+    EmitVertexQ((float)x * GX_WORLD_K, (float)y * GX_WORLD_K, (float)z * GX_WORLD_K);
+}
+
+void GX_Vertex3f(float x, float y, float z)
+{
+    EmitVertexQ(x * GX_MAPUNIT_K, y * GX_MAPUNIT_K, z * GX_MAPUNIT_K);
+}
+
+void GX_Vertex2(float x, float y)
+{
+    gxpass_t* p;
+
+    if(curpass < 0)
+        return;
+
+    p = &passes[curpass];
+    EmitVertexQ((x * p->sc) + p->ox, (y * p->sc) + p->oy, 0.0f);
+}
+
+void GX_Vertex2Raw(float x, float y)
+{
+    EmitVertexQ(x, y, 0.0f);
+}
+
+void GX_End(void)
+{
+    gxrec_t* r;
+    gxpass_t* p;
+    u32 count;
+    u32 pf;
+    u8 blend;
+    u8 defer;
+
+    if(curpass < 0 || vcount <= rec_start)
+        return;
+
+    count = (u32)(vcount - rec_start);
+    p = &passes[curpass];
+
+    pf = cur_poly & (PF_CULL_MASK | POLY_FOG | POLY_NEW_DEPTH | POLY_DEPTHTEST_EQUAL);
+
+    {
+        u32 a = (cur_poly >> 16) & 31;
+        blend = (a > 0 && a < 31);
+        defer = (blend && p->is3d);
+    }
+
+    // Merge with the last block if state is equal and contiguous
+    if(nrecs > 0)
+    {
+        r = &recs[nrecs - 1];
+
+        if(r->pass == (u8)curpass && r->blend == blend && r->defer == defer &&
+            r->tex == cur_tex && r->texflags == (u16)cur_texflags &&
+            r->polyflags == pf && (r->first + r->count) == (u32)rec_start)
+        {
+            r->count += count;
+            return;
+        }
+    }
+
+    if(nrecs >= GX_MAX_RECORDS)
+    {
+        voverflow = 1;
+        return;
+    }
+
+    r = &recs[nrecs++];
+    r->first = (u32)rec_start;
+    r->count = count;
+    r->tex = cur_tex;
+    r->texflags = (u16)cur_texflags;
+    r->polyflags = pf;
+    r->pass = (u8)curpass;
+    r->blend = blend;
+    r->defer = defer;
+}
+
+void GX_ScreenRect(void)
+{
+    gxpass_t* p;
+
+    if(curpass < 0)
+        return;
+
+    p = &passes[curpass];
+
+    GX_NoTexture();
+    GX_Begin(GX_QUADS);
+    GX_Vertex2Raw(0.0f, 0.0f);
+    GX_Vertex2Raw(0.0f, p->h);
+    GX_Vertex2Raw(p->w, p->h);
+    GX_Vertex2Raw(p->w, 0.0f);
+    GX_End();
+}
+
+// ----------------------------------------------------------------------
+// Drawing
+// ----------------------------------------------------------------------
+
+// Last set GPU state: citro3d marks every setter function as
+// "changed" and resends the registers, even for identical values.
+// With thousands of blocks per frame this costs a lot of CPU time.
+static int      st_valid = 0;
+static int      st_hastex = -1;
+static gxtex_t* st_tex = NULL;
+static int      st_ws = -1, st_wt = -1;
+static int      st_blend = -1;
+static int      st_cull = -1;
+static int      st_depth = -1;
+static int      st_fog = -1;
+
+static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
+{
+    u32 rf = r->polyflags;
+    int hastex = (r->tex != NULL);
+    int key;
+
+    if(!st_valid)
+    {
+        st_hastex = st_blend = st_cull = st_depth = st_fog = -1;
+        st_tex = NULL;
+        st_ws = st_wt = -1;
+        st_valid = 1;
+    }
+
+    if(st_hastex != hastex)
+    {
+        C3D_TexEnv* env = C3D_GetTexEnv(0);
+
+        C3D_TexEnvInit(env);
+
+        if(hastex)
+        {
+            C3D_TexEnvSrc(env, C3D_Both, GPU_TEXTURE0, GPU_PRIMARY_COLOR, 0);
+            C3D_TexEnvFunc(env, C3D_Both, GPU_MODULATE);
+            C3D_AlphaTest(true, GPU_GREATER, 0);
+        }
+        else
+        {
+            C3D_TexEnvSrc(env, C3D_Both, GPU_PRIMARY_COLOR, 0, 0);
+            C3D_TexEnvFunc(env, C3D_Both, GPU_REPLACE);
+            C3D_AlphaTest(false, GPU_ALWAYS, 0);
+        }
+
+        st_hastex = hastex;
+    }
+
+    if(hastex)
+    {
+        GPU_TEXTURE_WRAP_PARAM ws, wt;
+
+        ws = (r->texflags & GXT_CLAMP_S) ? GPU_CLAMP_TO_EDGE :
+            ((r->texflags & GXT_FLIP_S) ? GPU_MIRRORED_REPEAT : GPU_REPEAT);
+        wt = (r->texflags & GXT_CLAMP_T) ? GPU_CLAMP_TO_EDGE :
+            ((r->texflags & GXT_FLIP_T) ? GPU_MIRRORED_REPEAT : GPU_REPEAT);
+
+        if(st_tex != r->tex || st_ws != (int)ws || st_wt != (int)wt)
+        {
+            GXTex_SetWrap(r->tex, ws, wt);
+            C3D_TexBind(0, GXTex_C3D(r->tex));
+            st_tex = r->tex;
+            st_ws = (int)ws;
+            st_wt = (int)wt;
+        }
+    }
+
+    if(st_blend != (int)r->blend)
+    {
+        if(r->blend)
+        {
+            C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD,
+                GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA,
+                GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA);
+        }
+        else
+        {
+            C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD,
+                GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
+        }
+
+        st_blend = (int)r->blend;
+    }
+
+    if(p->is3d)
+    {
+        int renderback = (rf & (1 << 6)) != 0;
+        int renderfront = (rf & (1 << 7)) != 0;
+
+#ifdef GX_CULL_SWAP
+        // Debugging: if walls/floors are missing, build with -DGX_CULL_SWAP
+        {
+            int tmp = renderfront;
+            renderfront = renderback;
+            renderback = tmp;
+        }
+#endif
+
+        key = (renderfront && renderback) ? 0 : (renderfront ? 1 : 2);
+
+        if(st_cull != key)
+        {
+            if(key == 0)
+                C3D_CullFace(GPU_CULL_NONE);
+            else if(key == 1)
+                C3D_CullFace(GPU_CULL_BACK_CCW);
+            else
+                C3D_CullFace(GPU_CULL_FRONT_CCW);
+
+            st_cull = key;
+        }
+
+        key = (rf & POLY_DEPTHTEST_EQUAL) ? 0 :
+            ((r->blend && !(rf & POLY_NEW_DEPTH)) ? 1 : 2);
+
+        if(st_depth != key)
+        {
+            if(key == 0)
+                C3D_DepthTest(true, GPU_EQUAL, GPU_WRITE_COLOR);
+            else if(key == 1)
+                C3D_DepthTest(true, GPU_GREATER, GPU_WRITE_COLOR);
+            else
+                C3D_DepthTest(true, GPU_GREATER, GPU_WRITE_ALL);
+
+            st_depth = key;
+        }
+
+        key = (fog_on && (rf & POLY_FOG)) ? 1 : 0;
+
+        if(st_fog != key)
+        {
+            if(key)
+            {
+                C3D_FogGasMode(GPU_FOG, GPU_PLAIN_DENSITY, false);
+                C3D_FogColor(fog_color);
+                C3D_FogLutBind(&fog_lut);
+            }
+            else
+            {
+                C3D_FogGasMode(GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
+            }
+
+            st_fog = key;
+        }
+    }
+    else
+    {
+        if(st_cull != 10)
+        {
+            C3D_CullFace(GPU_CULL_NONE);
+            st_cull = 10;
+        }
+
+        if(st_depth != 10)
+        {
+            C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+            st_depth = 10;
+        }
+
+        if(st_fog != 10)
+        {
+            C3D_FogGasMode(GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
+            st_fog = 10;
+        }
+    }
+}
+
+static void DrawTarget(C3D_RenderTarget* target, int id)
+{
+    int pi, phase, ri;
+
+    C3D_FrameDrawOn(target);
+    st_valid = 0;
+
+    for(pi = 0; pi < npasses; pi++)
+    {
+        gxpass_t* p = &passes[pi];
+
+        if(p->target != id)
+            continue;
+
+        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &p->mtx);
+
+        for(phase = 0; phase < 2; phase++)
+        {
+            for(ri = 0; ri < nrecs; ri++)
+            {
+                gxrec_t* r = &recs[ri];
+
+                if(r->pass != pi || r->defer != phase)
+                    continue;
+
+                // 2D: polygons with alpha 0 or no use -> draw anyway
+                SetupRecordState(r, p);
+                C3D_DrawArrays(GPU_TRIANGLES, (int)r->first, (int)r->count);
+                gx_stat_batches++;
+            }
+        }
+    }
+}
+
+void GX_BeginFrame(void)
+{
+    gx_frame++;
+    vbuf = vbuf_base + ((gx_frame & 1) ? GX_MAX_VERTS : 0);
+
+    vcount = 0;
+    nrecs = 0;
+    npasses = 0;
+    curpass = -1;
+    voverflow = 0;
+    quad_n = 0;
+    gx_prev_verts = gx_stat_verts;
+    gx_prev_batches = gx_stat_batches;
+    gx_stat_verts = 0;
+    gx_stat_batches = 0;
+
+    cur_poly = POLY_ALPHA(31) | POLY_CULL_NONE;
+    UpdateAlpha();
+    GX_NoTexture();
+    cur_r = cur_g = cur_b = 255;
+    fog_on = 0;
+    wide_frame = 0;
+}
+
+void GX_EndFrame(void)
+{
+    unsigned long long tk0, tk1, tk2, tk3, tk4;
+
+    // Side bars of the 4:3 area (not with widescreen 3D)
+    if(!wide_frame)
+    {
+    GX_Begin2D();
+    GX_PolyFormat(POLY_ALPHA(31) | POLY_CULL_NONE);
+    GX_NoTexture();
+    GX_ColorRGB(0, 0, 0);
+    GX_Begin(GX_QUADS);
+    GX_Vertex2Raw(0.0f, 0.0f);
+    GX_Vertex2Raw(0.0f, (float)GX_TOP_H);
+    GX_Vertex2Raw((float)GX_VIEW_X, (float)GX_TOP_H);
+    GX_Vertex2Raw((float)GX_VIEW_X, 0.0f);
+    GX_End();
+    GX_Begin(GX_QUADS);
+    GX_Vertex2Raw((float)(GX_VIEW_X + GX_VIEW_W), 0.0f);
+    GX_Vertex2Raw((float)(GX_VIEW_X + GX_VIEW_W), (float)GX_TOP_H);
+    GX_Vertex2Raw((float)GX_TOP_W, (float)GX_TOP_H);
+    GX_Vertex2Raw((float)GX_TOP_W, 0.0f);
+    GX_End();
+    }
+
+    gx_stat_verts = vcount;
+
+    if(voverflow)
+        I_Log("GX: vertex/batch buffer overflow (%i vertices, %i blocks)", vcount, nrecs);
+
+    tk0 = svcGetSystemTick();
+    GSPGPU_FlushDataCache(vbuf, (u32)vcount * sizeof(gxvtx_t));
+    tk1 = svcGetSystemTick();
+
+    C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    tk2 = svcGetSystemTick();
+
+    {
+        C3D_BufInfo* bi = C3D_GetBufInfo();
+        BufInfo_Init(bi);
+        BufInfo_Add(bi, vbuf, sizeof(gxvtx_t), 3, 0x210);
+    }
+
+    C3D_RenderTargetClear(tgt_top, C3D_CLEAR_ALL, clear_color, 0);
+    C3D_RenderTargetClear(tgt_bot, C3D_CLEAR_ALL, 0x000000FF, 0);
+
+    DrawTarget(tgt_top, 0);
+    DrawTarget(tgt_bot, 1);
+    tk3 = svcGetSystemTick();
+
+    C3D_FrameEnd(0);
+    tk4 = svcGetSystemTick();
+
+    gx_tk[0] += (tk1 - tk0);
+    gx_tk[1] += (tk2 - tk1);
+    gx_tk[2] += (tk3 - tk2);
+    gx_tk[3] += (tk4 - tk3);
+}
+
+// ----------------------------------------------------------------------
+// Init / Shutdown
+// ----------------------------------------------------------------------
+
+void GX_Init(void)
+{
+    C3D_AttrInfo* attr;
+    C3D_BufInfo* buf;
+
+    C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 4);
+
+    tgt_top = C3D_RenderTargetCreate(GX_TOP_H, GX_TOP_W, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    C3D_RenderTargetSetOutput(tgt_top, GFX_TOP, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
+
+    tgt_bot = C3D_RenderTargetCreate(GX_BOT_H, GX_BOT_W, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+    C3D_RenderTargetSetOutput(tgt_bot, GFX_BOTTOM, GFX_LEFT, DISPLAY_TRANSFER_FLAGS);
+
+    vsh_dvlb = DVLB_ParseFile((u32*)gx_shbin, gx_shbin_size);
+    shaderProgramInit(&vsh_prog);
+    shaderProgramSetVsh(&vsh_prog, &vsh_dvlb->DVLE[0]);
+    C3D_BindProgram(&vsh_prog);
+
+    uloc_proj = shaderInstanceGetUniformLocation(vsh_prog.vertexShader, "projection");
+
+    attr = C3D_GetAttrInfo();
+    AttrInfo_Init(attr);
+    AttrInfo_AddLoader(attr, 0, GPU_FLOAT, 3);
+    AttrInfo_AddLoader(attr, 1, GPU_FLOAT, 2);
+    AttrInfo_AddLoader(attr, 2, GPU_UNSIGNED_BYTE, 4);
+
+    vbuf_base = (gxvtx_t*)linearAlloc(sizeof(gxvtx_t) * GX_MAX_VERTS * 2);
+    vbuf = vbuf_base;
+
+    if(!vbuf_base)
+        I_Error("GX_Init: no linear memory for vertex buffer");
+
+    buf = C3D_GetBufInfo();
+    BufInfo_Init(buf);
+    BufInfo_Add(buf, vbuf, sizeof(gxvtx_t), 3, 0x210);
+
+    C3D_CullFace(GPU_CULL_NONE);
+
+    GXTex_Init();
+}
+
+void GX_Shutdown(void)
+{
+    GXTex_Shutdown();
+
+    if(vbuf_base)
+    {
+        linearFree(vbuf_base);
+        vbuf_base = NULL;
+        vbuf = NULL;
+    }
+
+    shaderProgramFree(&vsh_prog);
+
+    if(vsh_dvlb)
+    {
+        DVLB_Free(vsh_dvlb);
+        vsh_dvlb = NULL;
+    }
+
+    C3D_Fini();
+}

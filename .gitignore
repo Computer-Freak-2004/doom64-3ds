@@ -1,0 +1,23 @@
+# VSCode
+.vscode
+
+# Build
+build/
+*.elf
+*.3dsx
+*.smdh
+*.o
+*.d
+*.shbin
+build.log
+source/gx_shbin.h
+
+# User data (do not distribute)
+*.wad
+*.WAD
+*.sf2
+*.sav
+settings.cfg
+log.txt
+*.tar
+*.txt
