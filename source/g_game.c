@@ -48,6 +48,12 @@ fixed_t     angleturn[20]   =   { 0x32, 0x32, 0x53, 0x53, 0x64, 0x74, 0x85, 0x96
 
 int         turnheld;                       // for accelerative turning
 
+// C-Stick turning starts slow and reaches full speed after STICK_RAMP_TICS
+// (30 tics = 1 second), which makes fine aiming easier.
+// Start speed is a fraction of the full speed.
+#define STICK_RAMP_TICS     10
+#define STICK_RAMP_START    0.35f
+
 mobj_t*     bodyque[BODYQUESIZE];
 int         bodyqueslot;
 
@@ -83,12 +89,12 @@ void G_BuildTiccmd(ticcmd_t* cmd)
             if(run_now && !run_prev)
                 run_on ^= 1;
 
-            speed = (run_on || (buttons & DKEY_A)) ? 1 : 0;
+            speed = run_on;
         }
         else
         {
             run_on = 0;
-            speed = (run_now || (buttons & DKEY_A)) ? 1 : 0;
+            speed = run_now;
         }
 
         run_prev = run_now;
@@ -106,11 +112,12 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     if(turnheld >= SLOWTURNTICS)
         turnheld = SLOWTURNTICS-1;
     
+    // turning speed does not depend on running
     if(buttons & DKEY_RIGHT)
-        cmd->angleturn -= angleturn[turnheld + (speed ? SLOWTURNTICS : 0)] << 2;
+        cmd->angleturn -= angleturn[turnheld] << 2;
 
     if(buttons & DKEY_LEFT)
-        cmd->angleturn += angleturn[turnheld + (speed ? SLOWTURNTICS : 0)] << 2;
+        cmd->angleturn += angleturn[turnheld] << 2;
     
     if(buttons & DKEY_X || buttons & DKEY_Y)
     {
@@ -145,8 +152,30 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     //
     forward -= (int)(i_analog.move_y * (float)forwardmove[speed]);
     side    -= (int)(i_analog.move_x * (float)sidemove[speed]);
-    cmd->angleturn -= (int)(i_analog.look_x *
-        (float)(angleturn[(SLOWTURNTICS - 1) + (speed ? SLOWTURNTICS : 0)] << 2));
+    {
+        static int stickheld = 0;       // tics the stick has been held in one direction
+        static int stickdir = 0;
+        float lx = i_analog.look_x;
+        int dir = (lx > 0.0f) ? 1 : ((lx < 0.0f) ? -1 : 0);
+        float ramp = 1.0f;
+
+        if(dir == 0 || dir != stickdir)
+            stickheld = 0;
+
+        stickdir = dir;
+
+        if(dir != 0)
+        {
+            if(stickheld < STICK_RAMP_TICS)
+                stickheld++;
+
+            ramp = STICK_RAMP_START +
+                (1.0f - STICK_RAMP_START) * (float)stickheld / (float)STICK_RAMP_TICS;
+        }
+
+        // turning speed does not depend on running
+        cmd->angleturn -= (int)(lx * ramp * (float)(angleturn[SLOWTURNTICS - 1] << 2));
+    }
 
     // adjustable turn speed (Controls menu)
     {

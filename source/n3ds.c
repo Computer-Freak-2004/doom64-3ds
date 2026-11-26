@@ -271,9 +271,9 @@ void I_FinishFrame(void)
 // ----------------------------------------------------------------------
 // Input
 //
-// The engine works with DS key bits (DKEY_*). The 3DS keys are
-// mapped 1:1; ZR = fire (DKEY_B), ZL = run (DKEY_RUN).
-// Circle Pad / C-Stick additionally run analog in i_analog.
+// The engine works with DS key bits (DKEY_*). The 3DS keys are mapped to
+// them (see the button table in the README); the Circle Pad and C-Stick
+// additionally run as analog values in i_analog.
 // ----------------------------------------------------------------------
 
 static u32 ConvertKeys(u32 k)
@@ -281,7 +281,6 @@ static u32 ConvertKeys(u32 k)
     u32 d = 0;
 
     if(k & KEY_A)       d |= DKEY_A;
-    if(k & KEY_B)       d |= DKEY_B;
     if(k & KEY_SELECT)  d |= DKEY_SELECT;
     if(k & KEY_START)   d |= DKEY_START;
     if(k & KEY_DRIGHT)  d |= DKEY_RIGHT;
@@ -291,6 +290,7 @@ static u32 ConvertKeys(u32 k)
     if(k & KEY_X)       d |= DKEY_X;
     if(k & KEY_Y)       d |= DKEY_Y;
 
+    // Fire is DKEY_B in the engine, on R and ZR. The physical B button is unused.
     if(k & (KEY_ZR | KEY_R)) d |= DKEY_B;
     if(k & KEY_ZL)      d |= DKEY_RUN;
 
@@ -471,9 +471,9 @@ int I_TimingEnd(void)
 }
 
 // ----------------------------------------------------------------------
-// Automap (bottom screen). As on the DS, the engine draws into a
-// 256x192 buffer with a palette; we upload it as a texture and draw it
-// as a full-screen rectangle.
+// Map (bottom screen). The engine draws into a 320x240 buffer with a
+// palette (native resolution of the bottom screen); it is uploaded as a
+// texture and drawn as a full-screen rectangle.
 // ----------------------------------------------------------------------
 
 void I_SetSubPalette(int index, int r, int g, int b)

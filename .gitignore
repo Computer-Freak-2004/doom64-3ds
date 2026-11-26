@@ -20,4 +20,4 @@ source/gx_shbin.h
 settings.cfg
 log.txt
 *.tar
-*.txt
+tools/lumps.txt

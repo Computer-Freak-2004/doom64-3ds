@@ -302,10 +302,10 @@ void G_AfterLevelStart(void)
     chk = G_StateChecksum();
 
     if(chk != pend_checksum || M_GetRandomState() != pend_rand)
-        I_Log("Loading save: DEVIATION after %i tics (checksum %08x, expected %08x)",
-            pend_tics, chk, pend_checksum);
+        I_Log("Loading save: DEVIATION after %i tics (checksum %08x, expected %08x), leveltime %i",
+            pend_tics, chk, pend_checksum, leveltime);
     else
-        I_Log("Save loaded: %i tics, checksum matches", pend_tics);
+        I_Log("Save loaded: %i tics, checksum matches, leveltime %i", pend_tics, leveltime);
 
     free(pend_cmds);
     pend_cmds = NULL;

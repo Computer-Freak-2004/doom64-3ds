@@ -199,7 +199,15 @@ void R_RefreshBrightness(void)
 {
     float factor;
     extern int m_brightness;
-    float brightness = 20.0f + (float)m_brightness * 5.0f;
+    float brightness;
+
+    // Slider 0..16 as before (20..100, default 16 = 100). Above 16 the steps
+    // are three times larger, so the top of the slider is much brighter than
+    // the old maximum of 180 (now 340). Light values are still capped at 255.
+    if(m_brightness <= 16)
+        brightness = 20.0f + (float)m_brightness * 5.0f;
+    else
+        brightness = 100.0f + (float)(m_brightness - 16) * 15.0f;
 
     factor = (((infraredFactor > brightness) ? infraredFactor : brightness) + 100.0f);
     R_SetLightFactor(factor);

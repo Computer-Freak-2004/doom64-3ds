@@ -1,14 +1,5 @@
 # TODO list
 
-## Bugs
-- Level time on the bottom screen restarts at 00:00 after loading a save instead of showing the
-  saved time (check `leveltime` after the replay fast-forward and what `ST_DrawMapInfo` reads).
-- SELECT does not always cycle the map zoom (check input handling: `AM_Responder` is only reached
-  if the key event is not consumed elsewhere; note when it happens, e.g. in menus or after loading).
-- With widescreen off, the pickup messages (e.g. "Picked up ...") are cut off. Decision: remove the widescreen option
-  and always render widescreen (clean up `m_widescreen`, `GX_SetWide` and the 4:3 paths, update
-  README and settings file handling).
-
 ## Save games
 - Loading must be fast and independent of play time. The current replay approach (`g_save.c`)
   re-simulates all tics since level start, so a level played for an hour takes long to load and is
@@ -22,6 +13,10 @@
 - Cheats from the debug menu should be saved too (see Debug).
 
 ## Rendering
+- Rotating lights are missing: in level 1, in the last room, the lights rotate in a circle in
+  Doom64EX (PC). In the DS port, and therefore on the 3DS, they stay static. Probably a feature of
+  the newer Doom64EX that the DS port never got. Find out how Doom64EX does it (animated light
+  sprites, texture or light effect?) and whether it can be added; check other levels for the same.
 - Vertical seam/gap at wall corners (two walls meeting at ~90 degrees, seen from the side where
   they meet). Check: vertex rounding after clipping, shared-edge precision, texture edge sampling.
   Note whether it shows in Azahar, on hardware or both, and record level + position.
@@ -40,22 +35,27 @@
 - Merge duplicates (e.g. the segmented sky/fire drawing in `r_draw.c`, similar helpers that grew
   one after another).
 - Build once without `-w` in the host syntax check to find unused variables, functions and includes.
-- Make comments match the current state, not intermediate steps.
+- Make comments match the current state, not intermediate steps. Simple things get a short comment,
+  complex things (and the comment at the top of a file, max. 4 lines) are explained in enough detail
+  to be understood without reading the code twice. Do not compress them to fragments.
+- Remove the unused `GX_VIRT_W` / `GX_VIRT_H` in `gx.h`. Then consider dropping `GX_2D_SCALE` (1.25):
+  it is only used by the scaled 2D pass (`GX_Begin2D`) for the sky and fire sky (`r_draw.c`), the menu
+  background and the screen flash (`m_main.c`, `st_main.c`). Convert them to real 400x240 coordinates.
 
-## HUD
-- Move health and armor further out (health to the left edge, armor to the right edge) instead of
-  keeping them clustered near the center. Check it together with the widescreen cleanup, since the
-  layout depends on the screen width.
+## Code guidelines
+- Keep it simple and readable. The target is one fixed platform (400x240 top, 320x240 bottom), so
+  nothing has to adapt to other screen sizes.
+- Fixed positions are written as plain x/y numbers with a short comment (e.g. `ST_DrawNumber(96, 220, ...)`),
+  not as chains of constants and calculations. Coordinates are easy to picture, derived values are not.
+- Use a named constant only if the value appears in several places or its meaning is not clear from
+  the call.
+- Comments: see "Code cleanup" (short for simple things, detailed for complex things).
 
 ## Options / features
-- Brightness: allow values above the current maximum (100% of the slider should be brighter than
-  today's 100%), because some levels are quite dark. Check how brightness is applied (palette/gamma
-  or vertex color scale) and keep the stored setting compatible.
 - Controls: add a button remap screen under Options -> Controls (stored in `settings.cfg`).
-- Default bindings rule: one action may have up to two buttons, but one button must never trigger
-  several actions. Fire on R and B only (drop ZR). Run only on ZL (drop the extra run binding on A; A is
-  then only "use"). Check all other buttons for double use. The remap screen must enforce the same
-  rules (max. two buttons per action, no button on two actions). Update the README controls table afterwards.
+- Default bindings follow this rule: one action may have up to two buttons, but one button must never
+  trigger several actions (done: fire on R/ZR, run on ZL, use on A; B is unused for now). The remap
+  screen must enforce the same rules (max. two buttons per action, no button on two actions).
 - More options in the settings menu.
 - Optional stereoscopic 3D (only if performance allows; must be switchable).
 
@@ -98,4 +98,4 @@
   check frame rate, memory use (WAD RAM cache + SoundFont) and audio dropouts.
 - Detect the device model (Old/New 3DS) and log it, together with CPU speed and L2 cache state
   (the log currently prints a placeholder: "New 3DS: unknown").
-- Pick sensible defaults per model (e.g. widescreen off, smaller texture budget on Old 3DS).
+- Pick sensible defaults per model (e.g. smaller texture budget on Old 3DS).

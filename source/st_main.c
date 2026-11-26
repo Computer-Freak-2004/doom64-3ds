@@ -32,10 +32,6 @@ static keyflash_t flashCards[NUMCARDS];	/* INFO FOR FLASHING CARDS & SKULLS */
 #define ST_HUDCOLOR     ARGB16(20, 31, 0, 0)
 #define	FLASHDELAY      8       /* # of tics delay (1/30 sec) */
 #define FLASHTIMES      6       /* # of times to flash new frag amount (EVEN!) */
-#define ST_HEALTHTEXTX  20
-#define ST_HEALTHTEXTY  164
-#define ST_ARMORTEXTX   196
-#define ST_ARMORTEXTY   164
 #define ST_KEYX         64
 #define ST_KEYY         172
 #define ST_JMESSAGES    45
@@ -354,14 +350,21 @@ void ST_Drawer(void)
         }
     }
 
-    GX_Begin2DHud();
-
     if(!automapactive && !menuactive && m_showstatusbar)
     {
-        // health text
-        ST_DrawStatusItem(0, ST_HEALTHTEXTX, ST_HEALTHTEXTY);
-        // armor text
-        ST_DrawStatusItem(1, ST_ARMORTEXTX, ST_ARMORTEXTY);
+        // health and armor: screen coordinates (top left pass), further out than on the DS
+        // health label
+        ST_DrawStatusItem(0, 76, 212);
+        // armor label
+        ST_DrawStatusItem(1, 286, 212);
+        // health number (centered at x = 96)
+        ST_DrawNumber(96, 220, plyr->health, 0, ST_HUDCOLOR);
+        // armor number (centered at x = 304)
+        ST_DrawNumber(304, 220, plyr->armorpoints, 0, ST_HUDCOLOR);
+
+        // keys and ammo: HUD area
+        GX_Begin2DHud();
+
         // blue card
         ST_DrawKey(plyr, it_bluecard, 0);
         // yellow card
@@ -374,10 +377,6 @@ void ST_Drawer(void)
         ST_DrawKey(plyr, it_yellowskull, 10);
         // red skull
         ST_DrawKey(plyr, it_redskull, 20);
-        // health value
-        ST_DrawNumber(40, 172, plyr->health, 0, ST_HUDCOLOR);
-        // armor value
-        ST_DrawNumber(216, 172, plyr->armorpoints, 0, ST_HUDCOLOR);
         // ammo counter
         if(weaponinfo[plyr->readyweapon].ammo != am_noammo)
             ST_DrawNumber(128, 172, plyr->ammo[weaponinfo[plyr->readyweapon].ammo], 0, ST_HUDCOLOR);

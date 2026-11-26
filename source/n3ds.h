@@ -2,11 +2,9 @@
 #define __N3DS_H__
 
 //
-// Platform header for the Nintendo 3DS port.
-//
-// Deliberately WITHOUT libctru/citro3d includes: the engine files only see
-// this slim interface. The 3DS-specific includes stay in
-// n3ds.c, gx.c, gx_tex.c and n3ds_snd.c.
+// Platform header for the Nintendo 3DS port. Deliberately WITHOUT libctru/citro3d
+// includes: the engine files only see this slim interface. The 3DS-specific
+// includes stay in n3ds.c, gx.c, gx_tex.c and n3ds_snd.c.
 //
 
 #include <stdio.h>
@@ -61,8 +59,8 @@
 #define POLY_DEPTHTEST_EQUAL    (1 << 14)
 
 // ----------------------------------------------------------------------
-// Keys. The engine still uses the DS key layout; n3ds.c
-// translates 3DS input (D-Pad, Circle Pad, C-Stick, ZL/ZR) into these bits.
+// Keys. The engine still uses the DS key layout; n3ds.c translates the
+// 3DS input (D-Pad, Circle Pad, C-Stick, shoulder buttons) into these bits.
 // ----------------------------------------------------------------------
 #define DKEY_A          (1 << 0)
 #define DKEY_B          (1 << 1)

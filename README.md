@@ -29,7 +29,7 @@ No game data from Doom 64 is included in this repository.
 ## Display
 
 - all 2D graphics (HUD, weapon, menus, logos, loading image) are drawn 1:1 (no upscaling)
-- Top screen: 3D view, either widescreen or 4:3 centered (*Options > Display*)
+- Top screen: 3D view in widescreen (400 px wide)
 - Bottom screen: 
   - permanent map that follows the player (only redrawn when something changes)
   - no map in the title/demo level
@@ -44,8 +44,8 @@ No game data from Doom 64 is included in this repository.
 | Circle Pad | Forward/back, strafe |
 | C-Stick (New 3DS) | Turn |
 | D-Pad left/right | Turn, up/down forward/back |
-| R / ZR / B | Fire |
-| A | Use (hold A to run) |
+| R / ZR | Fire |
+| A | Use |
 | ZL | Run (*Options > Controls*: hold or toggle) |
 | X / Y | Change weapon |
 | Start | Menu |
@@ -116,7 +116,7 @@ Switches for debugging (append to `make`):
 
 ### Settings/Logging
 
-- Settings (brightness, volumes, messages, status bar, widescreen, FPS, turn speed, run hold/toggle) are stored in `settings.cfg`
+- Settings (brightness, volumes, messages, status bar, FPS, turn speed, run hold/toggle) are stored in `settings.cfg`
 - Also writes `log.txt` (startup, memory, errors) -> useful for debugging, include it when reporting problems!
 - Both files are in the data folder `sdmc:/3ds/doom64/`
 - Errors (`I_Error`) are shown on the top screen and written to `log.txt`

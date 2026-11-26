@@ -51,7 +51,6 @@ int m_showmessages = 1;
 int m_showstatusbar = 1;
 int m_turnspeed = 12;           // factor = m_turnspeed / 8 (12 = 1.5x)
 int m_runtoggle = 0;            // 0 = hold ZL, 1 = ZL toggles
-int m_widescreen = 1;
 int m_showfps = 1;
 
 static void M_ApplySettings(void)
@@ -66,7 +65,7 @@ static void M_ApplySettings(void)
 // Saving/loading settings (sdmc:/3ds/doom64/settings.cfg)
 //
 
-#define M_NUMSETTINGS 9
+#define M_NUMSETTINGS 8
 
 static const struct { const char* name; int* var; int def; int max; } m_settings[M_NUMSETTINGS] =
 {
@@ -75,7 +74,6 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "sfxvol",      &m_sfxvol,       26, M_SLIDERMAX },
     { "messages",    &m_showmessages,  1, 1 },
     { "statusbar",   &m_showstatusbar, 1, 1 },
-    { "widescreen",  &m_widescreen,    1, 1 },
     { "fps",         &m_showfps,       1, 1 },
     { "turnspeed",   &m_turnspeed,    12, M_SLIDERMAX },
     { "runtoggle",   &m_runtoggle,     0, 1 },
@@ -126,7 +124,7 @@ void M_LoadSettings(void)
                 {
                     if(val < 0) val = 0;
                     if(val > m_settings[i].max) val = m_settings[i].max;
-                    if(i == 7 && val < 2) val = 2;      // turn speed at least 2
+                    if(m_settings[i].var == &m_turnspeed && val < 2) val = 2;   // turn speed at least 2
                     *m_settings[i].var = val;
                 }
             }
@@ -182,7 +180,6 @@ enum
     menu_devmode,
     menu_returnpaused2,
     menu_brightness,
-    menu_widescreen,
     menu_messages,
     menu_statusbar,
     menu_fps,
@@ -258,12 +255,11 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "Developer Mode", 32, 148 },
     { "Return", 32, 160 },
     { "Brightness", 40, 48 },
-    { "Widescreen:", 40, 78 },
-    { "Messages:", 40, 94 },
-    { "Status Bar:", 40, 110 },
-    { "FPS Counter:", 40, 126 },
-    { "Default", 40, 142 },
-    { "/r Return", 40, 160 },
+    { "Messages:", 40, 78 },
+    { "Status Bar:", 40, 94 },
+    { "FPS Counter:", 40, 110 },
+    { "Default", 40, 126 },
+    { "/r Return", 40, 144 },
     { "Music Volume", 64, 52 },
     { "Sound Volume", 64, 88 },
     { "Default", 64, 124 },
@@ -514,7 +510,6 @@ static void M_DisplayDrawer(void)
     for(i = 1; i < m_menuitems; i++)
         ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
 
-    M_DRAWDYNAMICITEM1(menu_widescreen, 160, MENUFONTRED, m_widescreen ? "On" : "Off");
     M_DRAWDYNAMICITEM1(menu_messages, 160, MENUFONTRED, m_showmessages ? "On" : "Off");
     M_DRAWDYNAMICITEM1(menu_statusbar, 160, MENUFONTRED, m_showstatusbar ? "On" : "Off");
     M_DRAWDYNAMICITEM1(menu_fps, 160, MENUFONTRED, m_showfps ? "On" : "Off");
@@ -614,7 +609,6 @@ void M_Ticker(void)
         case menu_brightness:  m_brightness = M_Slide(m_brightness, dir); break;
         case menu_musicvolume: m_musicvol = M_Slide(m_musicvol, dir); break;
         case menu_soundvolume: m_sfxvol = M_Slide(m_sfxvol, dir); break;
-        case menu_widescreen: m_widescreen ^= 1; break;
         case menu_messages:    m_showmessages ^= 1; break;
         case menu_statusbar:   m_showstatusbar ^= 1; break;
         case menu_fps:         m_showfps ^= 1; break;
@@ -781,7 +775,7 @@ void M_Ticker(void)
             break;
         case menu_display:
             S_StartSound(NULL, sfx_pistol);
-            M_AdvanceMenu(MENU_DISPLAY, 7, M_DisplayDrawer);
+            M_AdvanceMenu(MENU_DISPLAY, 6, M_DisplayDrawer);
             break;
         case menu_returnpaused:
         case menu_returnpaused2:
@@ -821,10 +815,6 @@ void M_Ticker(void)
         case menu_soundtest:
             S_StartSound(NULL, m_soundtest_id + 1);
             break;
-        case menu_widescreen:
-            m_widescreen ^= 1;
-            S_StartSound(NULL, sfx_switch2);
-            break;
         case menu_messages:
             m_showmessages ^= 1;
             S_StartSound(NULL, sfx_switch2);
@@ -854,7 +844,7 @@ void M_Ticker(void)
             M_AdvanceMenu(MENU_GAMEOPTIONS, 4, M_GenericDrawer);
             break;
         case menu_displaydefault:
-            m_brightness = 16; m_widescreen = 1; m_showmessages = 1; m_showstatusbar = 1; m_showfps = 1;
+            m_brightness = 16; m_showmessages = 1; m_showstatusbar = 1; m_showfps = 1;
             S_StartSound(NULL, sfx_switch2);
             M_ApplySettings();
             break;

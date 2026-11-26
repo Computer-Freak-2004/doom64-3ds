@@ -18,7 +18,8 @@ enum
 int             amCheating      = 0;        //villsa: no longer static..
 dboolean        automapactive   = false;   // stays false: the main view is never replaced
 dboolean        am_bottom       = false;   // map permanently on the bottom screen
-static int      am_zoomstep     = 1;
+static int      am_zoomstep     = 1;       // 0 = far, 1 = medium, 2 = near
+static fixed_t  am_steps[3];               // map scale of the three zoom steps
 
 // scale on entry
 #define INITSCALEMTOF   (.2*FRACUNIT)
@@ -224,6 +225,38 @@ static void AM_FindMinMaxBoundaries(void)
 
     min_scale_mtof = a < b ? a : b;
     max_scale_mtof = FixedDiv(f_h << FRACBITS, 2 * PLAYERRADIUS);
+}
+
+//
+// AM_ComputeZoomSteps()
+//
+// Three zoom steps that always differ from each other, whatever the level size:
+// far = the whole level fits, near = fixed close-up, medium = default view
+// (clamped so that it lies clearly between far and near).
+//
+
+static void AM_ComputeZoomSteps(void)
+{
+    fixed_t far_s = min_scale_mtof;
+    fixed_t near_s = 0x2800;
+    fixed_t med_s = 0x1200;
+
+    if(far_s * 3 > max_scale_mtof)
+        far_s = max_scale_mtof / 3;
+
+    if(near_s < far_s * 3)
+        near_s = far_s * 3;
+    if(near_s > max_scale_mtof)
+        near_s = max_scale_mtof;
+
+    if(med_s < far_s * 3 / 2)
+        med_s = far_s * 3 / 2;
+    if(med_s > near_s * 2 / 3)
+        med_s = near_s * 2 / 3;
+
+    am_steps[0] = far_s;
+    am_steps[1] = med_s;
+    am_steps[2] = near_s;
 }
 
 //
@@ -677,10 +710,8 @@ void AM_Start(void)
 
     AM_FindMinMaxBoundaries();
 
-    scale_mtof = 0x1200;
-
-    if(scale_mtof > max_scale_mtof)
-        scale_mtof = min_scale_mtof;
+    AM_ComputeZoomSteps();
+    scale_mtof = am_steps[am_zoomstep];
 
     scale_ftom = FixedDiv(FRACUNIT, scale_mtof);
     m_w = FTOM(f_w);
@@ -701,15 +732,8 @@ dboolean AM_Responder(event_t* ev)
 
         if(am_bottom)
         {
-            static const fixed_t steps[3] = { 0x0A00, 0x1200, 0x2800 };
-
             am_zoomstep = (am_zoomstep + 1) % 3;
-            scale_mtof = steps[am_zoomstep];
-
-            if(scale_mtof > max_scale_mtof)
-                scale_mtof = max_scale_mtof;
-            if(scale_mtof < min_scale_mtof)
-                scale_mtof = min_scale_mtof;
+            scale_mtof = am_steps[am_zoomstep];
 
             scale_ftom = FixedDiv(FRACUNIT, scale_mtof);
             AM_ActivateNewScale();

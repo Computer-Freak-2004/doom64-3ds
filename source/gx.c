@@ -326,13 +326,6 @@ float GX_CmdMs(void)
     return C3D_GetProcessingTime();
 }
 
-static int wide_frame = 0;
-
-void GX_SetWide(int on)
-{
-    wide_frame = on;
-}
-
 //
 // Passes
 //
@@ -515,11 +508,11 @@ static void PushRaw(const gxvtx_t* v)
 //
 // Clipping against the view frustum
 //
-// The PICA200 has no guard band: triangles that lie far outside the
-// image (e.g. large walls when standing right in front of them) are
-// rasterized incorrectly on hardware (emulators do not show this).
-// Therefore triangles of the 3D passes are clipped here at the near plane and at a
-// frustum of twice the size.
+// The PICA200 has no guard band: triangles that lie far outside the image
+// (e.g. large walls when standing right in front of them) are rasterized
+// incorrectly on hardware (emulators do not show this). Therefore triangles of
+// the 3D passes are clipped here at the near plane and at a frustum of twice
+// the size.
 //
 
 #define GX_GUARD    1.05f
@@ -1129,33 +1122,11 @@ void GX_BeginFrame(void)
     GX_NoTexture();
     cur_r = cur_g = cur_b = 255;
     fog_on = 0;
-    wide_frame = 0;
 }
 
 void GX_EndFrame(void)
 {
     unsigned long long tk0, tk1, tk2, tk3, tk4;
-
-    // Side bars of the 4:3 area (not with widescreen 3D)
-    if(!wide_frame)
-    {
-    GX_Begin2D();
-    GX_PolyFormat(POLY_ALPHA(31) | POLY_CULL_NONE);
-    GX_NoTexture();
-    GX_ColorRGB(0, 0, 0);
-    GX_Begin(GX_QUADS);
-    GX_Vertex2Raw(0.0f, 0.0f);
-    GX_Vertex2Raw(0.0f, (float)GX_TOP_H);
-    GX_Vertex2Raw((float)GX_VIEW_X, (float)GX_TOP_H);
-    GX_Vertex2Raw((float)GX_VIEW_X, 0.0f);
-    GX_End();
-    GX_Begin(GX_QUADS);
-    GX_Vertex2Raw((float)(GX_VIEW_X + GX_VIEW_W), 0.0f);
-    GX_Vertex2Raw((float)(GX_VIEW_X + GX_VIEW_W), (float)GX_TOP_H);
-    GX_Vertex2Raw((float)GX_TOP_W, (float)GX_TOP_H);
-    GX_Vertex2Raw((float)GX_TOP_W, 0.0f);
-    GX_End();
-    }
 
     gx_stat_verts = vcount;
 

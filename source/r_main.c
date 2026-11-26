@@ -269,12 +269,8 @@ void R_DrawFrame(void)
     // vertical 73.7 degrees: at 400x240 exactly 1.25 half-width (widescreen frustum)
     GX_SetFov(73.7f);
 
-    {
-        extern int m_widescreen;
-
-        r_clipscale = m_widescreen ? 52429 : FRACUNIT;     // 0.8 = 4/5
-        GX_SetWide(m_widescreen);
-    }
+    // widescreen frustum: lateral clip scale 0.8 = 4/5
+    r_clipscale = 52429;
 
     if(automapactive)
     {

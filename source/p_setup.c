@@ -342,7 +342,7 @@ void P_LoadLights(int lump)
         }
     }
 
-    R_SetLightFactor(200);
+    R_RefreshBrightness();
 }
 
 //

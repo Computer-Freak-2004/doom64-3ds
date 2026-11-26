@@ -2,12 +2,10 @@
 #define __GX_H__
 
 //
-// GX: thin immediate-mode layer on citro3d (PICA200).
-//
-// It replaces the direct DS GPU register accesses (GFX_VERTEX16 etc.) of the
-// original engine. Vertices are collected, bundled by state and drawn as
-// triangle lists. Transparent polygons (alpha < 31) are drawn, as on
-// the DS, after all opaque ones (in order).
+// GX: thin immediate-mode layer on citro3d (PICA200). It replaces the direct DS
+// GPU register accesses (GFX_VERTEX16 etc.) of the original engine. Vertices are
+// collected, bundled by state and drawn as triangle lists. Transparent polygons
+// (alpha < 31) are drawn after all opaque ones, in order, as on the DS.
 //
 
 #include "doomtype.h"
@@ -117,7 +115,6 @@ void        GX_Begin3D(fixed_t x, fixed_t y, fixed_t z, unsigned yaw, unsigned p
 void        GX_SetFov(float fovy_degrees);
 float       GX_GpuMs(void);         // GPU draw time of the last frame (ms)
 float       GX_CmdMs(void);         // CPU time for the command buffer (ms)
-void        GX_SetWide(int on);     // 3D across the full width (no side bars)
 void        GX_BeginSkyPlane(float fovy_degrees);   // perspective without camera (clouds)
 
 // 2D pass top (virtual 256x192) or bottom (native 320x240)
