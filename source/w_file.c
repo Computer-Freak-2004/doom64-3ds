@@ -18,6 +18,8 @@ typedef struct
 
 wad_file_class_t stdc_wad_file;
 
+int wad_ram_bytes = 0;      // size of the WAD copy in RAM (0 = not cached)
+
 static wad_file_t *W_StdC_OpenFile(char *path)
 {
     stdc_wad_file_t *result;
@@ -48,6 +50,7 @@ static wad_file_t *W_StdC_OpenFile(char *path)
             result->cache = NULL;
         }
     }
+    wad_ram_bytes = result->cache ? (int)result->wad.length : 0;
     I_Log("WAD: %i bytes, RAM cache %s", (int)result->wad.length, result->cache ? "on" : "off");
 
     return &result->wad;

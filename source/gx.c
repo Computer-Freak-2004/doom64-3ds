@@ -989,15 +989,6 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
         int renderback = (rf & (1 << 6)) != 0;
         int renderfront = (rf & (1 << 7)) != 0;
 
-#ifdef GX_CULL_SWAP
-        // Debugging: if walls/floors are missing, build with -DGX_CULL_SWAP
-        {
-            int tmp = renderfront;
-            renderfront = renderback;
-            renderback = tmp;
-        }
-#endif
-
         key = (renderfront && renderback) ? 0 : (renderfront ? 1 : 2);
 
         if(st_cull != key)

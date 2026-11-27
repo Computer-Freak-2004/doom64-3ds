@@ -1,4 +1,4 @@
-# Doom 64 for the New Nintendo 3DS (port of Doom 64 DS)
+# Doom 64 for the New Nintendo 3DS
 
 Based on [svkaiser/doom64DS](https://github.com/svkaiser/doom64DS) by Samuel Villarreal (GPL, built on Doom64EX).
 The renderer was converted from the DS's direct GPU registers to the PICA200 (citro3d).
@@ -33,9 +33,8 @@ No game data from Doom 64 is included in this repository.
 - Bottom screen: 
   - permanent map that follows the player (only redrawn when something changes)
   - no map in the title/demo level
-  - Level statistics (kills, items, secrets, time) and FPS are drawn
-  on top of the map
-  - the FPS display can be toggled in the menu
+  - Level statistics (kills, items, secrets, time) are drawn on top of the map
+  - the FPS counter can be switched on in *Options > Debug > FPS Counter*
 
 ## Controls
 
@@ -72,11 +71,10 @@ Requirements: devkitPro with `devkitARM`, `libctru`, `citro3d` and `picasso` for
 
 Result: `doom64.3dsx`, `doom64.smdh`.
 
-Switches for debugging (append to `make`):
+Debugging:
 
-- `EXTRA_CFLAGS=-DGX_CULL_SWAP` swaps front/back face culling. Use it if walls/floors are missing
-  or only visible from behind.
-- `EXTRA_CFLAGS=-DDOOM_PROFILE` makes the FPS display show additional timing information
+- *Options > Debug > Developer Mode* shows memory use, vertex/batch counts and timings (CPU and GPU) on the bottom screen.
+- `make EXTRA_CFLAGS=-DDOOM_PROFILE` additionally writes every slow frame (> 20 ms) to the log.
 
 ## Structure
 
@@ -120,6 +118,31 @@ Switches for debugging (append to `make`):
 - Also writes `log.txt` (startup, memory, errors) -> useful for debugging, include it when reporting problems!
 - Both files are in the data folder `sdmc:/3ds/doom64/`
 - Errors (`I_Error`) are shown on the top screen and written to `log.txt`
+
+### Developer Mode
+
+*Options > Debug > Developer Mode* shows these values in green on the bottom screen:
+
+- **RAM:** C heap plus linear memory used since startup (approximate)
+  - Heap: mostly the WAD copy and the SoundFont, plus the zone memory
+  - Linear: GPU/DSP buffers (textures, sound); Free is what is left
+  - WAD / SF2: size of the two big blocks held in RAM
+- **Zone:** memory of the zone allocator
+  - Static: stays allocated (level data, tables)
+  - Cache: may be freed when needed
+  - Audio: sound effects
+- **Batches / Vertex / Tris:** draw blocks, vertices and triangles sent to the GPU in the last frame
+- **Bsp / Scene / Game tic / GPU:** milliseconds
+  - Bsp: walk through the BSP tree, finds the visible walls and sectors
+  - Scene: turns the visible parts into vertices
+  - Game tic: one run of the game logic (30 Hz)
+  - GPU: drawing time on the GPU (only reliable on real hardware)
+- **Logic / Build / Submit:** how a frame is split (average of the last second, ms)
+  - Logic: game logic; Build: frame assembled on the CPU; Submit: handed to the GPU
+  - Flush / Sync / Cmds / End: the steps of Submit (cache flush, wait for the GPU and vsync, draw commands, frame end)
+  - Sync is idle time: at 60 fps a frame has 16.7 ms, so a large Sync means there is headroom
+- **Music:** render time per audio buffer (average, worst case of the last second) against the budget of 31 ms, and the number of voices playing
+  - If the worst case gets close to 31 ms, the music will stutter
 
 ### Other differences from the DS version
 

@@ -11,7 +11,6 @@
   load, then test a long level (e.g. one hour of play). Keep the replay as a fallback until the new
   code is proven.
 - Cheats from the debug menu should be saved too (see Debug).
-
 ## Rendering
 - Rotating lights are missing: in level 1, in the last room, the lights rotate in a circle in
   Doom64EX (PC). In the DS port, and therefore on the 3DS, they stay static. Probably a feature of
@@ -22,9 +21,6 @@
   Note whether it shows in Azahar, on hardware or both, and record level + position.
 
 ## Debug
-- Review the inherited debug menu (`menu_debug` in `m_main.c`): test every entry, fix/replace/remove.
-- Debug stats (`D_PrintDevStats`, devparm counters) are DS-renderer leftovers and only half work.
-  Replace with the GX numbers (GPU time, command time, vertices, blocks).
 - Cheats from the debug menu are not stored in save games.
 
 ## Code cleanup

@@ -8,6 +8,7 @@
 #include <3ds.h>
 #include <citro3d.h>
 #include <errno.h>
+#include <malloc.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -32,6 +33,7 @@ static FILE*    logfile = NULL;
 
 static u64      time_base = 0;
 static u64      timing_start = 0;
+static int      linear_start_free_kb = 0;   // free linear memory after startup (see I_RamStats)
 
 // ----------------------------------------------------------------------
 // Log (log.txt next to the WAD) - very helpful for debugging
@@ -217,6 +219,8 @@ void I_Init(void)
     time_base = osGetTime();
 
     GX_Init();
+
+    linear_start_free_kb = (int)(linearSpaceFree() / 1024);
 
     memset(sub_palette, 0, sizeof(sub_palette));
     memset(bg_buffer, 0, sizeof(bg_buffer));
@@ -459,6 +463,19 @@ void I_Sleep(uint32 ms)
     svcSleepThread((s64)ms * 1000000LL);
 }
 
+// The system functions for the application memory (osGetMemRegionUsed/Size)
+// are not reliable (in Azahar the used part is larger than the total), so the
+// two memory areas of the program are counted directly: the C heap and the
+// linear memory. The linear memory only reports its free part; the part used
+// since startup is the free amount after GX_Init minus the free amount now.
+// What is allocated before that (vertex buffer, render targets) is not included.
+void I_RamStats(int* heap_kb, int* linear_used_kb, int* linear_free_kb)
+{
+    *heap_kb = (int)(mallinfo().uordblks / 1024);
+    *linear_free_kb = (int)(linearSpaceFree() / 1024);
+    *linear_used_kb = linear_start_free_kb - *linear_free_kb;
+}
+
 void I_TimingStart(void)
 {
     timing_start = svcGetSystemTick();
@@ -466,8 +483,8 @@ void I_TimingStart(void)
 
 int I_TimingEnd(void)
 {
-    // in Millisekunden * 1 (siehe timerTicks2msec)
-    return (int)((svcGetSystemTick() - timing_start) / (SYSCLOCK_ARM11 / 1000));
+    // microseconds since I_TimingStart
+    return (int)((svcGetSystemTick() - timing_start) / (SYSCLOCK_ARM11 / 1000000));
 }
 
 // ----------------------------------------------------------------------

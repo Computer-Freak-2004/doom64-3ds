@@ -53,6 +53,12 @@ static volatile unsigned long long dbg_render_tk = 0;
 static volatile int     dbg_render_n = 0;
 static volatile int     dbg_render_max = 0;
 
+// Values of the last second for the developer stats (see I_MusicStats)
+static volatile int     mus_avg_us = 0;     // render time per buffer, average
+static volatile int     mus_max_us = 0;     // render time per buffer, worst case
+static volatile int     mus_voices = 0;     // sounding voices
+static int              mus_sf2_kb = 0;     // heap taken by the loaded SoundFont
+
 typedef struct { FILE* f; } sfstream_t;
 
 static int sf_read(void* data, void* ptr, unsigned int size)
@@ -167,13 +173,22 @@ static void MusThread(void* arg)
     {
         int filled = 0;
 
-        if(I_GetSysTick() - hb > 268111ULL * 5000)
+        // Once per second: take over the render statistics for the developer
+        // stats and start a new measuring window. Every 5th second also a log line.
+        if(I_GetSysTick() - hb > 268111ULL * 1000)
         {
+            static int seconds = 0;
+
             hb = I_GetSysTick();
-            I_Log("Music: buffers %i, peak %i, voices %i, songs %i, restarts %i | render per buffer %i us (max %i us, budget 31000)",
-                dbg_submitted, dbg_peak, tsf_active_voice_count(sf), dbg_songs, dbg_restarts,
-                dbg_render_n ? (int)(dbg_render_tk / 268ULL / dbg_render_n) : 0, dbg_render_max);
+            mus_avg_us = dbg_render_n ? (int)(dbg_render_tk / 268ULL / dbg_render_n) : 0;
+            mus_max_us = dbg_render_max;
+            mus_voices = tsf_active_voice_count(sf);
             dbg_render_tk = 0; dbg_render_n = 0; dbg_render_max = 0;
+
+            if(++seconds % 5 == 0)
+                I_Log("Music: buffers %i, peak %i, voices %i, songs %i, restarts %i | render per buffer %i us (max %i us, budget 31000)",
+                    dbg_submitted, dbg_peak, mus_voices, dbg_songs, dbg_restarts, mus_avg_us, mus_max_us);
+
             dbg_peak = 0;
         }
 
@@ -224,6 +239,16 @@ static void MusThread(void* arg)
         if(!filled)
             svcSleepThread(4000000LL);      // 4 ms
     }
+}
+
+// For the developer stats: render time per buffer (average and worst case
+// of the last second, in microseconds), sounding voices, SoundFont size in RAM.
+void I_MusicStats(int* avg_us, int* max_us, int* voices, int* sf2_kb)
+{
+    *avg_us = mus_avg_us;
+    *max_us = mus_max_us;
+    *voices = mus_voices;
+    *sf2_kb = mus_sf2_kb;
 }
 
 // main thread, once per frame
@@ -322,7 +347,12 @@ void I_MusicInit(void)
     }
 
     t0 = I_GetSysTick();
-    sf = tsf_load(&stream);
+    {
+        int before = (int)mallinfo().uordblks;
+
+        sf = tsf_load(&stream);
+        mus_sf2_kb = ((int)mallinfo().uordblks - before) / 1024;
+    }
     fclose(ss.f);
 
     if(!sf)

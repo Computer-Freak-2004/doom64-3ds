@@ -92,6 +92,9 @@ int         I_GetTimeMS(void);
 extern unsigned long long dbg_tk[4];   // 0 TexInit, 1 TexUpload, 2 Sound, 3 File
 extern int dbg_n[4];
 unsigned long long I_GetSysTick(void);   // 268.11 MHz
+// RAM use for the developer stats (all in KB): C heap in use, linear memory
+// used since startup, linear memory still free
+void        I_RamStats(int* heap_kb, int* linear_used_kb, int* linear_free_kb);
 void        I_Sleep(uint32 ms);
 int         I_GetTimeTicks(void);
 dboolean    I_MainLoopRunning(void);
@@ -152,6 +155,7 @@ void        I_MusicStop(void);
 void        I_MusicPump(void);
 void        I_MusicSetVolume(float percent);
 void        I_MusicShutdown(void);
+void        I_MusicStats(int* avg_us, int* max_us, int* voices, int* sf2_kb);
 int         I_SoundPlay(int sfx_id, const void* pcm16, int bytes, int rate,
                         int volume, int pan, dboolean loop);
 void        I_SoundKill(int handle);

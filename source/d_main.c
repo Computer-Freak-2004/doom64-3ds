@@ -392,30 +392,10 @@ void D_ProcessEvents(void)
     }
 }
 
-//
-// D_PrintDevStats
-//
-
+// durations in microseconds
 int bsptic = 0;
 int rendertic = 0;
 int ptic = 0;
-
-static void D_PrintDevStats(void)
-{
-    int verts = gx_stat_verts;
-    int tris = gx_stat_verts / 3;
-
-    ST_DrawMessage(0, 0, ARGB16(31, 0, 31, 0), "Memory: %ikb\n", Z_FreeMemory() >> 10);
-    ST_DrawMessage(0, 8, ARGB16(31, 0, 31, 0), "Static: %ikb\n", Z_TagUsage(PU_STATIC) >> 10);
-    ST_DrawMessage(0, 16, ARGB16(31, 0, 31, 0), "Cache: %ikb\n", Z_TagUsage(PU_CACHE) >> 10);
-    ST_DrawMessage(0, 24, ARGB16(31, 0, 31, 0), "Audio: %ikb\n", Z_TagUsage(PU_AUDIO) >> 10);
-    ST_DrawMessage(0, 32, ARGB16(31, 0, 31, 0), "Batches: %i\n", gx_stat_batches);
-    ST_DrawMessage(0, 48, ARGB16(31, 0, 31, 0), "Vertex: %i\n", verts);
-    ST_DrawMessage(0, 56, ARGB16(31, 0, 31, 0), "Tris: %i\n", tris);
-    ST_DrawMessage(0, 64, ARGB16(31, 0, 31, 0), "Bsp: %ims\n", bsptic);
-    ST_DrawMessage(0, 72, ARGB16(31, 0, 31, 0), "Draw: %ims\n", rendertic);
-    ST_DrawMessage(0, 80, ARGB16(31, 0, 31, 0), "Game: %ims\n", ptic);
-}
 
 //
 // D_GetLowTic
@@ -549,14 +529,12 @@ void D_UpdateTiccmd(void)
 static int  fps_frames = 0;
 static int  fps_lasttime = 0;
 static int  fps_shown = 0;
-static int  tps_shown = 0;
-static int  tics_run = 0;
 static unsigned long long acc_logic = 0, acc_draw = 0, acc_wait = 0;
 static unsigned long long acc_tk[4];
 static unsigned long long last_tk[4];
 static int  ms_tk[4];
-static float acc_gpu = 0, acc_cmd = 0;
-static int  ms_gpu = 0, ms_cmd = 0;
+static float acc_gpu = 0;
+static int  ms_gpu = 0;
 static int  ms_logic = 0, ms_draw = 0, ms_wait = 0;   // in 1/10 ms per frame
 
 static void D_DrawFPS(void)
@@ -566,12 +544,10 @@ static void D_DrawFPS(void)
 
     fps_frames++;
     acc_gpu += GX_GpuMs();
-    acc_cmd += GX_CmdMs();
 
     if(now - fps_lasttime >= 1000)
     {
         fps_shown = (fps_frames * 1000 + (now - fps_lasttime) / 2) / (now - fps_lasttime);
-        tps_shown = (tics_run * 1000 + (now - fps_lasttime) / 2) / (now - fps_lasttime);
 
         if(fps_frames > 0)
         {
@@ -584,7 +560,6 @@ static void D_DrawFPS(void)
         if(fps_frames > 0)
         {
             ms_gpu = (int)((acc_gpu * 10.0f) / (float)fps_frames);
-            ms_cmd = (int)((acc_cmd * 10.0f) / (float)fps_frames);
         }
 
         {
@@ -599,10 +574,9 @@ static void D_DrawFPS(void)
             }
         }
 
-        acc_gpu = acc_cmd = 0;
+        acc_gpu = 0;
         acc_logic = acc_draw = acc_wait = 0;
         fps_frames = 0;
-        tics_run = 0;
         fps_lasttime = now;
     }
 
@@ -610,17 +584,70 @@ static void D_DrawFPS(void)
         return;
 
     GX_BeginBottom();
-    ST_DrawMessage(6, 178, ARGB16(31, 31, 31, 31), "FPS %i  Tics %i", fps_shown, tps_shown);
-#ifdef DOOM_PROFILE
-    ST_DrawMessage(6, 142, ARGB16(31, 31, 31, 31), "FL %i.%i BG %i.%i CM %i.%i FE %i.%i",
+    ST_DrawMessage(6, 178, ARGB16(31, 31, 31, 31), "FPS %i", fps_shown);
+}
+
+//
+// D_PrintDevStats - Developer Mode (Options > Debug), bottom screen.
+// Durations in microseconds are set in p_tick.c / r_main.c, the GX numbers
+// come from the last finished frame, per-frame averages from D_DrawFPS.
+//
+
+static void D_PrintDevStats(void)
+{
+    int verts = gx_prev_verts;
+    int tris = gx_prev_verts / 3;
+    int c = ARGB16(31, 0, 31, 0);
+    extern int wad_ram_bytes;
+    int heap, linear_used, linear_free;
+    int mus_avg, mus_max, mus_voices, sf2_kb;
+
+    I_RamStats(&heap, &linear_used, &linear_free);
+    I_MusicStats(&mus_avg, &mus_max, &mus_voices, &sf2_kb);
+
+    GX_BeginBottom();
+
+    // RAM in use: C heap plus the linear memory used since startup
+    ST_DrawMessage(0, 0, c, "RAM: %ikb", heap + linear_used);
+    // C heap (WAD copy, SoundFont, zone memory) and linear memory (GPU/DSP buffers: textures, sound)
+    ST_DrawMessage(0, 8, c, "Heap %ikb  Linear %ikb  Free %ikb", heap, linear_used, linear_free);
+    // the two big data blocks held in RAM
+    ST_DrawMessage(0, 16, c, "WAD: %ikb  SF2: %ikb", wad_ram_bytes / 1024, sf2_kb);
+
+    // everything allocated through the zone allocator (Static + Cache + Audio + ...)
+    ST_DrawMessage(0, 32, c, "Zone: %ikb\n", Z_FreeMemory() >> 10);
+    // memory in use that is never freed (level data, tables)
+    ST_DrawMessage(0, 40, c, "Static: %ikb\n", Z_TagUsage(PU_STATIC) >> 10);
+    // memory in use that may be freed when needed (e.g. textures)
+    ST_DrawMessage(0, 48, c, "Cache: %ikb\n", Z_TagUsage(PU_CACHE) >> 10);
+    // memory in use for sound
+    ST_DrawMessage(0, 56, c, "Audio: %ikb\n", Z_TagUsage(PU_AUDIO) >> 10);
+
+    // draw blocks sent to the GPU in the last frame
+    ST_DrawMessage(0, 72, c, "Batches: %i\n", gx_prev_batches);
+    // vertices and triangles of the last frame
+    ST_DrawMessage(0, 80, c, "Vertex: %i\n", verts);
+    ST_DrawMessage(0, 88, c, "Tris: %i\n", tris);
+
+    // BSP walk: which walls and sectors are visible
+    ST_DrawMessage(0, 104, c, "Bsp: %i.%ims\n", bsptic / 1000, (bsptic / 100) % 10);
+    // scene: turning the visible parts into vertices
+    ST_DrawMessage(0, 112, c, "Scene: %i.%ims\n", rendertic / 1000, (rendertic / 100) % 10);
+    // game tic: one run of the game logic (30 Hz), last value
+    ST_DrawMessage(0, 120, c, "Game tic: %i.%ims\n", ptic / 1000, (ptic / 100) % 10);
+    // GPU: drawing time of the last frame on the GPU, averaged over one second
+    ST_DrawMessage(0, 128, c, "GPU: %i.%ims", ms_gpu / 10, ms_gpu % 10);
+    // frame split: game logic, building the frame on the CPU, submitting it to the GPU
+    ST_DrawMessage(0, 136, c, "Logic %i.%i Build %i.%i Submit %i.%i",
+        ms_logic / 10, ms_logic % 10, ms_draw / 10, ms_draw % 10, ms_wait / 10, ms_wait % 10);
+    // the submit step in detail: cache flush, wait for the GPU/vsync, draw commands, frame end
+    ST_DrawMessage(0, 144, c, "Flush %i.%i Sync %i.%i Cmds %i.%i End %i.%i",
         ms_tk[0] / 10, ms_tk[0] % 10, ms_tk[1] / 10, ms_tk[1] % 10,
         ms_tk[2] / 10, ms_tk[2] % 10, ms_tk[3] / 10, ms_tk[3] % 10);
-    ST_DrawMessage(6, 130, ARGB16(31, 31, 31, 31), "V %i B %i", gx_prev_verts, gx_prev_batches);
-    ST_DrawMessage(6, 154, ARGB16(31, 31, 31, 31), "GPU %i.%i CMD %i.%i ms",
-        ms_gpu / 10, ms_gpu % 10, ms_cmd / 10, ms_cmd % 10);
-    ST_DrawMessage(6, 166, ARGB16(31, 31, 31, 31), "L %i.%i D %i.%i W %i.%i ms",
-        ms_logic / 10, ms_logic % 10, ms_draw / 10, ms_draw % 10, ms_wait / 10, ms_wait % 10);
-#endif
+
+    // music: rendering time per buffer (budget 31 ms), worst case of the last second, voices
+    ST_DrawMessage(0, 160, c, "Music: %i.%i max %i.%i of 31ms  V%i",
+        mus_avg / 1000, (mus_avg / 100) % 10, mus_max / 1000, (mus_max / 100) % 10, mus_voices);
 }
 
 int D_MiniLoop(void(*start)(void), void(*stop)(void),
@@ -689,7 +716,6 @@ int D_MiniLoop(void(*start)(void), void(*stop)(void),
 
                 R_InterpSnapshot();
                 G_Ticker();
-                tics_run++;
 
                 if(tick)
                     action = tick();

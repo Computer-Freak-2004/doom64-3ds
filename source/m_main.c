@@ -178,11 +178,11 @@ enum
     menu_mapall,
     menu_lockmonsters,
     menu_devmode,
+    menu_fps,
     menu_returnpaused2,
     menu_brightness,
     menu_messages,
     menu_statusbar,
-    menu_fps,
     menu_displaydefault,
     menu_returndisplay,
     menu_musicvolume,
@@ -253,13 +253,13 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "Map Everything", 32, 124 },
     { "Lock Monsters", 32, 136 },
     { "Developer Mode", 32, 148 },
-    { "Return", 32, 160 },
+    { "FPS Counter", 32, 160 },
+    { "Return", 32, 172 },
     { "Brightness", 40, 48 },
     { "Messages:", 40, 78 },
     { "Status Bar:", 40, 94 },
-    { "FPS Counter:", 40, 110 },
-    { "Default", 40, 126 },
-    { "/r Return", 40, 144 },
+    { "Default", 40, 110 },
+    { "/r Return", 40, 128 },
     { "Music Volume", 64, 52 },
     { "Sound Volume", 64, 88 },
     { "Default", 64, 124 },
@@ -512,7 +512,6 @@ static void M_DisplayDrawer(void)
 
     M_DRAWDYNAMICITEM1(menu_messages, 160, MENUFONTRED, m_showmessages ? "On" : "Off");
     M_DRAWDYNAMICITEM1(menu_statusbar, 160, MENUFONTRED, m_showstatusbar ? "On" : "Off");
-    M_DRAWDYNAMICITEM1(menu_fps, 160, MENUFONTRED, m_showfps ? "On" : "Off");
     M_DRAWSKULL();
 }
 
@@ -551,6 +550,8 @@ static void M_DebugDrawer(void)
         lockmonsters ? ":On" : ":Off");
     M_DRAWDYNAMICITEM2(menu_devmode, 160, MENUFONTWHITE,
         devparm ? ":On" : ":Off");
+    M_DRAWDYNAMICITEM2(menu_fps, 160, MENUFONTWHITE,
+        m_showfps ? ":On" : ":Off");
 
     M_DRAWARROW();
 }
@@ -766,7 +767,7 @@ void M_Ticker(void)
             break;
         case menu_debug:
             S_StartSound(NULL, sfx_pistol);
-            M_AdvanceMenu(MENU_DEBUGMENU, 11, M_DebugDrawer);
+            M_AdvanceMenu(MENU_DEBUGMENU, 12, M_DebugDrawer);
             showfullitemvalue[0] = showfullitemvalue[1] = false;
             break;
         case menu_volume:
@@ -775,7 +776,7 @@ void M_Ticker(void)
             break;
         case menu_display:
             S_StartSound(NULL, sfx_pistol);
-            M_AdvanceMenu(MENU_DISPLAY, 6, M_DisplayDrawer);
+            M_AdvanceMenu(MENU_DISPLAY, 5, M_DisplayDrawer);
             break;
         case menu_returnpaused:
         case menu_returnpaused2:
@@ -844,7 +845,7 @@ void M_Ticker(void)
             M_AdvanceMenu(MENU_GAMEOPTIONS, 4, M_GenericDrawer);
             break;
         case menu_displaydefault:
-            m_brightness = 16; m_showmessages = 1; m_showstatusbar = 1; m_showfps = 1;
+            m_brightness = 16; m_showmessages = 1; m_showstatusbar = 1;
             S_StartSound(NULL, sfx_switch2);
             M_ApplySettings();
             break;

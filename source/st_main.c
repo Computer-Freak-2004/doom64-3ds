@@ -741,7 +741,7 @@ int ST_DrawMessage(int x, int y, rcolor color, const char* string, ...)
 
         if(c == 0x20)
         {
-            if(x > 192)
+            if(x > 320)        // wrap at a space past the width of the bottom screen
             {
                 y += ST_FONTWHSIZE;
                 x = ix;
