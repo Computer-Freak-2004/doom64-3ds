@@ -610,9 +610,9 @@ static void D_PrintDevStats(void)
     // RAM in use: C heap plus the linear memory used since startup
     ST_DrawMessage(0, 0, c, "RAM: %ikb", heap + linear_used);
     // C heap (WAD copy, SoundFont, zone memory) and linear memory (GPU/DSP buffers: textures, sound)
-    ST_DrawMessage(0, 8, c, "Heap %ikb  Linear %ikb  Free %ikb", heap, linear_used, linear_free);
+    ST_DrawMessage(0, 8, c, "Heap %ikb Linear %ikb Free %ikb", heap, linear_used, linear_free);
     // the two big data blocks held in RAM
-    ST_DrawMessage(0, 16, c, "WAD: %ikb  SF2: %ikb", wad_ram_bytes / 1024, sf2_kb);
+    ST_DrawMessage(0, 16, c, "WAD: %ikb SF2: %ikb", wad_ram_bytes / 1024, sf2_kb);
 
     // everything allocated through the zone allocator (Static + Cache + Audio + ...)
     ST_DrawMessage(0, 32, c, "Zone: %ikb\n", Z_FreeMemory() >> 10);

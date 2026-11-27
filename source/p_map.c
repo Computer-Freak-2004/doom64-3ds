@@ -1054,6 +1054,13 @@ dboolean PTR_ShootTraverse(intercept_t* in)
         
         lineside = P_PointOnLineSide(shootthing->x, shootthing->y, li);
         sidesector = lineside ? li->backsector : li->frontsector;
+
+        // A one-sided line has no back sector. The shooter can still be on its
+        // back side (e.g. with No Clip inside a wall or outside the map), so
+        // use the front sector then, otherwise the code below reads a null pointer.
+        if(!sidesector)
+            sidesector = li->frontsector;
+
         dist = FixedMul(attackrange, in->frac);
         hitz = shootz + FixedMul(dcos(shootthing->pitch - ANG90), dist);
 

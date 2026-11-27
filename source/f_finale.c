@@ -146,8 +146,11 @@ void IN_Drawer(void)
     else
         color = 0xFFFFF;
     
-    // Draw background
-    R_SlamBackground(fcluster->pic, fcluster->pic_x, fcluster->pic_y, color);
+    // Draw background. Alpha 0 means "opaque" in the GX layer (as in the DS
+    // hardware, where it was wireframe), so a fade that starts at 0 is skipped
+    // until it reaches the first visible step.
+    if(!fcluster->scrolltextend || (f_alpha >> 3) > 0)
+        R_SlamBackground(fcluster->pic, fcluster->pic_x, fcluster->pic_y, color);
 
     if(!fInterFadeOut)
     {
@@ -166,7 +169,14 @@ void IN_Drawer(void)
     for(i = 0;; i++)
     {
         if(i == fInterSlot)
+        {
             alpha = (byte)fInterAlpha;
+
+            // same alpha 0 problem as above: the line that is just starting to
+            // fade in must not be drawn until its alpha reaches the first step
+            if((alpha >> 3) == 0)
+                return;
+        }
         else
             alpha = 0xff;
         
