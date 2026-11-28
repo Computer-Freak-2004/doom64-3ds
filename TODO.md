@@ -17,6 +17,13 @@
   Doom64EX (PC). In the DS port, and therefore on the 3DS, they stay static. Probably a feature of
   the newer Doom64EX that the DS port never got. Find out how Doom64EX does it (animated light
   sprites, texture or light effect?) and whether it can be added; check other levels for the same.
+- Menu flicker (cosmetic, rare): when switching menu pages (e.g. Options, Debug), the geometry in
+  the background is broken for 1-2 frames (several triangles of walls/floors missing, shown
+  black). Seen a few times on a real New 3DS, never in Azahar, and no longer reproducible after
+  a rebuild (10 page switches without it). Not the VRAM textures (also happens with
+  `-DGX_NO_VRAM`), not texture eviction (nothing logged), log.txt shows no errors. Since it is
+  hardware-only, look for timing or cache problems (buffer reuse, a missing flush) rather than
+  clipping. Only worth more time if it shows up again.
 
 ## Performance
 - Goal: 30 fps on Old 3DS everywhere, then the New 3DS holds 60 fps (16.7 ms) with room to spare.
@@ -35,6 +42,9 @@
   - Smaller vertex (24 bytes now): less memory traffic when writing and merging
   - Fewer draw calls: a texture atlas would be needed for much fewer than ~440
   - Bsp: look for cheaper culling
+  - Index buffer (tried, not kept): indexed fans for floors/ceilings worked and brought Scene from
+    ~15 ms to ~13 ms on simulated Old 3DS, but the version for walls hung/crashed while loading,
+    so everything was reverted. Only worth retrying with more time and a dedicated test.
 - Textures: world and sprite textures live in VRAM (max. ~4.3 MB used, 512 KB kept free). Ideas: smaller
   formats (ETC1, 4 bit).
 - VRAM: New 3DS has 10 MB, Old 3DS 6 MB. Check on a real Old 3DS what fits and that the rest in normal
@@ -121,6 +131,7 @@
   about 30 fps. That is not a real Old 3DS: it still has the extra cores and more app RAM.
 - Test on a real Old 3DS (2 cores, music thread must share core 1 with the system, less app RAM):
   check frame rate, memory use (WAD RAM cache + SoundFont) and audio dropouts.
-- Detect the device model (Old/New 3DS) and log it, together with CPU speed and L2 cache state
-  (the log currently prints a placeholder: "New 3DS: unknown").
+- Detect the device model (Old/New 3DS) and log it, together with the memory (the log currently
+  prints a placeholder: "New 3DS: unknown"). A first version is ready (`APT_CheckNew3DS`,
+  `osGetMemRegionSize/Free`); the clock and L2 cache state cannot be read from the app.
 - Pick sensible defaults per model (e.g. smaller texture budget on Old 3DS).

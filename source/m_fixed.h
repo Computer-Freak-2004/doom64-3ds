@@ -15,7 +15,12 @@
 
 typedef int fixed_t;
 
-fixed_t FixedMul    (fixed_t a, fixed_t b);
+// inline: it is called very often (BSP walk, physics) and must not cost a function call
+static inline fixed_t FixedMul(fixed_t a, fixed_t b)
+{
+    return (fixed_t)(((long long)a * (long long)b) >> FRACBITS);
+}
+
 fixed_t FixedDiv    (fixed_t a, fixed_t b);
 fixed_t FixedDiv2   (fixed_t a, fixed_t b);
 

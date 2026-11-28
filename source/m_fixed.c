@@ -9,11 +9,6 @@
 #include "doomtype.h"
 #include "m_fixed.h"
 
-fixed_t FixedMul(fixed_t a, fixed_t b)
-{
-    return (fixed_t)(((int64_t)a * (int64_t)b) >> FRACBITS);
-}
-
 //
 // FixedDiv2: fast division without range check
 //
@@ -35,5 +30,9 @@ fixed_t FixedDiv(fixed_t a, fixed_t b)
     if((int32_t)(aa >> 14) >= bb)
         return ((a ^ b) < 0) ? (fixed_t)0x80000000 : (fixed_t)0x7FFFFFFF;
 
-    return FixedDiv2(a, b);
+    // The ARM11 has no divide instruction: a 64-bit integer division is a slow
+    // library call. A double division gives the same result here: a << 16 fits
+    // exactly into a double, and the quotient is rounded correctly, so after the
+    // truncation it is the same as the integer quotient.
+    return (fixed_t)(((double)a * 65536.0) / (double)b);
 }

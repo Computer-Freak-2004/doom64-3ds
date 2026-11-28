@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.6 - bugfixes and performance
 
 - Bugfixes
   - Map zoom (SELECT) cycles three steps
@@ -24,6 +24,7 @@
   - World and sprite textures stored in VRAM (GPU time in heavy scenes halved)
   - Sorted batches with the same state merged into one draw call (about half as many)
   - Faster triangle clipping, texture lookup and texture coordinates for floors and ceilings
+  - Faster fixed-point math (multiplication inline, division as a floating-point divide), BSP traversal about 2-3 ms faster on Old 3DS
 - Debug menu improvements
   - Dev Menu: old DS stats working again, new stats for 3DS (RAM, WAD/SF2, GPU, music)
   - Moved FPS counter to the debug menu
