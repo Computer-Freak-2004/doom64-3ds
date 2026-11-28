@@ -108,6 +108,7 @@ static u32                  cur_poly = POLY_ALPHA(31) | POLY_CULL_NONE;
 static gxtex_t*             cur_tex = NULL;
 static int                  cur_texflags = 0;
 static float                cur_tw = 1.0f, cur_th = 1.0f;
+static float                cur_itw = 1.0f, cur_ith = 1.0f;     // 1 / size: a multiply is much cheaper than a divide
 static u8                   cur_r = 255, cur_g = 255, cur_b = 255, cur_a = 255;
 static float                cur_u = 0, cur_v = 0;
 static int                  cur_prim = GX_TRIANGLES;
@@ -251,10 +252,13 @@ void GX_Texture(gxtex_t* tex, int texflags)
         GXTex_Touch(tex);
         cur_tw = (float)GXTex_Width(tex);
         cur_th = (float)GXTex_Height(tex);
+        cur_itw = 1.0f / cur_tw;
+        cur_ith = 1.0f / cur_th;
     }
     else
     {
         cur_tw = cur_th = 1.0f;
+        cur_itw = cur_ith = 1.0f;
     }
 }
 
@@ -263,6 +267,7 @@ void GX_NoTexture(void)
     cur_tex = NULL;
     cur_texflags = 0;
     cur_tw = cur_th = 1.0f;
+    cur_itw = cur_ith = 1.0f;
 }
 
 void GX_Color15(rcolor c)
@@ -279,9 +284,9 @@ void GX_ColorRGB(int r, int g, int b)
 
 void GX_TexCoord(float u, float v)
 {
-    cur_u = u / cur_tw;
+    cur_u = u * cur_itw;
     // PICA: v = 0 is at the bottom (last memory row) -> flip vertically
-    cur_v = 1.0f - (v / cur_th);
+    cur_v = 1.0f - (v * cur_ith);
 }
 
 void GX_SetClearColor(rcolor color)
@@ -568,7 +573,6 @@ static void EmitTriangle(const gxvtx_t* t)
     clipv_t in[12], out[12];
     int nin, nout;
     int plane, i;
-    int allin;
 
     if(curpass < 0)
         return;
@@ -610,36 +614,39 @@ static void EmitTriangle(const gxvtx_t* t)
         }
     }
 
-    for(i = 0; i < 3; i++)
-        ToClip(&p->mtx, &t[i], &in[i]);
-
-    // Quick test: entirely inside / entirely outside of a plane
-    allin = 1;
-
-    for(plane = 0; plane < 5; plane++)
+    // Outcodes: one bit per plane that a vertex is outside of (without copying anything)
     {
-        int cnt = 0;
+        int oc[3];
+        const C3D_Mtx* m = &p->mtx;
 
         for(i = 0; i < 3; i++)
         {
-            if(ClipDist(&in[i], plane) >= 0.0f)
-                cnt++;
+            float cx = (m->r[0].x * t[i].x) + (m->r[0].y * t[i].y) + (m->r[0].z * t[i].z) + m->r[0].w;
+            float cy = (m->r[1].x * t[i].x) + (m->r[1].y * t[i].y) + (m->r[1].z * t[i].z) + m->r[1].w;
+            float cw = (m->r[3].x * t[i].x) + (m->r[3].y * t[i].y) + (m->r[3].z * t[i].z) + m->r[3].w;
+            float gw = GX_GUARD * cw;
+
+            oc[i] = ((cw < GX_NEAR) ? 1 : 0) | ((gw < cx) ? 2 : 0) | ((gw < -cx) ? 4 : 0) |
+                    ((gw < cy) ? 8 : 0) | ((gw < -cy) ? 16 : 0);
         }
 
-        if(cnt == 0)
-            return;         // entirely outside: discard
+        // all three outside of one plane: discard
+        if(oc[0] & oc[1] & oc[2])
+            return;
 
-        if(cnt < 3)
-            allin = 0;
+        // all inside: draw as it is
+        if(!(oc[0] | oc[1] | oc[2]))
+        {
+            PushRaw(&t[0]);
+            PushRaw(&t[1]);
+            PushRaw(&t[2]);
+            return;
+        }
     }
 
-    if(allin)
-    {
-        PushRaw(&t[0]);
-        PushRaw(&t[1]);
-        PushRaw(&t[2]);
-        return;
-    }
+    // crosses a plane: clip
+    for(i = 0; i < 3; i++)
+        ToClip(&p->mtx, &t[i], &in[i]);
 
     nin = 3;
 
@@ -1165,6 +1172,7 @@ typedef struct
     u16     idx;
 } gxsort_t;
 
+static int      vmerge;     // end of the merged vertices in vbuf
 static gxsort_t sortbuf[GX_MAX_RECORDS];
 static u16      order[GX_MAX_RECORDS];
 
@@ -1183,6 +1191,14 @@ static int CompareSort(const void* a, const void* b)
 static int IsSortable(const gxrec_t* r)
 {
     return !r->blend && !(r->polyflags & POLY_DEPTHTEST_EQUAL);
+}
+
+// batches with the same key need the same GPU state
+static u64 SortKey(const gxrec_t* r)
+{
+    u64 state = ((r->polyflags >> 6) & 3) | ((r->polyflags & POLY_FOG) ? 4 : 0);
+
+    return ((u64)(u32)(uintptr_t)r->tex << 24) | ((u64)r->texflags << 8) | state;
 }
 
 static void SortRuns(int n)
@@ -1207,10 +1223,7 @@ static void SortRuns(int n)
         {
             for(k = i; k < j; k++)
             {
-                const gxrec_t* r = &recs[order[k]];
-                u64 state = ((r->polyflags >> 6) & 3) | ((r->polyflags & POLY_FOG) ? 4 : 0);
-
-                sortbuf[k - i].key = ((u64)(u32)(uintptr_t)r->tex << 24) | ((u64)r->texflags << 8) | state;
+                sortbuf[k - i].key = SortKey(&recs[order[k]]);
                 sortbuf[k - i].idx = order[k];
             }
 
@@ -1258,6 +1271,36 @@ static void DrawTarget(C3D_RenderTarget* target, int id)
             {
                 gxrec_t* r = &recs[order[k]];
 
+                // sorted batches with the same state become one draw call: their
+                // vertices are copied behind the used ones (room is left in the buffer)
+                if(p->is3d && IsSortable(r))
+                {
+                    u64 key = SortKey(r);
+                    int e, total = (int)r->count;
+
+                    for(e = k + 1; e < n && IsSortable(&recs[order[e]]) && SortKey(&recs[order[e]]) == key; e++)
+                        total += (int)recs[order[e]].count;
+
+                    if(e - k > 1 && vmerge + total <= GX_MAX_VERTS)
+                    {
+                        int first = vmerge;
+
+                        for(; k < e; k++)
+                        {
+                            const gxrec_t* m = &recs[order[k]];
+
+                            memcpy(&vbuf[vmerge], &vbuf[m->first], m->count * sizeof(gxvtx_t));
+                            vmerge += (int)m->count;
+                        }
+
+                        k--;
+                        SetupRecordState(r, p);
+                        C3D_DrawArrays(GPU_TRIANGLES, first, total);
+                        gx_stat_batches++;
+                        continue;
+                    }
+                }
+
                 // 2D: polygons with alpha 0 or no use -> draw anyway
                 SetupRecordState(r, p);
                 C3D_DrawArrays(GPU_TRIANGLES, (int)r->first, (int)r->count);
@@ -1303,9 +1346,14 @@ void GX_EndFrame(void)
     GSPGPU_FlushDataCache(vbuf, (u32)vcount * sizeof(gxvtx_t));
     tk1 = svcGetSystemTick();
 
+    // bulk texture copies (level load) need the running GX queue
+    GXTex_FlushVram();
+
     // waits for the vblank: every frame starts at the same point of the refresh,
     // which gives an even frame delivery
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    // few new textures: copies go into this frame's GX queue
+    GXTex_StartVram();
     tk2 = svcGetSystemTick();
 
     {
@@ -1317,8 +1365,12 @@ void GX_EndFrame(void)
     C3D_RenderTargetClear(tgt_top, C3D_CLEAR_ALL, clear_color, 0);
     C3D_RenderTargetClear(tgt_bot, C3D_CLEAR_ALL, 0x000000FF, 0);
 
+    vmerge = vcount;
     DrawTarget(tgt_top, 0);
     DrawTarget(tgt_bot, 1);
+
+    // the merged vertices were written after the first flush
+    GSPGPU_FlushDataCache(&vbuf[vcount], (u32)(vmerge - vcount) * sizeof(gxvtx_t));
     tk3 = svcGetSystemTick();
 
     C3D_FrameEnd(0);

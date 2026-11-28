@@ -33,8 +33,12 @@ static u32          tex_budget = 24 * 1024 * 1024;
 static int          tex_count = 0;
 static gxtex_t*     zombies = NULL;     // freed textures that the GPU may still be reading
 
-// Work memory for the reordering (large textures: 512x512x4 bytes)
-static u32          tex_work[TEX_MAX_DIM * TEX_MAX_DIM];
+// Work memory for the reordering (large textures: 512x512x4 bytes).
+// In linear memory: the upload into VRAM is a DMA copy.
+static u32*         tex_work = NULL;
+static u32          vram_bytes = 0;     // texture data currently in VRAM
+
+#define VRAM_RESERVE    (512 * 1024)
 
 static u8           morton_tab[64];
 static u8           tile_x[64];         // inverse: position within the tile -> x/y
@@ -111,8 +115,14 @@ static void HashRemove(gxtex_t* t)
     }
 }
 
+// counts freed textures: a cached texture pointer is only valid while this is unchanged
+int gxtex_gen = 0;
+
 static void DestroyTex(gxtex_t* t)
 {
+    if(t->vram)
+        vram_bytes -= t->bytes;
+
     C3D_TexDelete(&t->tex);
 
     if(t->has2)
@@ -141,8 +151,16 @@ static void ReapZombies(int force)
     }
 }
 
+static void CancelVramJob(gxtex_t* t);
+
 static void FreeTex(gxtex_t* t)
 {
+    // a cached pointer to this texture (R_LoadTexture) must not be used any more
+    gxtex_gen++;
+
+    if(t->pending)
+        CancelVramJob(t);
+
     HashRemove(t);
     LruUnlink(t);
     tex_bytes_total -= t->bytes * (t->has2 ? 2 : 1);
@@ -191,7 +209,37 @@ static gxtex_t* AllocTex(uint32 key, int w, int h, GPU_TEXCOLOR fmt, int bpp)
     if(!t)
         return NULL;
 
-    if(!DBG_TEXINIT(&t->tex, (u16)w, (u16)h, fmt))
+#ifndef GX_NO_VRAM
+    // Textures that are written once (world, sprites) go to VRAM while there
+    // is room. Build with -DGX_NO_VRAM to compare.
+    {
+        u32 kind = key >> 28;
+
+        // keeps some VRAM free (render targets, fragmentation)
+        if((kind == GXK_WORLD || kind == GXK_SPRITE) && vramSpaceFree() >= bytes + VRAM_RESERVE)
+        {
+            if(C3D_TexInitVRAM(&t->tex, (u16)w, (u16)h, fmt))
+            {
+                u32 addr = (u32)t->tex.data;
+
+                // VRAM: 6 MB on Old 3DS, 10 MB on New 3DS
+                if(addr >= 0x1F000000 && addr < 0x1FA00000)
+                {
+                    t->vram = 1;
+                    vram_bytes += bytes;
+                }
+                else
+                {
+                    // not really in VRAM: use it as a normal texture
+                    I_Log("GXTex: VRAM texture at %08x is outside of VRAM", addr);
+                    C3D_TexDelete(&t->tex);
+                }
+            }
+        }
+    }
+#endif
+
+    if(!t->vram && !DBG_TEXINIT(&t->tex, (u16)w, (u16)h, fmt))
     {
         // Linear memory full: free everything dispensable and try once more
         u32 saved = tex_budget;
@@ -258,6 +306,14 @@ void GXTex_Init(void)
         }
     }
 
+    if(!tex_work)
+    {
+        tex_work = (u32*)linearAlloc(sizeof(u32) * TEX_MAX_DIM * TEX_MAX_DIM);
+
+        if(!tex_work)
+            I_Error("GXTex: no memory for the work buffer");
+    }
+
     memset(tex_hash, 0, sizeof(tex_hash));
     lru_first = lru_last = NULL;
     tex_bytes_total = 0;
@@ -290,6 +346,41 @@ void GXTex_Shutdown(void)
         FreeTex(lru_first);
 
     ReapZombies(1);
+}
+
+// Frees all world and sprite textures (new level): the VRAM starts empty again
+// and does not fill up with textures of earlier levels.
+void GXTex_ReleaseLevel(void)
+{
+    gxtex_t* t = lru_first;
+
+    // the previous frame must be done before the memory goes
+    gspWaitForVBlank();
+    gspWaitForVBlank();
+
+    while(t)
+    {
+        gxtex_t* next = t->lnext;
+        u32 kind = t->key >> 28;
+
+        if(!t->fixed && (kind == GXK_WORLD || kind == GXK_SPRITE))
+            FreeTex(t);
+
+        t = next;
+    }
+
+    ReapZombies(1);
+}
+
+// texture data in VRAM (KB), shown in the dev stats
+int GXTex_VramKB(void)
+{
+    return (int)(vram_bytes >> 10);
+}
+
+int GXTex_VramFreeKB(void)
+{
+    return (int)(vramSpaceFree() >> 10);
 }
 
 void GXTex_NewFrame(void)
@@ -381,13 +472,149 @@ static void SwitchUploadBuffer(gxtex_t* t)
     }
 }
 
+//
+// Copies into VRAM
+// The CPU may not write into VRAM, the data goes there by DMA (C3D_SyncTextureCopy).
+// C3D_SyncTextureCopy can return too early while the previous frame is still being
+// transferred, which left rows of pixels wrong in textures created during the
+// game. Therefore the copies are queued (with their own copy of the data) and
+// put into the GX queue of the next frame (GXTex_StartVram), so that they run in order.
+//
+
+#define MAX_VRAMJOBS    1024
+
+// The GX queue holds 32 commands, the frame itself needs about 10
+#define MAX_FRAMEJOBS   12
+
+static u32* inflight[MAX_FRAMEJOBS];
+static int  inflight_count = 0;
+
+// Sources of the bulk copies: C3D_SyncTextureCopy may return before the copy is
+// done, so they are only freed once the next frame has started (the GX queue is empty then)
+static u32* deferred[MAX_VRAMJOBS];
+static int  deferred_count = 0;
+
+typedef struct
+{
+    gxtex_t*    t;
+    u32*        src;
+    u32         size;
+} vramjob_t;
+
+static vramjob_t    vjobs[MAX_VRAMJOBS];
+static int          vjob_count = 0;
+
+static void RunVramJob(const vramjob_t* j)
+{
+    GSPGPU_FlushDataCache(j->src, j->size);
+    C3D_SyncTextureCopy(j->src, 0, (u32*)j->t->tex.data, 0, j->size, 8);
+    deferred[deferred_count++] = j->src;
+    j->t->pending = 0;
+}
+
+static void QueueVramCopy(gxtex_t* t, C3D_Tex* c3d)
+{
+    vramjob_t j;
+
+    j.t = t;
+    j.size = c3d->size;
+    j.src = (vjob_count < MAX_VRAMJOBS) ? (u32*)linearAlloc(j.size) : NULL;
+
+    if(!j.src)
+    {
+        // no room for a queued copy: copy at once
+        j.src = tex_work;
+        GSPGPU_FlushDataCache(j.src, j.size);
+        C3D_SyncTextureCopy(j.src, 0, (u32*)c3d->data, 0, j.size, 8);
+        return;
+    }
+
+    memcpy(j.src, tex_work, j.size);
+    t->pending = 1;
+    vjobs[vjob_count++] = j;
+}
+
+// Many copies at once (level load): runs them at once and waits for each.
+// Called before C3D_FrameBegin, while the GX queue is running.
+void GXTex_FlushVram(void)
+{
+    int i;
+
+    if(vjob_count <= MAX_FRAMEJOBS)
+        return;
+
+    // lets the frame that may still be in flight finish
+    gspWaitForVBlank();
+    gspWaitForVBlank();
+
+    for(i = 0; i < vjob_count; i++)
+        RunVramJob(&vjobs[i]);
+
+    vjob_count = 0;
+}
+
+// Few copies (during the game): puts them into the GX queue of this frame.
+// Called after C3D_FrameBegin. The queue is stopped until C3D_FrameEnd and runs
+// in order, so the copies are done before the frame draws, and after the previous frame.
+void GXTex_StartVram(void)
+{
+    int i;
+
+    // the previous frame is done: its copy sources can go
+    for(i = 0; i < inflight_count; i++)
+        linearFree(inflight[i]);
+    inflight_count = 0;
+
+    for(i = 0; i < deferred_count; i++)
+        linearFree(deferred[i]);
+    deferred_count = 0;
+
+    for(i = 0; i < vjob_count; i++)
+    {
+        GSPGPU_FlushDataCache(vjobs[i].src, vjobs[i].size);
+        GX_TextureCopy(vjobs[i].src, 0, (u32*)vjobs[i].t->tex.data, 0, vjobs[i].size, 8);
+        vjobs[i].t->pending = 0;
+        inflight[inflight_count++] = vjobs[i].src;
+    }
+
+    vjob_count = 0;
+}
+
+// drops the queued copy of a texture that is deleted
+static void CancelVramJob(gxtex_t* t)
+{
+    int i;
+
+    for(i = 0; i < vjob_count; i++)
+    {
+        if(vjobs[i].t == t)
+        {
+            linearFree(vjobs[i].src);
+            vjobs[i] = vjobs[--vjob_count];
+            break;
+        }
+    }
+
+    t->pending = 0;
+}
+
 static void UploadWork(gxtex_t* t, int bpp)
 {
     (void)bpp;
 
     SwitchUploadBuffer(t);
 
-    { unsigned long long d0 = I_GetSysTick(); C3D_TexUpload(GXTex_C3D(t), tex_work); dbg_tk[1] += I_GetSysTick() - d0; dbg_n[1]++; }
+    {
+        unsigned long long d0 = I_GetSysTick();
+        C3D_Tex* c3d = GXTex_C3D(t);
+
+        if(c3d == &t->tex && t->vram)
+            QueueVramCopy(t, c3d);
+        else
+            C3D_TexUpload(c3d, tex_work);
+
+        dbg_tk[1] += I_GetSysTick() - d0; dbg_n[1]++;
+    }
 }
 
 //

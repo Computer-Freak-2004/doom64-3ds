@@ -70,6 +70,11 @@ gxtex_t*    GXTex_Create8(uint32 key, int w, int h, const byte* data,
 void        GXTex_Update8(gxtex_t* tex, const byte* data, int srcw, int srch,
                           int srcpitch, const uint16* pal256, int trans0);
 
+int         GXTex_VramKB(void);        // texture data in VRAM, for the dev stats
+int         GXTex_VramFreeKB(void);    // VRAM that is still free
+void        GXTex_ReleaseLevel(void);  // frees world and sprite textures (new level)
+extern int  gxtex_gen;                 // changes when a texture is freed
+
 // Directly from 32-bit RGBA (R in bits 0-7). For automap and loading screen.
 gxtex_t*    GXTex_CreateRGBA(uint32 key, int w, int h);
 void        GXTex_UpdateRGBA(gxtex_t* tex, const uint32* rgba, int srcw, int srch);

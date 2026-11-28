@@ -1064,6 +1064,9 @@ void P_SetupLevel(int map, int playermask, skill_t skill)
     players[consoleplayer].viewz = 1;
 
     P_InitThinkers();
+
+    // textures of the previous level
+    GXTex_ReleaseLevel();
     
     // [kex] 12/26/11 - don't reset leveltime when loading a savegame
     if(gameaction != ga_loadgame)

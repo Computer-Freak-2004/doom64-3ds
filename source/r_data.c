@@ -465,6 +465,13 @@ int R_PadTextureDims(int n)
 // R_LoadTexture
 //
 
+// the texture of the last R_LoadTexture call
+static int      last_texture = -1;
+static int      last_pal = -1;
+static int      last_masked = -1;
+static int      last_gen = -1;
+static gxtex_t* last_tex = NULL;
+
 void R_LoadTexture(dtexture texture, dboolean flip_s, dboolean flip_t, dboolean masked)
 {
     byte* gfx;
@@ -479,6 +486,14 @@ void R_LoadTexture(dtexture texture, dboolean flip_s, dboolean flip_t, dboolean 
     lumpinfo_t* lump;
 
     texture = texturetranslation[texture];
+
+    // same texture as the previous call (the usual case: many floors in a row)
+    if(texture == last_texture && palettetranslation[texture] == last_pal &&
+        (int)masked == last_masked && gxtex_gen == last_gen && last_tex)
+    {
+        GX_Texture(last_tex, (flip_s ? GXT_FLIP_S : 0) | (flip_t ? GXT_FLIP_T : 0));
+        return;
+    }
 
     lump = &lumpinfo[t_start + texture];
 
@@ -512,6 +527,12 @@ void R_LoadTexture(dtexture texture, dboolean flip_s, dboolean flip_t, dboolean 
         texflags |= GXT_FLIP_T;
 
     GX_Texture(tex, texflags);
+
+    last_texture = texture;
+    last_pal = palframe;
+    last_masked = (int)masked;
+    last_gen = gxtex_gen;
+    last_tex = tex;
 }
 
 //

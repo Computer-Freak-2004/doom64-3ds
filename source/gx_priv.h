@@ -10,6 +10,9 @@
 
 #include "gx.h"
 
+void GXTex_FlushVram(void);
+void GXTex_StartVram(void);
+
 struct gxtex_s
 {
     C3D_Tex         tex;
@@ -19,6 +22,8 @@ struct gxtex_s
     u32             frame;      // last frame in which the texture was used
     u32             bytes;
     u8              fixed;      // never evicted
+    u8              vram;       // data lives in VRAM
+    u8              pending;    // the copy into VRAM is queued (GXTex_FlushVram)
     C3D_Tex         tex2;       // second buffer for textures that are rewritten often
     u8              has2;
     int             fmt;        // GPU_TEXCOLOR

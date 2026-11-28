@@ -130,9 +130,17 @@ Debugging:
   - Lines are drawn by the GPU as thin rectangles
   - Vertices are rebuilt every second tic (15 Hz), in the lighter frame after the tic
   - Every frame the cached vertices are copied into the vertex buffer (one batch)
-- Batch sorting:
-  - Opaque 3D batches are sorted by texture and state
-  - Blended batches and decals keep their order
+- Textures in VRAM:
+  - World and sprite textures are stored in VRAM, which the GPU reads faster
+  - The CPU cannot write there, so they are copied over by the GPU
+  - Textures that do not fit (or fonts) stay in normal memory
+  - Freed when a new level starts
+- Fewer draw calls:
+  - Opaque batches are sorted by texture
+  - Batches with the same texture and state are merged into one draw call
+- Floors, ceilings and clipping:
+  - Cheaper texture lookups and texture coordinates
+  - Triangles are only clipped when they actually cross the edge of the view
 
 ### Developer Mode
 
@@ -146,7 +154,7 @@ Debugging:
   - Static: stays allocated (level data, tables)
   - Cache: may be freed when needed
   - Audio: sound effects
-- **Batches / Vertex / Tris:** draw blocks, vertices and triangles sent to the GPU in the last frame
+- **Batches / Vertex / Tris:** draw calls, vertices and triangles sent to the GPU in the last frame; VRAM tex is the texture data in VRAM
 - **Bsp / Scene / Game tic:** milliseconds
   - Bsp: walk through the BSP tree, finds the visible walls and sectors
   - Scene: turns the visible parts into vertices

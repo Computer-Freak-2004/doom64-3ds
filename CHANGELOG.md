@@ -21,6 +21,9 @@
   - Bottom screen map drawn as GPU lines instead of a texture (much faster, especially on Old 3DS)
   - Map lines are rebuilt every second tic (15 Hz), in the lighter frame
   - Opaque batches sorted by texture (less GPU time in heavy scenes)
+  - World and sprite textures stored in VRAM (GPU time in heavy scenes halved)
+  - Sorted batches with the same state merged into one draw call (about half as many)
+  - Faster triangle clipping, texture lookup and texture coordinates for floors and ceilings
 - Debug menu improvements
   - Dev Menu: old DS stats working again, new stats for 3DS (RAM, WAD/SF2, GPU, music)
   - Moved FPS counter to the debug menu

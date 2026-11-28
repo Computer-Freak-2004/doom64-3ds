@@ -630,7 +630,7 @@ static void D_PrintDevStats(void)
     ST_DrawMessage(0, 56, c, "Audio: %ikb\n", Z_TagUsage(PU_AUDIO) >> 10);
 
     // draw blocks sent to the GPU in the last frame
-    ST_DrawMessage(0, 72, c, "Batches: %i\n", gx_prev_batches);
+    ST_DrawMessage(0, 72, c, "Batches: %i  VRAM: %ikb free %ikb\n", gx_prev_batches, GXTex_VramKB(), GXTex_VramFreeKB());
     // vertices and triangles of the last frame
     ST_DrawMessage(0, 80, c, "Vertex: %i  Tris: %i\n", verts, tris);
 

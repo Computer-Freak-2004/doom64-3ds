@@ -20,17 +20,30 @@
 
 ## Performance
 - Goal: 30 fps on Old 3DS everywhere, then the New 3DS holds 60 fps (16.7 ms) with room to spare.
-  Worst case so far: level 24 (spot with many batches), measured with the dev stats.
-- Largest blocks in a heavy frame (New 3DS): GPU ~9 ms (about half of it is texture reads), Build ~11 ms
-  (Scene ~4, Map), Cmds ~4 ms.
-- Textures: the GPU reads RGBA5551 from linear memory. Ideas: smaller formats (ETC1, 4 bit), or
-  textures in VRAM. VRAM was tried: the CPU may not write there (permission fault), the DMA copy showed
-  broken textures on hardware. Needs a correct upload path before it is worth another try.
-- Scene and Cmds: fewer, larger batches (merge geometry per texture), cheaper vertex building.
+  Old 3DS is simulated on a New 3DS (Luma menu: 268 MHz, L2 cache off).
+- Worst case: level 24 (spot with many batches), simulated Old 3DS ~20 fps, work per frame ~46 ms,
+  needs < 33 ms. GPU is no longer the limit (4.7 ms), the CPU is:
+  - Bsp ~7 ms, Scene ~15 ms (Walls ~4.7, Flats ~9, Sprites ~1), Cmds ~11.5 ms (Sort 1.4, Copy 1.7,
+    ~440 draw calls at ~18 us each)
+  - Flats: ~6.5 ms for creating ~1400 triangles (about 2.5 us per triangle), of which the
+    clip test is a part; about a third of all triangles need the full test
+  - `-O3` instead of `-O2` gave no real gain
+- Ideas for the rest (~10 ms):
+  - Cache the finished floor/ceiling vertices per subsector (they only change in color); costs memory
+    (probably 1-2 MB per level), check on Old 3DS
+  - Test a whole subsector against the view frustum once instead of every triangle
+  - Smaller vertex (24 bytes now): less memory traffic when writing and merging
+  - Fewer draw calls: a texture atlas would be needed for much fewer than ~440
+  - Bsp: look for cheaper culling
+- Textures: world and sprite textures live in VRAM (max. ~4.3 MB used, 512 KB kept free). Ideas: smaller
+  formats (ETC1, 4 bit).
+- VRAM: New 3DS has 10 MB, Old 3DS 6 MB. Check on a real Old 3DS what fits and that the rest in normal
+  memory works (level load needs the staging copies in linear memory for a moment). Font textures
+  are not in VRAM: a slider texture (128x16) was corrupted there, cause unknown.
 - Map: collecting the lines (rotate + clip, ~1.6 ms on simulated Old 3DS) could be cheaper
   (reject lines far outside the visible area before rotating).
-- Memory: the line cache (~370 KB) and the sort buffers (~220 KB) are new static buffers. Check the
-  free memory on a real Old 3DS.
+- Memory: the line cache (~370 KB), the sort buffers (~220 KB) and the VRAM staging copies at level load
+  (up to ~4.5 MB, temporary) are new buffers. Check the free memory on a real Old 3DS.
 
 ## Debug
 - Cheats from the debug menu are not stored in save games.
