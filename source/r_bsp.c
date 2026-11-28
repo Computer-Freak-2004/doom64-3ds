@@ -115,8 +115,8 @@ static dboolean NOINLINE R_CheckBBox(fixed_t* bspcoord)
     // project left side to screen space
     left = F2INT(FixedDiv(x1, y1) * CLIPSPACE) + CLIPSPACE;
     
-    // project right side to screen space
-    right = F2INT(FixedDiv(x2, y2) * CLIPSPACE) + CLIPSPACE;
+    // project right side to screen space (rounded up: a partly covered column counts)
+    right = F2INT(FixedDiv(x2, y2) * CLIPSPACE + FRACUNIT - 1) + CLIPSPACE;
     
     // clamp left
     if(left < 0)
@@ -168,6 +168,10 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
     fixed_t y2;
     fixed_t left;
     fixed_t right;
+    fixed_t leftfrac;
+    fixed_t rightfrac;
+    fixed_t markleft;
+    fixed_t markright;
     int i;
     byte bit;
     dboolean occluded;
@@ -224,11 +228,12 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
     if(y1 <= CLIP_NEAR_Z && y2 <= CLIP_NEAR_Z)
         return false;
     
-    // check if 0 length
-    if(((F2INT(x2) * F2INT(y1)) -
-        (F2INT(x1) * F2INT(y2))) <= 0)
+    // Back face or zero length: the sign of the cross product of the two
+    // vertices, calculated with the full fractional precision (64 bit) instead
+    // of whole map units, which is more exact for walls seen almost edge-on.
+    if(((int64_t)x2 * y1 - (int64_t)x1 * y2) <= 0)
         return false;
-    
+
     
     if(y1 < CLIP_NEAR_Z)	// drag left side over if needed
     {
@@ -245,19 +250,33 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
         y2 = CLIP_NEAR_Z;
     }
     
-    // project v1 to screen space
-    left = F2INT(FixedDiv(x1, y1) * CLIPSPACE) + CLIPSPACE;
-    
-    // project v2 to screen space
-    right = F2INT(FixedDiv(x2, y2) * CLIPSPACE) + CLIPSPACE;
-    
+    // Project v1 and v2 to screen columns, keeping the fractional part.
+    // The occlusion table has whole columns, so each edge is rounded twice:
+    //  - to test visibility, the range is rounded outward (left down, right up),
+    //    so a column that is only partly covered still counts as visible
+    //  - to mark a wall as occluding, the range is rounded inward, so a column
+    //    that is only partly covered by this wall does not hide what is behind it
+    // (Rounding both ways the same direction made thin gaps next to wall edges
+    // where walls behind were culled although a part of them was visible.)
+    leftfrac = FixedDiv(x1, y1) * CLIPSPACE + CLIPSPACE * FRACUNIT;
+    rightfrac = FixedDiv(x2, y2) * CLIPSPACE + CLIPSPACE * FRACUNIT;
+
+    left = F2INT(leftfrac);
+    right = F2INT(rightfrac + FRACUNIT - 1);
+    markleft = F2INT(leftfrac + FRACUNIT - 1);
+    markright = F2INT(rightfrac);
+
     // clamp left
     if(left < 0)
         left = 0;
+    if(markleft < 0)
+        markleft = 0;
     
     // clamp right
     if(right > SCREENWIDTH)
         right = SCREENWIDTH;
+    if(markright > SCREENWIDTH)
+        markright = SCREENWIDTH;
     
     if(left == right)
         return false; // everything is off-screen
@@ -333,17 +352,9 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
     if(!(left < right))
         return false;
     
-    // set occlusion table
-    occlude = occludeBuffer + left;
-    i = left;
-    
-    // mark seg into occlusion table
-    do
-    {
-        i++;
-        *occlude = 1; // anything falling on this point will be occluded
-        occlude++;
-    } while(i < right);
+    // mark seg into occlusion table (only the columns it covers completely)
+    for(i = markleft; i < markright; i++)
+        occludeBuffer[i] = 1; // anything falling on this point will be occluded
     
     return true;
 }

@@ -46,6 +46,7 @@ static keyflash_t flashCards[NUMCARDS];	/* INFO FOR FLASHING CARDS & SKULLS */
 
 
 static rcolor       st_flashcolor;
+static int          st_suitalpha;     // radiation suit tint (green), drawn below the other flashes
 static byte         st_flashalpha;
 static int          st_msgtic = 0;
 static int          st_msgalpha = 0xf0;
@@ -207,6 +208,10 @@ void ST_UpdateFlash(void)
 
     st_flashcolor = 0;
 
+    // Suit flash (green/yellow). Independent of the other flashes, so that it does
+    // not disappear while damage (red) or a pickup is flashing.
+    st_suitalpha = (p->powers[pw_ironfeet] > 61 || (p->powers[pw_ironfeet] & 8)) ? 12 : 0;
+
     // invulnerability flash (white)
     if(p->powers[pw_invulnerability] > 61 || (p->powers[pw_invulnerability] & 8))
     {
@@ -247,12 +252,6 @@ void ST_UpdateFlash(void)
             st_flashcolor = RGB15(31, 0, 0);
             st_flashalpha = ((r2 << 1) >> 3);
         }
-    }
-    // suit flash (green/yellow)
-    else if(p->powers[pw_ironfeet] > 61 || (p->powers[pw_ironfeet] & 8))
-    {
-        st_flashcolor = RGB15(0, 31, 4);
-        st_flashalpha = 12;
     }
     // bonus flash (yellow)
     else if(p->bonuscount)
@@ -320,6 +319,22 @@ static void ST_DrawKey(player_t* player, int key, int offset)
 }
 
 //
+// ST_DrawFlash
+// Full-screen color overlay
+//
+
+static void ST_DrawFlash(rcolor color, int alpha)
+{
+    GX_Begin2D();
+    I_CheckGFX();
+
+    GX_PolyFormat(POLY_ALPHA(alpha) | POLY_ID(63) | POLY_CULL_NONE | POLY_MODULATION);
+    GX_NoTexture();
+    GX_Color15(color);
+    GX_ScreenRect();
+}
+
+//
 // ST_Drawer
 //
 
@@ -382,17 +397,13 @@ void ST_Drawer(void)
             ST_DrawNumber(128, 172, plyr->ammo[weaponinfo[plyr->readyweapon].ammo], 0, ST_HUDCOLOR);
     }
 
-    // flash overlay (over the whole screen, hence in the scaled pass)
-    if(st_flashcolor && st_flashalpha)
-    {
-        GX_Begin2D();
-        I_CheckGFX();
+    // flash overlays (over the whole screen, hence in the scaled pass): the
+    // suit first, the other flash on top of it
+    if(st_suitalpha)
+        ST_DrawFlash(RGB15(0, 31, 4), st_suitalpha);
 
-        GX_PolyFormat(POLY_ALPHA(st_flashalpha) | POLY_ID(63) | POLY_CULL_NONE | POLY_MODULATION);
-        GX_NoTexture();
-        GX_Color15(st_flashcolor);
-        GX_ScreenRect();
-    }
+    if(st_flashcolor && st_flashalpha)
+        ST_DrawFlash(st_flashcolor, st_flashalpha);
 }
 
 static const fontmap_t bfontmap[NUMSYMBOLS + 1] =

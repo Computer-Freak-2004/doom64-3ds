@@ -262,6 +262,9 @@ void P_Stop(void)
 // P_Drawer
 //
 
+// time spent on the HUD and the bottom screen map (system ticks), shown in the dev stats (d_main.c)
+extern unsigned long long acc_map, acc_mapdraw, acc_hud;
+
 void P_Drawer(void)
 {
     // [kex] don't draw on first tic
@@ -274,21 +277,54 @@ void P_Drawer(void)
 
     R_InterpEnd();
 
-    ST_Drawer();
+    {
+        unsigned long long t0 = I_GetSysTick();
+
+        ST_Drawer();
+        acc_hud += I_GetSysTick() - t0;
+    }
 
     if(am_bottom)
     {
-        // Redraw and upload the map only once per logic tic (r_newtic),
-        // otherwise the existing texture is simply shown again
-        extern int r_newtic;
+        unsigned long long t0 = I_GetSysTick();
 
-        int redraw = (r_newtic && AM_NeedRedraw());
+        // The map lines are rebuilt every second logic tic (15 Hz), but not in the
+        // frame that runs the tic (it already has the logic and the full scene)
+        // but in the following interpolated frame, which is lighter. If no such
+        // frame comes (30 fps), the rebuild happens in the next tic frame.
+        // The lines are drawn in every frame.
+        extern int r_newtic;
+        static int map_pending = 0;
+
+        int redraw = 0;
+
+        // every second tic only: the map is hardly noticeable at this rate
+        if(r_newtic)
+        {
+            redraw = map_pending;
+            map_pending = (leveltime & 1);
+        }
+        else if(map_pending)
+        {
+            redraw = 1;
+            map_pending = 0;
+        }
 
         if(redraw)
-            AM_Drawer();
+            redraw = AM_NeedRedraw();
 
-        I_RefreshBG(redraw);
+        if(redraw)
+        {
+            unsigned long long t1 = I_GetSysTick();
+
+            I_ClearSubBG();
+            AM_Drawer();
+            acc_mapdraw += I_GetSysTick() - t1;
+        }
+
+        I_RefreshBG();
         ST_DrawMapInfo();
+        acc_map += I_GetSysTick() - t0;
     }
 }
 

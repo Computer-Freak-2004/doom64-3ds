@@ -94,7 +94,9 @@ Debugging:
 
 ### Rendering
 
-- Skies (horizon graphics, fire) are drawn in pieces of at most one texture width, because texture repeat in 2D passes did not work reliably. The scroll offset is computed from the view angle with the correct sign so that the sky scrolls with the view.
+- Skies (horizon graphics, fire):
+  - Drawn in pieces of at most one texture width (texture repeat in 2D passes did not work reliably)
+  - Scroll offset comes from the view angle, with the correct sign -> the sky scrolls with the view
 - Without a sky (e.g. level 21) none is drawn
 
 ### WAD Loading
@@ -119,6 +121,19 @@ Debugging:
 - Both files are in the data folder `sdmc:/3ds/doom64/`
 - Errors (`I_Error`) are shown on the top screen and written to `log.txt`
 
+### Performance
+
+- Vsync:
+  - Every frame starts at the vblank (`C3D_FRAME_SYNCDRAW`) -> even frame delivery
+  - A frame that needs more than 16.7 ms from the vblank to its end is shown at 30 fps
+- Bottom screen map:
+  - Lines are drawn by the GPU as thin rectangles
+  - Vertices are rebuilt every second tic (15 Hz), in the lighter frame after the tic
+  - Every frame the cached vertices are copied into the vertex buffer (one batch)
+- Batch sorting:
+  - Opaque 3D batches are sorted by texture and state
+  - Blended batches and decals keep their order
+
 ### Developer Mode
 
 *Options > Debug > Developer Mode* shows these values in green on the bottom screen:
@@ -132,11 +147,12 @@ Debugging:
   - Cache: may be freed when needed
   - Audio: sound effects
 - **Batches / Vertex / Tris:** draw blocks, vertices and triangles sent to the GPU in the last frame
-- **Bsp / Scene / Game tic / GPU:** milliseconds
+- **Bsp / Scene / Game tic:** milliseconds
   - Bsp: walk through the BSP tree, finds the visible walls and sectors
   - Scene: turns the visible parts into vertices
   - Game tic: one run of the game logic (30 Hz)
-  - GPU: drawing time on the GPU (only reliable on real hardware)
+- **HUD / Map:** status bar and bottom screen map (average per frame, ms); Map includes collecting the lines (draw) and sending them to the GPU
+- **GPU:** drawing time on the GPU in milliseconds per frame (only reliable on real hardware)
 - **Logic / Build / Submit:** how a frame is split (average of the last second, ms)
   - Logic: game logic; Build: frame assembled on the CPU; Submit: handed to the GPU
   - Flush / Sync / Cmds / End: the steps of Submit (cache flush, wait for the GPU and vsync, draw commands, frame end)

@@ -125,19 +125,13 @@ int         I_TimingEnd(void);
 #define cpuEndTiming()          I_TimingEnd()
 #define timerTicks2msec(x)      (x)
 
-// Bottom screen half: automap (native 320x240, 8 bit)
+// Bottom screen half: automap (native 320x240), drawn as lines by the GPU
 #define BGMAIN_WIDTH     320
 #define BGMAIN_HEIGHT    240
 
-extern byte bg_buffer[BGMAIN_WIDTH * BGMAIN_HEIGHT];
-
-static inline void I_PlotSubBGPixel(int x, int y, int c)
-{
-    bg_buffer[(y * BGMAIN_WIDTH) + x] = c;
-}
-
 void        I_SetSubPalette(int index, int r, int g, int b);
-void        I_RefreshBG(int update);
+void        I_AddMapLine(int x0, int y0, int x1, int y1, int c);
+void        I_RefreshBG(void);
 void        I_ClearSubBG(void);
 dboolean    I_DmaBGBusy(void);
 

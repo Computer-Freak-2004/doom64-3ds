@@ -359,10 +359,8 @@ static int TransparentIndex0(int trans0, const uint16* pal)
 
 // If a texture is rewritten in a later frame, it alternates
 // between two buffers: the GPU may still be reading the old one.
-static void UploadWork(gxtex_t* t, int bpp)
+static void SwitchUploadBuffer(gxtex_t* t)
 {
-    (void)bpp;
-
     if(t->upframe != gx_frame)
     {
         if(!t->has2)
@@ -381,6 +379,13 @@ static void UploadWork(gxtex_t* t, int bpp)
 
         t->upframe = gx_frame;
     }
+}
+
+static void UploadWork(gxtex_t* t, int bpp)
+{
+    (void)bpp;
+
+    SwitchUploadBuffer(t);
 
     { unsigned long long d0 = I_GetSysTick(); C3D_TexUpload(GXTex_C3D(t), tex_work); dbg_tk[1] += I_GetSysTick() - d0; dbg_n[1]++; }
 }

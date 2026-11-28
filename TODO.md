@@ -11,14 +11,26 @@
   load, then test a long level (e.g. one hour of play). Keep the replay as a fallback until the new
   code is proven.
 - Cheats from the debug menu should be saved too (see Debug).
+
 ## Rendering
 - Rotating lights are missing: in level 1, in the last room, the lights rotate in a circle in
   Doom64EX (PC). In the DS port, and therefore on the 3DS, they stay static. Probably a feature of
   the newer Doom64EX that the DS port never got. Find out how Doom64EX does it (animated light
   sprites, texture or light effect?) and whether it can be added; check other levels for the same.
-- Vertical seam/gap at wall corners (two walls meeting at ~90 degrees, seen from the side where
-  they meet). Check: vertex rounding after clipping, shared-edge precision, texture edge sampling.
-  Note whether it shows in Azahar, on hardware or both, and record level + position.
+
+## Performance
+- Goal: 30 fps on Old 3DS everywhere, then the New 3DS holds 60 fps (16.7 ms) with room to spare.
+  Worst case so far: level 24 (spot with many batches), measured with the dev stats.
+- Largest blocks in a heavy frame (New 3DS): GPU ~9 ms (about half of it is texture reads), Build ~11 ms
+  (Scene ~4, Map), Cmds ~4 ms.
+- Textures: the GPU reads RGBA5551 from linear memory. Ideas: smaller formats (ETC1, 4 bit), or
+  textures in VRAM. VRAM was tried: the CPU may not write there (permission fault), the DMA copy showed
+  broken textures on hardware. Needs a correct upload path before it is worth another try.
+- Scene and Cmds: fewer, larger batches (merge geometry per texture), cheaper vertex building.
+- Map: collecting the lines (rotate + clip, ~1.6 ms on simulated Old 3DS) could be cheaper
+  (reject lines far outside the visible area before rotating).
+- Memory: the line cache (~370 KB) and the sort buffers (~220 KB) are new static buffers. Check the
+  free memory on a real Old 3DS.
 
 ## Debug
 - Cheats from the debug menu are not stored in save games.
@@ -34,6 +46,9 @@
 - Make comments match the current state, not intermediate steps. Simple things get a short comment,
   complex things (and the comment at the top of a file, max. 4 lines) are explained in enough detail
   to be understood without reading the code twice. Do not compress them to fragments.
+- Remove temporary diagnostics: `dbg_tk` / `dbg_n` counters and `DBG_TEXINIT` in `gx_tex.c`, the
+  unused `acc_tk` in `d_main.c`, and check `DOOM_PROFILE` (keep it only if still useful).
+- Bottom screen leftovers: `I_DmaBGBusy` (stub), check whether `BGMAIN_WIDTH/HEIGHT` can move to `am_main.c`.
 - Remove the unused `GX_VIRT_W` / `GX_VIRT_H` in `gx.h`. Then consider dropping `GX_2D_SCALE` (1.25):
   it is only used by the scaled 2D pass (`GX_Begin2D`) for the sky and fire sky (`r_draw.c`), the menu
   background and the screen flash (`m_main.c`, `st_main.c`). Convert them to real 400x240 coordinates.
@@ -72,6 +87,7 @@
 - CIA build (important, but not needed for testing): add `bannertool`/`makerom` steps to the
   Makefile, keep 3DSX as the main test target.
 - Icon (SMDH) and banner for 3DSX/CIA: provided by the project owner.
+- Set the FPS counter to off by default (`m_showfps` in `m_main.c`).
 - README for release: data instructions (WAD, SoundFont), AI disclosure, GPL note, changelog.
 
 ## wadgen (data extraction)

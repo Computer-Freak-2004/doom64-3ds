@@ -530,6 +530,9 @@ static int  fps_frames = 0;
 static int  fps_lasttime = 0;
 static int  fps_shown = 0;
 static unsigned long long acc_logic = 0, acc_draw = 0, acc_wait = 0;
+// time in P_Drawer for the bottom screen map and the HUD (system ticks, filled in p_tick.c)
+unsigned long long acc_map = 0, acc_mapdraw = 0, acc_hud = 0;
+static int  ms_map = 0, ms_mapdraw = 0, ms_hud = 0;
 static unsigned long long acc_tk[4];
 static unsigned long long last_tk[4];
 static int  ms_tk[4];
@@ -555,6 +558,9 @@ static void D_DrawFPS(void)
             ms_logic = (int)((acc_logic * 10) / (268111ULL * (unsigned)fps_frames));
             ms_draw  = (int)((acc_draw  * 10) / (268111ULL * (unsigned)fps_frames));
             ms_wait  = (int)((acc_wait  * 10) / (268111ULL * (unsigned)fps_frames));
+            ms_map   = (int)((acc_map   * 10) / (268111ULL * (unsigned)fps_frames));
+            ms_mapdraw = (int)((acc_mapdraw * 10) / (268111ULL * (unsigned)fps_frames));
+            ms_hud   = (int)((acc_hud   * 10) / (268111ULL * (unsigned)fps_frames));
         }
 
         if(fps_frames > 0)
@@ -575,7 +581,7 @@ static void D_DrawFPS(void)
         }
 
         acc_gpu = 0;
-        acc_logic = acc_draw = acc_wait = 0;
+        acc_logic = acc_draw = acc_wait = acc_map = acc_mapdraw = acc_hud = 0;
         fps_frames = 0;
         fps_lasttime = now;
     }
@@ -626,27 +632,29 @@ static void D_PrintDevStats(void)
     // draw blocks sent to the GPU in the last frame
     ST_DrawMessage(0, 72, c, "Batches: %i\n", gx_prev_batches);
     // vertices and triangles of the last frame
-    ST_DrawMessage(0, 80, c, "Vertex: %i\n", verts);
-    ST_DrawMessage(0, 88, c, "Tris: %i\n", tris);
+    ST_DrawMessage(0, 80, c, "Vertex: %i  Tris: %i\n", verts, tris);
 
-    // BSP walk: which walls and sectors are visible
-    ST_DrawMessage(0, 104, c, "Bsp: %i.%ims\n", bsptic / 1000, (bsptic / 100) % 10);
-    // scene: turning the visible parts into vertices
-    ST_DrawMessage(0, 112, c, "Scene: %i.%ims\n", rendertic / 1000, (rendertic / 100) % 10);
+    // Bsp: BSP walk (which walls and sectors are visible); Scene: turning them into vertices
+    ST_DrawMessage(0, 96, c, "Bsp: %i.%ims Scene: %i.%ims\n",
+        bsptic / 1000, (bsptic / 100) % 10, rendertic / 1000, (rendertic / 100) % 10);
     // game tic: one run of the game logic (30 Hz), last value
-    ST_DrawMessage(0, 120, c, "Game tic: %i.%ims\n", ptic / 1000, (ptic / 100) % 10);
+    ST_DrawMessage(0, 104, c, "Game tic: %i.%ims\n", ptic / 1000, (ptic / 100) % 10);
+    // HUD: status bar; Map: bottom screen map in total, of which collecting the lines
+    // (the rest is sending them to the GPU); all average per frame
+    ST_DrawMessage(0, 112, c, "HUD: %i.%ims Map: %i.%i (draw %i.%i)\n",
+        ms_hud / 10, ms_hud % 10, ms_map / 10, ms_map % 10, ms_mapdraw / 10, ms_mapdraw % 10);
     // GPU: drawing time of the last frame on the GPU, averaged over one second
-    ST_DrawMessage(0, 128, c, "GPU: %i.%ims", ms_gpu / 10, ms_gpu % 10);
+    ST_DrawMessage(0, 120, c, "GPU: %i.%ims", ms_gpu / 10, ms_gpu % 10);
     // frame split: game logic, building the frame on the CPU, submitting it to the GPU
-    ST_DrawMessage(0, 136, c, "Logic %i.%i Build %i.%i Submit %i.%i",
+    ST_DrawMessage(0, 128, c, "Logic %i.%i Build %i.%i Submit %i.%i",
         ms_logic / 10, ms_logic % 10, ms_draw / 10, ms_draw % 10, ms_wait / 10, ms_wait % 10);
     // the submit step in detail: cache flush, wait for the GPU/vsync, draw commands, frame end
-    ST_DrawMessage(0, 144, c, "Flush %i.%i Sync %i.%i Cmds %i.%i End %i.%i",
+    ST_DrawMessage(0, 136, c, "Flush %i.%i Sync %i.%i Cmds %i.%i End %i.%i",
         ms_tk[0] / 10, ms_tk[0] % 10, ms_tk[1] / 10, ms_tk[1] % 10,
         ms_tk[2] / 10, ms_tk[2] % 10, ms_tk[3] / 10, ms_tk[3] % 10);
 
     // music: rendering time per buffer (budget 31 ms), worst case of the last second, voices
-    ST_DrawMessage(0, 160, c, "Music: %i.%i max %i.%i of 31ms  V%i",
+    ST_DrawMessage(0, 152, c, "Music: %i.%i max %i.%i of 31ms  V%i",
         mus_avg / 1000, (mus_avg / 100) % 10, mus_max / 1000, (mus_max / 100) % 10, mus_voices);
 }
 

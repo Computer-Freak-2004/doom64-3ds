@@ -473,70 +473,10 @@ static fline_t fl DTCM_DATA;
 
 static void ITCM_CODE AM_DrawLine(mline_t* ml, int c)
 {
-    register int x;
-    register int y;
-    register int dx;
-    register int dy;
-    register int sx;
-    register int sy;
-    register int ax;
-    register int ay;
-    register int d;
-
     if(!AM_ClipMline(ml, &fl))
         return;
 
-    dx = fl.b.x - fl.a.x;
-    ax = 2 * (dx < 0 ? -dx : dx);
-    sx = dx < 0 ? -1 : 1;
-
-    dy = fl.b.y - fl.a.y;
-    ay = 2 * (dy < 0 ? -dy : dy);
-    sy = dy < 0 ? -1 : 1;
-
-    x = fl.a.x;
-    y = fl.a.y;
-
-    if(ax > ay)
-    {
-        d = (ay - ax) >> 1;
-
-        while(1)
-        {
-            I_PlotSubBGPixel(x, y, c);
-            if(x == fl.b.x)
-                return;
-
-            if(d >= 0)
-            {
-                y += sy;
-                d -= ax;
-            }
-
-            x += sx;
-            d += ay;
-        }
-    }
-    else
-    {
-        d = (ax - ay) >> 1;
-
-        while(1)
-        {
-            I_PlotSubBGPixel(x, y, c);
-            if(y == fl.b.y)
-                return;
-
-            if(d >= 0)
-            {
-                x += sx;
-                d -= ay;
-            }
-
-            y += sy;
-            d += ax;
-        }
-    }
+    I_AddMapLine(fl.a.x, fl.a.y, fl.b.x, fl.b.y, c);
 }
 
 //
@@ -644,14 +584,15 @@ static void AM_DrawPlayer(player_t* player)
 {
     angle_t angle;
     fixed_t x, y;
-    int c;
 
     angle = player->mo->angle;
     x = player->mo->x;
     y = player->mo->y;
-    c = (frametic & 3) ? 1 : 0;
 
-    AM_DrawTriangle(x, y, angle, c);
+    // Color 1 (green), always. The DS version drew color 0 (invisible here) every
+    // 4th frame, which made the arrow blink; with the map redrawn once per tic
+    // that looked like flickering while moving.
+    AM_DrawTriangle(x, y, angle, 1);
 }
 
 //

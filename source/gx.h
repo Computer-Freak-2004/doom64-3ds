@@ -142,6 +142,12 @@ void        GX_Vertex2(float x, float y);                       // virtual 256x1
 void        GX_Vertex2Raw(float x, float y);                    // target pixels
 void        GX_End(void);
 
+// Map lines of the bottom screen (target pixels): collected with GX_LineAdd, kept
+// between frames and drawn as one batch by GX_LinesDraw (after GX_BeginBottom)
+void        GX_LinesClear(void);
+void        GX_LineAdd(int x0, int y0, int x1, int y1, int r, int g, int b);
+void        GX_LinesDraw(void);
+
 // Full-screen rectangle (target pixels of the current screen) in current color/alpha
 void        GX_ScreenRect(void);
 

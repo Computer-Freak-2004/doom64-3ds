@@ -8,12 +8,19 @@
   - Brightness setting is applied when a level loads
   - Crash when shooting with No Clip inside a wall
   - Intermission text no longer flashes at full brightness before fading in
+  - Map arrow no longer flickers while moving
+  - Missing wall strips (gaps and lines) fixed by more exact wall culling
+  - Radiation suit tint stays visible while taking damage or picking up items
 - Polish
   - C-Stick turning ramps up
   - Remove widescreen option
   - HUD: health/armor further from center
   - Remove double button bindings
   - Higher brightness
+- Performance
+  - Bottom screen map drawn as GPU lines instead of a texture (much faster, especially on Old 3DS)
+  - Map lines are rebuilt every second tic (15 Hz), in the lighter frame
+  - Opaque batches sorted by texture (less GPU time in heavy scenes)
 - Debug menu improvements
   - Dev Menu: old DS stats working again, new stats for 3DS (RAM, WAD/SF2, GPU, music)
   - Moved FPS counter to the debug menu

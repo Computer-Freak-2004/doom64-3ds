@@ -878,6 +878,101 @@ void GX_End(void)
     r->defer = defer;
 }
 
+//
+// Map lines (bottom screen)
+// The lines are turned into thin rectangles (1 pixel wide, 2 triangles) once
+// when they change and kept in a cache; every frame the cache is copied into the
+// vertex buffer as one batch. Pixel centers are at +0.5. The bottom screen
+// pass has the scale 1 and no offset (native 320x240).
+//
+
+#define GX_MAX_MAPLINES 3072
+
+static gxvtx_t  line_cache[GX_MAX_MAPLINES * 6];
+static int      line_count = 0;
+
+void GX_LinesClear(void)
+{
+    line_count = 0;
+}
+
+void GX_LineAdd(int x0, int y0, int x1, int y1, int r, int g, int b)
+{
+    gxvtx_t v[4];
+    gxvtx_t* o;
+    float ax = (float)x0 + 0.5f;
+    float ay = (float)y0 + 0.5f;
+    float bx = (float)x1 + 0.5f;
+    float by = (float)y1 + 0.5f;
+    float dx = bx - ax;
+    float dy = by - ay;
+    float len = sqrtf((dx * dx) + (dy * dy));
+    float nx, ny;
+    int k;
+
+    if(line_count >= GX_MAX_MAPLINES)
+        return;
+
+    // a single pixel: a point is drawn as a short horizontal line
+    if(len < 0.001f)
+    {
+        dx = 1.0f;
+        dy = 0.0f;
+        len = 1.0f;
+    }
+
+    // half width 0.5 perpendicular to the direction
+    nx = (-dy / len) * 0.5f;
+    ny = (dx / len) * 0.5f;
+
+    v[0].x = ax + nx; v[0].y = ay + ny;
+    v[1].x = ax - nx; v[1].y = ay - ny;
+    v[2].x = bx - nx; v[2].y = by - ny;
+    v[3].x = bx + nx; v[3].y = by + ny;
+
+    for(k = 0; k < 4; k++)
+    {
+        v[k].z = 0.0f;
+        v[k].u = 0.0f;
+        v[k].v = 0.0f;
+        v[k].r = (u8)r;
+        v[k].g = (u8)g;
+        v[k].b = (u8)b;
+        v[k].a = 255;
+    }
+
+    o = &line_cache[line_count * 6];
+    o[0] = v[0];
+    o[1] = v[1];
+    o[2] = v[2];
+    o[3] = v[0];
+    o[4] = v[2];
+    o[5] = v[3];
+    line_count++;
+}
+
+// copies the cached lines into the vertex buffer (call after GX_BeginBottom)
+void GX_LinesDraw(void)
+{
+    int n = line_count * 6;
+
+    if(curpass < 0 || n == 0)
+        return;
+
+    if(vcount + n > GX_MAX_VERTS)
+    {
+        voverflow = 1;
+        return;
+    }
+
+    GX_NoTexture();
+    GX_PolyFormat(POLY_ALPHA(31) | POLY_CULL_NONE);
+    GX_Begin(GX_TRIANGLES);
+    memcpy(&vbuf[vcount], line_cache, (size_t)n * sizeof(gxvtx_t));
+    vcount += n;
+    GX_End();
+}
+
 void GX_ScreenRect(void)
 {
     gxpass_t* p;
@@ -1058,9 +1153,80 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
     }
 }
 
+// Batch sorting.
+// Opaque 3D batches that follow each other without another kind of batch in
+// between are sorted by texture and state, so the texture changes less
+// often. Their order does not matter (depth test), all other batches (blended,
+// decals with equal depth, 2D) keep their order.
+
+typedef struct
+{
+    u64     key;
+    u16     idx;
+} gxsort_t;
+
+static gxsort_t sortbuf[GX_MAX_RECORDS];
+static u16      order[GX_MAX_RECORDS];
+
+static int CompareSort(const void* a, const void* b)
+{
+    const gxsort_t* x = (const gxsort_t*)a;
+    const gxsort_t* y = (const gxsort_t*)b;
+
+    if(x->key != y->key)
+        return (x->key < y->key) ? -1 : 1;
+
+    // same key: keep the original order
+    return (int)x->idx - (int)y->idx;
+}
+
+static int IsSortable(const gxrec_t* r)
+{
+    return !r->blend && !(r->polyflags & POLY_DEPTHTEST_EQUAL);
+}
+
+static void SortRuns(int n)
+{
+    int i = 0;
+
+    while(i < n)
+    {
+        int j, k;
+
+        if(!IsSortable(&recs[order[i]]))
+        {
+            i++;
+            continue;
+        }
+
+        // find the end of this run of sortable batches
+        for(j = i; j < n && IsSortable(&recs[order[j]]); j++)
+            ;
+
+        if(j - i > 1)
+        {
+            for(k = i; k < j; k++)
+            {
+                const gxrec_t* r = &recs[order[k]];
+                u64 state = ((r->polyflags >> 6) & 3) | ((r->polyflags & POLY_FOG) ? 4 : 0);
+
+                sortbuf[k - i].key = ((u64)(u32)(uintptr_t)r->tex << 24) | ((u64)r->texflags << 8) | state;
+                sortbuf[k - i].idx = order[k];
+            }
+
+            qsort(sortbuf, (size_t)(j - i), sizeof(gxsort_t), CompareSort);
+
+            for(k = i; k < j; k++)
+                order[k] = sortbuf[k - i].idx;
+        }
+
+        i = j;
+    }
+}
+
 static void DrawTarget(C3D_RenderTarget* target, int id)
 {
-    int pi, phase, ri;
+    int pi, phase, ri, n, k;
 
     C3D_FrameDrawOn(target);
     st_valid = 0;
@@ -1076,12 +1242,21 @@ static void DrawTarget(C3D_RenderTarget* target, int id)
 
         for(phase = 0; phase < 2; phase++)
         {
+            // collect the batches of this pass and phase
+            n = 0;
+
             for(ri = 0; ri < nrecs; ri++)
             {
-                gxrec_t* r = &recs[ri];
+                if(recs[ri].pass == pi && recs[ri].defer == phase)
+                    order[n++] = (u16)ri;
+            }
 
-                if(r->pass != pi || r->defer != phase)
-                    continue;
+            if(p->is3d)
+                SortRuns(n);
+
+            for(k = 0; k < n; k++)
+            {
+                gxrec_t* r = &recs[order[k]];
 
                 // 2D: polygons with alpha 0 or no use -> draw anyway
                 SetupRecordState(r, p);
@@ -1128,6 +1303,8 @@ void GX_EndFrame(void)
     GSPGPU_FlushDataCache(vbuf, (u32)vcount * sizeof(gxvtx_t));
     tk1 = svcGetSystemTick();
 
+    // waits for the vblank: every frame starts at the same point of the refresh,
+    // which gives an even frame delivery
     C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
     tk2 = svcGetSystemTick();
 

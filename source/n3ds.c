@@ -22,12 +22,10 @@
 
 #define DATA_DIR    "sdmc:/3ds/doom64"
 
-byte        bg_buffer[BGMAIN_WIDTH * BGMAIN_HEIGHT];
 analog_t    i_analog;
 
 static char     strbuffer[512];
 static u32      sub_palette[256];
-static u16      sub_pal15[256];
 static int      loop_running = 1;
 static FILE*    logfile = NULL;
 
@@ -223,7 +221,6 @@ void I_Init(void)
     linear_start_free_kb = (int)(linearSpaceFree() / 1024);
 
     memset(sub_palette, 0, sizeof(sub_palette));
-    memset(bg_buffer, 0, sizeof(bg_buffer));
     memset(&i_analog, 0, sizeof(i_analog));
 }
 
@@ -498,12 +495,11 @@ void I_SetSubPalette(int index, int r, int g, int b)
     // RGBA8 with R in bits 24-31 (PICA RGBA8 order)
     sub_palette[index & 255] = ((u32)(r & 255) << 24) | ((u32)(g & 255) << 16) |
                                ((u32)(b & 255) << 8) | 0xFF;
-    sub_pal15[index & 255] = (u16)(((r & 255) >> 3) | (((g & 255) >> 3) << 5) | (((b & 255) >> 3) << 10));
 }
 
 void I_ClearSubBG(void)
 {
-    memset(bg_buffer, 0, sizeof(bg_buffer));
+    GX_LinesClear();
 }
 
 dboolean I_DmaBGBusy(void)
@@ -511,46 +507,19 @@ dboolean I_DmaBGBusy(void)
     return false;
 }
 
-void I_RefreshBG(int update)
+// Adds a line to the map (target pixels, c = color of the sub palette)
+void I_AddMapLine(int x0, int y0, int x1, int y1, int c)
 {
-    gxtex_t* tex;
-    int fresh = 0;
+    u32 col = sub_palette[c & 255];
 
-    // texture 512x256 (next power of two), map native 320x240, 8 bit + palette
-    tex = GXTex_Find(GX_KEY(GXK_MISC, 1, 0));
+    GX_LineAdd(x0, y0, x1, y1, (int)(col >> 24), (int)((col >> 16) & 255), (int)((col >> 8) & 255));
+}
 
-    if(!tex)
-    {
-        tex = GXTex_Create8(GX_KEY(GXK_MISC, 1, 0), 512, 256, bg_buffer,
-            BGMAIN_WIDTH, BGMAIN_HEIGHT, BGMAIN_WIDTH, sub_pal15, GXT_TRANS0_ALWAYS);
-        fresh = 1;
-    }
-
-    if(!tex)
-        return;
-
-    if(update && !fresh)
-        GXTex_Update8(tex, bg_buffer, BGMAIN_WIDTH, BGMAIN_HEIGHT, BGMAIN_WIDTH,
-            sub_pal15, GXT_TRANS0_ALWAYS);
-
-    if(update || fresh)
-        memset(bg_buffer, 0, sizeof(bg_buffer));
-
+// Draws the lines of the map on the bottom screen (every frame)
+void I_RefreshBG(void)
+{
     GX_BeginBottom();
-    GX_PolyFormat(POLY_ALPHA(31) | POLY_CULL_NONE);
-    GX_Texture(tex, GXT_CLAMP_S | GXT_CLAMP_T);
-    GX_ColorRGB(255, 255, 255);
-
-    GX_Begin(GX_QUADS);
-    GX_TexCoord(0.0f, 0.0f);
-    GX_Vertex2(0.0f, 0.0f);
-    GX_TexCoord(0.0f, (float)BGMAIN_HEIGHT);
-    GX_Vertex2(0.0f, (float)BGMAIN_HEIGHT);
-    GX_TexCoord((float)BGMAIN_WIDTH, (float)BGMAIN_HEIGHT);
-    GX_Vertex2((float)BGMAIN_WIDTH, (float)BGMAIN_HEIGHT);
-    GX_TexCoord((float)BGMAIN_WIDTH, 0.0f);
-    GX_Vertex2((float)BGMAIN_WIDTH, 0.0f);
-    GX_End();
+    GX_LinesDraw();
 }
 
 // ----------------------------------------------------------------------
