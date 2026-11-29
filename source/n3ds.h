@@ -93,8 +93,6 @@ int         I_IsNew3DS(void);   // 1 = New 3DS (also a simulated Old 3DS), 0 = O
 void        I_StartTic(void);
 int         I_GetTime(void);
 int         I_GetTimeMS(void);
-extern unsigned long long dbg_tk[4];   // 0 TexInit, 1 TexUpload, 2 Sound, 3 File
-extern int dbg_n[4];
 unsigned long long I_GetSysTick(void);   // 268.11 MHz
 // RAM use for the developer stats (all in KB): C heap used and total,
 // linear memory used and total
@@ -139,15 +137,10 @@ int         I_TimingEnd(void);
 #define cpuEndTiming()          I_TimingEnd()
 #define timerTicks2msec(x)      (x)
 
-// Bottom screen half: automap (native 320x240), drawn as lines by the GPU
-#define BGMAIN_WIDTH     320
-#define BGMAIN_HEIGHT    240
-
 void        I_SetSubPalette(int index, int r, int g, int b);
 void        I_AddMapLine(int x0, int y0, int x1, int y1, int c);
 void        I_RefreshBG(void);
 void        I_ClearSubBG(void);
-dboolean    I_DmaBGBusy(void);
 
 // Loading screen (blocking, renders a frame immediately)
 void        I_ShowLoading(const byte* indexed, int w, int h, const uint16* pal,

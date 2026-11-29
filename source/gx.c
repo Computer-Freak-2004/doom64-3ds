@@ -677,19 +677,16 @@ void GX_Vertex2Raw(float x, float y)
     EmitVertexQ(x, y, 0.0f);
 }
 
-void GX_End(void)
+// Appends the vertices first .. first + count - 1 of vbuf as a block with the current
+// state. A block that follows the previous one with the same state is merged into it.
+static void AddRecord(u32 first, u32 count)
 {
     gxrec_t* r;
     gxpass_t* p;
-    u32 count;
     u32 pf;
     u8 blend;
     u8 defer;
 
-    if(curpass < 0 || vcount <= rec_start)
-        return;
-
-    count = (u32)(vcount - rec_start);
     p = &passes[curpass];
 
     pf = cur_poly & (PF_CULL_MASK | POLY_FOG | POLY_NEW_DEPTH | POLY_DEPTHTEST_EQUAL);
@@ -707,7 +704,7 @@ void GX_End(void)
 
         if(r->pass == (u8)curpass && r->blend == blend && r->defer == defer &&
             r->tex == cur_tex && r->texflags == (u16)cur_texflags &&
-            r->polyflags == pf && (r->first + r->count) == (u32)rec_start)
+            r->polyflags == pf && (r->first + r->count) == first)
         {
             r->count += count;
             return;
@@ -721,7 +718,7 @@ void GX_End(void)
     }
 
     r = &recs[nrecs++];
-    r->first = (u32)rec_start;
+    r->first = first;
     r->count = count;
     r->tex = cur_tex;
     r->texflags = (u16)cur_texflags;
@@ -729,6 +726,54 @@ void GX_End(void)
     r->pass = (u8)curpass;
     r->blend = blend;
     r->defer = defer;
+}
+
+void GX_End(void)
+{
+    if(curpass < 0 || vcount <= rec_start)
+        return;
+
+    AddRecord((u32)rec_start, (u32)(vcount - rec_start));
+}
+
+// The vertices of the last GX_Begin / GX_End block, valid until the end of the frame.
+// They can be kept and drawn again with GX_DrawCached.
+int GX_LastBatch(const void** verts)
+{
+    if(curpass < 0 || vcount <= rec_start)
+    {
+        *verts = NULL;
+        return 0;
+    }
+
+    *verts = &vbuf[rec_start];
+    return vcount - rec_start;
+}
+
+int GX_VertexSize(void)
+{
+    return (int)sizeof(gxvtx_t);
+}
+
+// Draws vertices that were taken from GX_LastBatch earlier, with the current state
+void GX_DrawCached(const void* verts, int count)
+{
+    u32 first;
+
+    if(curpass < 0 || count <= 0)
+        return;
+
+    if(vcount + count > GX_MAX_VERTS)
+    {
+        voverflow = 1;
+        return;
+    }
+
+    first = (u32)vcount;
+    memcpy(&vbuf[vcount], verts, (size_t)count * sizeof(gxvtx_t));
+    vcount += count;
+
+    AddRecord(first, (u32)count);
 }
 
 //

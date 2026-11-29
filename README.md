@@ -3,8 +3,9 @@
 Based on [svkaiser/doom64DS](https://github.com/svkaiser/doom64DS) by Samuel Villarreal (GPL, built on Doom64EX).
 The renderer was converted from the DS's direct GPU registers to the PICA200 (citro3d).
 
-**Status:** runs on a New 3DS and in Azahar at a constant 60 fps, including music, saved settings,
-save games and widescreen. Known issues and plans: see `TODO.md`.
+**Status:** runs on a New 3DS and in Azahar at a constant 60 fps, and on an Old 3DS at 60 fps almost
+everywhere (30 fps or more in the heaviest scenes), including music, saved settings, save games and
+touch controls. Known issues and plans: see `TODO.md`.
 
 ## How this was made
 

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.7 - Old 3DS support, touch controls
 
 - Bugfixes
   - Music on Old 3DS: if the SoundFont does not fit into memory, the RAM copy of the WAD is released
@@ -9,6 +9,7 @@
   - HOME menu and sleep mode: the music thread stops rendering (the HOME menu was slow)
 - Performance
   - Faster text rendering (one texture and one batch instead of one texture per character)
+  - Floor and ceiling vertices are kept between frames
   - Removed the CPU clipping of triangles (no artifacts on real hardware; Old 3DS worst case 35 -> 44 fps)
 - Controls
   - Touch screen
@@ -20,6 +21,8 @@
   - Display menu: VSync (On/Off) and FPS Limit (30, 40, 50, 60, Off)
 - Debug
   - Log shows the device model (Old/New 3DS) and the memory at start
+- Code cleanup
+  - Removed temporary timing counters and diagnostics, unused DS leftovers and dead code
 
 ## v0.6 - bugfixes and performance
 

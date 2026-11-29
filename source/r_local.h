@@ -64,6 +64,10 @@ int PUREFUNC    R_PointOnSide(fixed_t x, fixed_t y, node_t* node);
 void            R_Init(void);
 void            R_DrawFrame(void);
 
+// Floor/ceiling vertex cache (r_draw.c)
+void            R_FlatCacheReset(void);
+extern int      r_cache_kb;                 // memory used by the cache (dev stats)
+
 //
 // R_DATA
 //

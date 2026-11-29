@@ -102,19 +102,7 @@ static int FindChannel(void)
     return oldest;      // evict the oldest effect
 }
 
-static int I_SoundPlay_(int sfx_id, const void* pcm16, int bytes, int rate,
-                int volume, int pan, dboolean loop);
-
 int I_SoundPlay(int sfx_id, const void* pcm16, int bytes, int rate,
-                int volume, int pan, dboolean loop)
-{
-    unsigned long long d0 = I_GetSysTick();
-    int r = I_SoundPlay_(sfx_id, pcm16, bytes, rate, volume, pan, loop);
-    dbg_tk[2] += I_GetSysTick() - d0; dbg_n[2]++;
-    return r;
-}
-
-static int I_SoundPlay_(int sfx_id, const void* pcm16, int bytes, int rate,
                 int volume, int pan, dboolean loop)
 {
     sndchan_t* c;

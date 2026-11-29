@@ -14,14 +14,6 @@
 #include "gx_priv.h"
 #include "n3ds.h"
 
-static inline int DBG_TEXINIT(C3D_Tex* tx, u16 w, u16 h, GPU_TEXCOLOR f)
-{
-    unsigned long long d0 = I_GetSysTick();
-    int r = C3D_TexInit(tx, w, h, f);
-    dbg_tk[0] += I_GetSysTick() - d0; dbg_n[0]++;
-    return r;
-}
-
 #define TEX_HASH_SIZE   4096
 #define TEX_MAX_DIM     512
 
@@ -209,9 +201,8 @@ static gxtex_t* AllocTex(uint32 key, int w, int h, GPU_TEXCOLOR fmt, int bpp)
     if(!t)
         return NULL;
 
-#ifndef GX_NO_VRAM
     // Textures that are written once (world, sprites) go to VRAM while there
-    // is room. Build with -DGX_NO_VRAM to compare.
+    // is room.
     {
         u32 kind = key >> 28;
 
@@ -237,9 +228,8 @@ static gxtex_t* AllocTex(uint32 key, int w, int h, GPU_TEXCOLOR fmt, int bpp)
             }
         }
     }
-#endif
 
-    if(!t->vram && !DBG_TEXINIT(&t->tex, (u16)w, (u16)h, fmt))
+    if(!t->vram && !C3D_TexInit(&t->tex, (u16)w, (u16)h, fmt))
     {
         // Linear memory full: free everything dispensable and try once more
         u32 saved = tex_budget;
@@ -248,7 +238,7 @@ static gxtex_t* AllocTex(uint32 key, int w, int h, GPU_TEXCOLOR fmt, int bpp)
         tex_budget = saved;
         ReapZombies(1);
 
-        if(!DBG_TEXINIT(&t->tex, (u16)w, (u16)h, fmt))
+        if(!C3D_TexInit(&t->tex, (u16)w, (u16)h, fmt))
         {
             free(t);
             I_Log("GXTex: linear memory exhausted (%ix%i)", w, h);
@@ -456,7 +446,7 @@ static void SwitchUploadBuffer(gxtex_t* t)
     {
         if(!t->has2)
         {
-            if(DBG_TEXINIT(&t->tex2, t->w, t->h, (GPU_TEXCOLOR)t->fmt))
+            if(C3D_TexInit(&t->tex2, t->w, t->h, (GPU_TEXCOLOR)t->fmt))
             {
                 C3D_TexSetFilter(&t->tex2, GPU_NEAREST, GPU_NEAREST);
                 C3D_TexSetWrap(&t->tex2, GPU_REPEAT, GPU_REPEAT);
@@ -605,15 +595,12 @@ static void UploadWork(gxtex_t* t, int bpp)
     SwitchUploadBuffer(t);
 
     {
-        unsigned long long d0 = I_GetSysTick();
         C3D_Tex* c3d = GXTex_C3D(t);
 
         if(c3d == &t->tex && t->vram)
             QueueVramCopy(t, c3d);
         else
             C3D_TexUpload(c3d, tex_work);
-
-        dbg_tk[1] += I_GetSysTick() - d0; dbg_n[1]++;
     }
 }
 

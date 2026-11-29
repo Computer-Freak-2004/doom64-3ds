@@ -217,6 +217,7 @@ typedef struct subsector_s
     word        firstline;
 	word        numleafs;
 	word        leaf;
+    void*       flatcache[2];   // finished ceiling and floor vertices (r_draw.c)
 } subsector_t;
 
 //

@@ -110,12 +110,7 @@ size_t W_StdC_Read(wad_file_t *wad, unsigned int offset,
     }
 
     fseek(stdc_wad->fstream, offset, SEEK_SET);
-    {
-        extern unsigned long long dbg_tk[4]; extern int dbg_n[4]; extern unsigned long long I_GetSysTick(void);
-        unsigned long long d0 = I_GetSysTick();
-        result = fread(buffer, 1, buffer_len, stdc_wad->fstream);
-        dbg_tk[3] += I_GetSysTick() - d0; dbg_n[3]++;
-    }
+    result = fread(buffer, 1, buffer_len, stdc_wad->fstream);
 
     return result;
 }

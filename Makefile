@@ -19,7 +19,7 @@ INCLUDES    := source
 DATA        :=
 
 APP_TITLE       := Doom 64
-APP_VERSION     := 0.6
+APP_VERSION     := 0.7
 APP_DESCRIPTION := Doom64 3DS v$(APP_VERSION)
 APP_AUTHOR      := Doom64DS / 3DS-Port
 APP_ICON        := $(DEVKITPRO)/libctru/default_icon.png

@@ -487,12 +487,131 @@ static void R_DrawSeg(seg_t* seg)
 }
 
 //
+// Floor/ceiling vertex cache
+//
+// The vertices of a floor or ceiling do not depend on the camera (the projection
+// happens on the GPU), and they hardly change between frames. So the finished
+// vertices of each subsector are kept (one entry per subsector for the ceiling and
+// one for the floor) and only copied into the frame afterwards. An entry remembers
+// what it was built from (texture, height, scroll offsets, color) and is built
+// again in place when one of them differs, e.g. for a moving floor or a flickering
+// light, so no explicit invalidation is needed. Scrolling and liquid planes change
+// every frame and are not cached.
+//
+// The entries live in one pool that is allocated on first use. When the pool is
+// full, all entries are dropped and rebuilt on demand (only what is visible is
+// needed again). The pool is released when a level is loaded.
+//
+
+typedef struct
+{
+    int         texture;
+    fixed_t     height;
+    int         xoffset;
+    int         yoffset;
+    rcolor      color;
+    int         count;      // vertices; they follow this header
+} flatcache_t;
+
+int r_cache_kb = 0;
+
+static byte*    fc_pool = NULL;
+static int      fc_size = 0;
+static int      fc_used = 0;
+
+void R_FlatCacheReset(void)
+{
+    if(fc_pool)
+        free(fc_pool);
+
+    fc_pool = NULL;
+    fc_size = 0;
+    fc_used = 0;
+    r_cache_kb = 0;
+}
+
+static flatcache_t* R_FlatCacheAlloc(int bytes)
+{
+    flatcache_t* e;
+
+    if(!fc_pool)
+    {
+        // a big level fits completely on the New 3DS; the Old 3DS has little spare memory
+        fc_size = I_IsNew3DS() ? (3 * 1024 * 1024) : (640 * 1024);
+        fc_pool = (byte*)malloc((size_t)fc_size);
+
+        if(!fc_pool)
+        {
+            fc_size = 0;
+            return NULL;
+        }
+    }
+
+    if(bytes > fc_size)
+        return NULL;
+
+    if(fc_used + bytes > fc_size)
+    {
+        // pool full: forget all entries
+        int i;
+
+        for(i = 0; i < numsubsectors; i++)
+        {
+            subsectors[i].flatcache[0] = NULL;
+            subsectors[i].flatcache[1] = NULL;
+        }
+
+        fc_used = 0;
+    }
+
+    e = (flatcache_t*)(fc_pool + fc_used);
+    fc_used += bytes;
+    r_cache_kb = fc_used / 1024;
+    return e;
+}
+
+// Keeps the vertices of the block that was just drawn (GX_Begin ... GX_End)
+static void R_FlatCacheStore(subsector_t* ss, int slot, dtexture texture, fixed_t height,
+                             int xoffset, int yoffset, rcolor color)
+{
+    const void* verts;
+    int count = GX_LastBatch(&verts);
+    int size = GX_VertexSize();
+    flatcache_t* e = (flatcache_t*)ss->flatcache[slot];
+
+    // incomplete (the vertex buffer was full)
+    if(count != (ss->numleafs - 2) * 3)
+        return;
+
+    if(!e || e->count != count)
+    {
+        e = R_FlatCacheAlloc((int)sizeof(flatcache_t) + (count * size));
+
+        if(!e)
+        {
+            ss->flatcache[slot] = NULL;
+            return;
+        }
+
+        ss->flatcache[slot] = e;
+    }
+
+    e->texture = texture;
+    e->height = height;
+    e->xoffset = xoffset;
+    e->yoffset = yoffset;
+    e->color = color;
+    e->count = count;
+    memcpy(e + 1, verts, (size_t)(count * size));
+}
+
+//
 // R_DrawSubsector
 //
 
 static void R_DrawSubsector(subsector_t* ss, fixed_t height,
                             dtexture texture, light_t* light,
-                            int xoffset, int yoffset)
+                            int xoffset, int yoffset, int slot)
 {
     int i;
     int tx;
@@ -505,6 +624,7 @@ static void R_DrawSubsector(subsector_t* ss, fixed_t height,
     int r;
     int g;
     int b;
+    rcolor color;
 
     I_CheckGFX();
 
@@ -524,10 +644,8 @@ static void R_DrawSubsector(subsector_t* ss, fixed_t height,
         b = MIN(b + frontsector->lightlevel, 255);
     }
 
-    if(nolights)
-        GX_Color15(RGB15(31, 31, 31));
-    else
-        GX_Color15(RGB8(r, g, b));
+    color = nolights ? RGB15(31, 31, 31) : RGB8(r, g, b);
+    GX_Color15(color);
 
     tx      = F2INT(leafs[ss->leaf].vertex->x) & 0x3F;
     ty      = F2INT(leafs[ss->leaf].vertex->y) & 0x3F;
@@ -540,6 +658,19 @@ static void R_DrawSubsector(subsector_t* ss, fixed_t height,
         R_LoadTexture(texture, false, false, true ^ (ss->sector->flags & MS_LIQUIDFLOOR));
     else
         GX_NoTexture();
+
+    // slot: 0 = ceiling, 1 = floor use the cache, -1 = not cached
+    if(slot >= 0)
+    {
+        const flatcache_t* e = (const flatcache_t*)ss->flatcache[slot];
+
+        if(e && e->texture == texture && e->height == height && e->color == color &&
+            e->xoffset == xoffset && e->yoffset == yoffset)
+        {
+            GX_DrawCached(e + 1, e->count);
+            return;
+        }
+    }
 
     // Texture coordinates in texels; the scroll offsets have 4 fractional bits
 #define SS_U(u) ((float)(u) - ((float)(xoffset & 0x3FF) * (1.0f / 16.0f)))
@@ -572,6 +703,9 @@ static void R_DrawSubsector(subsector_t* ss, fixed_t height,
     }
 
     GX_End();
+
+    if(slot >= 0)
+        R_FlatCacheStore(ss, slot, texture, height, xoffset, yoffset, color);
 
 #undef DRAWSSECT
 #undef SS_U
@@ -621,7 +755,8 @@ static void R_DrawLeafs(subsector_t* subsector)
 
         R_DrawSubsector(subsector,
             frontsector->ceilingheight,
-            frontsector->ceilingpic, l, x, y);
+            frontsector->ceilingpic, l, x, y,
+            (frontsector->flags & MS_SCROLLCEILING) ? -1 : 0);
     }
 
     if(viewz >= frontsector->floorheight && frontsector->floorpic != skyflatnum)
@@ -642,13 +777,13 @@ static void R_DrawLeafs(subsector_t* subsector)
 
             R_DrawSubsector(subsector,
             frontsector->floorheight,
-            frontsector->floorpic, l, x + scrollfrac, y);
+            frontsector->floorpic, l, x + scrollfrac, y, -1);
             
             GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(3) | POLY_CULL_FRONT | POLY_MODULATION | POLY_FOG);
 
             R_DrawSubsector(subsector,
                 frontsector->floorheight,
-                frontsector->floorpic + 1, l, x, y - scrollfrac);
+                frontsector->floorpic + 1, l, x, y - scrollfrac, -1);
         }
         else
         {
@@ -656,7 +791,8 @@ static void R_DrawLeafs(subsector_t* subsector)
 
             R_DrawSubsector(subsector,
                 frontsector->floorheight,
-                frontsector->floorpic, l, x, y);
+                frontsector->floorpic, l, x, y,
+                (frontsector->flags & MS_SCROLLFLOOR) ? -1 : 1);
         }
     }
 }

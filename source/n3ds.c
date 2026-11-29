@@ -553,9 +553,6 @@ int I_GetTime(void)
     return (int)(((osGetTime() - time_base) * TICRATE) / 1000);
 }
 
-unsigned long long dbg_tk[4];
-int dbg_n[4];
-
 unsigned long long I_GetSysTick(void)
 {
     return (unsigned long long)svcGetSystemTick();
@@ -612,11 +609,6 @@ void I_SetSubPalette(int index, int r, int g, int b)
 void I_ClearSubBG(void)
 {
     GX_LinesClear();
-}
-
-dboolean I_DmaBGBusy(void)
-{
-    return false;
 }
 
 // Adds a line to the map (target pixels, c = color of the sub palette)

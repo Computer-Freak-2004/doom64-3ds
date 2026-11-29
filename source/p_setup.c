@@ -246,6 +246,7 @@ void P_LoadSubsectors(int lump)
     
     ms = (mapsubsector_t *)W_GetMapLump(lump);
     memset (subsectors,0, numsubsectors*sizeof(subsector_t));
+    R_FlatCacheReset();
     ss = subsectors;
     
     for (i=0 ; i<numsubsectors ; i++, ss++, ms++)

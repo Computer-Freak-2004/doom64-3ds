@@ -20,8 +20,6 @@
 #define GX_BOT_H        240
 
 // The engine draws 2D (HUD, menu, images) in a virtual 256x192 space.
-#define GX_VIRT_W       256
-#define GX_VIRT_H       192
 #define GX_2D_SCALE     1.25f   // 256x192 -> 320x240
 
 // The 3D area (4:3) is centered on the top screen
@@ -146,6 +144,13 @@ void        GX_Vertex3f(float x, float y, float z);             // map points (w
 void        GX_Vertex2(float x, float y);                       // virtual 256x192
 void        GX_Vertex2Raw(float x, float y);                    // target pixels
 void        GX_End(void);
+
+// Keeping finished geometry: GX_LastBatch returns the vertices of the last
+// GX_Begin/GX_End block (valid until the end of the frame), GX_DrawCached draws
+// vertices that were copied from there earlier (GX_VertexSize bytes each).
+int         GX_LastBatch(const void** verts);
+int         GX_VertexSize(void);
+void        GX_DrawCached(const void* verts, int count);
 
 // Map lines of the bottom screen (target pixels): collected with GX_LineAdd, kept
 // between frames and drawn as one batch by GX_LinesDraw (after GX_BeginBottom)

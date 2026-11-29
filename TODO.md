@@ -25,38 +25,6 @@
   hardware-only, look for timing or cache problems (buffer reuse, a missing flush) rather than
   clipping. Only worth more time if it shows up again.
 
-## Performance
-- Goal reached: the New 3DS holds 60 fps with room to spare (about 100 fps in the worst scene) and a
-  real Old 3DS runs at 60 fps almost everywhere. In the heaviest scene (level 24) it reaches about
-  35 fps with VSync off and 30 fps with VSync on. An Old 3DS can be simulated on a New 3DS (Luma
-  menu: 268 MHz, L2 cache off), but the real one is slower (Scene ~19 ms instead of 13-15 ms).
-- Worst case: level 24 (spot with many batches). The numbers below are from the simulated Old 3DS
-  with Developer Mode on (its text costs about 7 fps). GPU is no longer the limit (4.7 ms), the CPU is:
-  - Bsp ~7 ms, Scene ~15 ms (Walls ~4.7, Flats ~9, Sprites ~1), Cmds ~11.5 ms (Sort 1.4, Copy 1.7,
-    ~440 draw calls at ~18 us each)
-  - Flats: ~6.5 ms for creating ~1400 triangles (about 2.5 us per triangle). The per-triangle clip
-    test is gone (no artifacts seen on real hardware); measure again.
-  - `-O3` instead of `-O2` gave no real gain
-- Ideas for the rest (~10 ms):
-  - Cache the finished floor/ceiling vertices per subsector (they only change in color); costs memory
-    (probably 1-2 MB per level), check on Old 3DS
-  - Test a whole subsector against the view frustum once instead of every triangle
-  - Smaller vertex (24 bytes now): less memory traffic when writing and merging
-  - Fewer draw calls: a texture atlas would be needed for much fewer than ~440
-  - Bsp: look for cheaper culling
-  - Index buffer (tried, not kept): indexed fans for floors/ceilings worked and brought Scene from
-    ~15 ms to ~13 ms on simulated Old 3DS, but the version for walls hung/crashed while loading,
-    so everything was reverted. Only worth retrying with more time and a dedicated test.
-- Textures: world and sprite textures live in VRAM (max. ~4.3 MB used, 512 KB kept free). Ideas: smaller
-  formats (ETC1, 4 bit).
-- VRAM: New 3DS has 10 MB, Old 3DS 6 MB. Check on a real Old 3DS what fits and that the rest in normal
-  memory works (level load needs the staging copies in linear memory for a moment). Font textures
-  are not in VRAM: a slider texture (128x16) was corrupted there, cause unknown.
-- Map: collecting the lines (rotate + clip, ~1.6 ms on simulated Old 3DS) could be cheaper
-  (reject lines far outside the visible area before rotating).
-- Memory: the line cache (~370 KB), the sort buffers (~220 KB) and the VRAM staging copies at level load
-  (up to ~4.5 MB, temporary) are new buffers. Check the free memory on a real Old 3DS.
-
 ## Debug
 - Cheats from the debug menu are not stored in save games.
 
@@ -71,10 +39,7 @@
 - Make comments match the current state, not intermediate steps. Simple things get a short comment,
   complex things (and the comment at the top of a file, max. 4 lines) are explained in enough detail
   to be understood without reading the code twice. Do not compress them to fragments.
-- Remove temporary diagnostics: `dbg_tk` / `dbg_n` counters and `DBG_TEXINIT` in `gx_tex.c`, the
-  unused `acc_tk` in `d_main.c`, and check `DOOM_PROFILE` (keep it only if still useful).
-- Bottom screen leftovers: `I_DmaBGBusy` (stub), check whether `BGMAIN_WIDTH/HEIGHT` can move to `am_main.c`.
-- Remove the unused `GX_VIRT_W` / `GX_VIRT_H` in `gx.h`. Then consider dropping `GX_2D_SCALE` (1.25):
+- Consider dropping `GX_2D_SCALE` (1.25):
   it is only used by the scaled 2D pass (`GX_Begin2D`) for the sky and fire sky (`r_draw.c`), the menu
   background and the screen flash (`m_main.c`, `st_main.c`). Convert them to real 400x240 coordinates.
 
@@ -93,12 +58,11 @@
   trigger several actions (done: fire on R/ZR, run on ZL, use on A; B is unused for now). The remap
   screen must enforce the same rules (max. two buttons per action, no button on two actions).
 - More options in the settings menu.
-- Optional stereoscopic 3D (only if performance allows; must be switchable).
+- Optional stereoscopic 3D (must be switchable). Performance should be enough now: the second eye
+  only needs another draw with a shifted camera matrix.
 
 ## Input
 - Gyro aiming (optional, switchable, with sensitivity setting; test on New and Old 3DS).
-- Touch controls (done: drag on the bottom screen turns; buttons `1`-`8` select the weapon, `M` switches the map). Ideas:
-  fire/use buttons, a switch in the options menu, touch in the menus.
 
 ## Error handling
 - Clear, readable error messages instead of aborting silently: missing `DOOM64.WAD`, invalid or
@@ -106,7 +70,7 @@
   corrupted save or `settings.cfg` (fall back to defaults and log it).
 
 ## Release (target: version 1.0, tentatively 24.12.)
-- Version numbers: the current state is 0.5, the release is 1.0. Show the version in the log and on
+- Version numbers: the current state is 0.7, the release is 1.0. Show the version in the log and on
   the title/menu screen; keep it in one place (Makefile/header) so the 3DSX, CIA and README agree.
 - CIA build (important, but not needed for testing): add `bannertool`/`makerom` steps to the
   Makefile, keep 3DSX as the main test target.
@@ -124,14 +88,3 @@
   sums; the US version is reported to work), and the `Content` folder must lie next to the exe.
 - Fix `wadgen/CMakeLists.txt` (lists `Png.c`, which does not exist) or remove it from the README.
 - Then rewrite the "Data" section of the README with the verified steps.
-
-## Hardware / performance targets
-- Aim for at least 30 fps on every 3DS model.
-- So far all logs come from a New 3DS at full speed (804 MHz, L2 cache, 4 cores). One extra test on
-  the same device with the clock lowered and L2 cache disabled (Luma3DS settings) still reached
-  about 30 fps. That is not a real Old 3DS: it still has the extra cores and more app RAM.
-- Test on a real Old 3DS (2 cores, music thread must share core 1 with the system, less app RAM):
-  check frame rate, memory use (WAD RAM cache + SoundFont) and audio dropouts.
-- The log shows the device model (Old/New 3DS) and the memory. The clock and L2 cache state cannot
-  be read from the app (a Luma-simulated Old 3DS still reports "New 3DS").
-- Pick sensible defaults per model (e.g. smaller texture budget on Old 3DS).

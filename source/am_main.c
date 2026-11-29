@@ -646,8 +646,9 @@ void AM_Start(void)
     mtof_zoommul = FRACUNIT;
 
     f_x = f_y = 0;
-    f_w = BGMAIN_WIDTH;
-    f_h = BGMAIN_HEIGHT;
+    // the map fills the bottom screen (320x240)
+    f_w = 320;
+    f_h = 240;
 
     AM_FindMinMaxBoundaries();
 
