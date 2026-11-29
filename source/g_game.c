@@ -82,7 +82,7 @@ void G_BuildTiccmd(ticcmd_t* cmd)
         extern int m_runtoggle;
         static int run_on = 0;
         static int run_prev = 0;
-        int run_now = (buttons & DKEY_RUN) ? 1 : 0;
+        int run_now = (buttons & m_bindmask[ACT_RUN]) ? 1 : 0;
 
         if(m_runtoggle)
         {
@@ -119,19 +119,20 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     if(buttons & DKEY_LEFT)
         cmd->angleturn += angleturn[turnheld] << 2;
     
-    if(buttons & DKEY_X || buttons & DKEY_Y)
+    // next/previous weapon: one change per button press
+    if(buttons & (m_bindmask[ACT_NEXTWEAP] | m_bindmask[ACT_PREVWEAP]))
     {
         cmd->buttons |= BT_CHANGE;
 
-        if(buttons & DKEY_X)
+        if(buttons & m_bindmask[ACT_NEXTWEAP])
         {
             cmd->buttons |= BT_NEXTWEAP;
-            buttons &= ~DKEY_X;
+            buttons &= ~m_bindmask[ACT_NEXTWEAP];
         }
-        else if(buttons & DKEY_Y)
+        else
         {
             cmd->buttons |= BT_PREVWEAP;
-            buttons &= ~DKEY_Y;
+            buttons &= ~m_bindmask[ACT_PREVWEAP];
         }
     }
 
@@ -180,7 +181,7 @@ void G_BuildTiccmd(ticcmd_t* cmd)
                 start = n + 1;
         }
 
-        // a manual change (X/Y) in the same tic wins
+        // a manual change (next/previous weapon) in the same tic wins
         if(!(cmd->buttons & BT_CHANGE))
         {
             for(n = 0; n < count; n++)
@@ -204,10 +205,10 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     if(buttons & DKEY_DOWN)
         forward += forwardmove[speed];
     
-    if(buttons & DKEY_B)
+    if(buttons & m_bindmask[ACT_FIRE])
         cmd->buttons |= BT_ATTACK;
-    
-    if(buttons & DKEY_A)
+
+    if(buttons & m_bindmask[ACT_USE])
         cmd->buttons |= BT_USE;
 
     //

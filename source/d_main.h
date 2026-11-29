@@ -211,4 +211,19 @@ void M_SaveSettings(void);
 void M_LoadSettings(void);
 dboolean M_Responder(event_t* ev);
 
+// Button assignment (Options > Controls): the actions that can be assigned and, for
+// each, the DKEY bits of its buttons (up to two). A button belongs to one action only.
+enum
+{
+    ACT_FIRE,
+    ACT_USE,
+    ACT_RUN,
+    ACT_NEXTWEAP,
+    ACT_PREVWEAP,
+    ACT_MAPZOOM,
+    NUM_ACTIONS
+};
+
+extern int m_bindmask[NUM_ACTIONS];
+
 #endif // __D_MAIN__

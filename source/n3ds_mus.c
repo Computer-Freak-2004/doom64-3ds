@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <malloc.h>
+#include <math.h>
 
 #define TSF_IMPLEMENTATION
 #include "tsf.h"
@@ -28,7 +29,9 @@
 #define MUS_NBUF        12
 #define MUS_STEP        64          // time resolution of events (~2 ms)
 #define MUS_STACK       (64 * 1024)
-#define MUS_GAIN        0.85f
+// Overall music gain. The pieces are quiet (peaks mostly 10-35% of full scale even with the
+// volume slider at 100%), so the gain is above 1; MusLimit keeps the loud parts from clipping.
+#define MUS_GAIN        1.6f
 
 extern int SoundReady(void);        // n3ds_snd.c
 
@@ -50,6 +53,7 @@ static volatile int     dbg_submitted = 0;
 static volatile int     dbg_peak = 0;
 static volatile int     dbg_songs = 0;
 static volatile int     dbg_restarts = 0;
+static volatile int     dbg_dcmax = 0;      // largest DC offset of a buffer in the last second (x1000)
 static volatile unsigned long long dbg_render_tk = 0;
 static volatile int     dbg_render_n = 0;
 static volatile int     dbg_render_max = 0;
@@ -96,11 +100,29 @@ static void MusApply(tml_message* m)
     }
 }
 
+//
+// Converting the mix to 16 bit
+//
+// The mix is converted here and not by tsf_render_short, so that a DC offset can be
+// removed before the limiter. A recording of level 14 showed the music sitting on a
+// huge constant offset (-20000 .. -32000 of 32768) with only a small swing on top,
+// clamped at the lower limit, until the offset went away again. The high-pass filter
+// (about 10 Hz) removes an offset like that without changing the sound. If the mix
+// ever leaves the sane range (or is not a number), all voices are stopped.
+//
+
+static float mixbuf[MUS_STEP * 2];
+static float dc_x[2];                   // high-pass state per channel: last input, last output
+static float dc_y[2];
+static double dc_sum = 0.0;             // sum of the mix before the filter, per buffer
+static int runaway = 0;                 // a sample was outside the sane range
+
 static void MusStartSong(tml_message* m)
 {
     int ch;
 
     tsf_reset(sf);
+    dc_x[0] = dc_x[1] = dc_y[0] = dc_y[1] = 0.0f;
 
     for(ch = 0; ch < 16; ch++)
         tsf_channel_set_presetnumber(sf, ch, 0, 0);
@@ -114,8 +136,56 @@ static void MusStartSong(tml_message* m)
     song_msec = 0.0;
 }
 
+// Soft limiter: unchanged up to 0.6, above that it bends smoothly towards 1.0 (never reaches it)
+static float MusLimit(float y)
+{
+    float a = y < 0.0f ? -y : y;
+
+    if(a <= 0.6f)
+        return y;
+
+    a = 0.6f + 0.4f * tanhf((a - 0.6f) * 2.5f);
+    return y < 0.0f ? -a : a;
+}
+
+// Renders n frames, removes the DC offset and converts to 16 bit
+static void MusMix(s16* out, int n)
+{
+    int i;
+
+    tsf_render_float(sf, mixbuf, n, 0);
+
+    for(i = 0; i < n * 2; i++)
+    {
+        int c = i & 1;
+        float x = mixbuf[i];
+        float y;
+
+        // far outside +-1 (or not a number): something is wrong with a voice
+        if(!(x > -64.0f && x < 64.0f))
+        {
+            runaway = 1;
+            x = 0.0f;
+        }
+
+        dc_sum += x;
+
+        y = x - dc_x[c] + 0.998f * dc_y[c];
+        dc_x[c] = x;
+        dc_y[c] = y;
+
+        y = MusLimit(y);
+        out[i] = (s16)(y * 32767.0f);
+    }
+}
+
 static void MusRender(s16* out, int frames)
 {
+    const int total = frames;
+    float dc;
+
+    dc_sum = 0.0;
+
     while(frames > 0)
     {
         int n = frames > MUS_STEP ? MUS_STEP : frames;
@@ -134,13 +204,33 @@ static void MusRender(s16* out, int frames)
             song_msec = 0.0;
         }
 
-        tsf_render_short(sf, out, n, 0);
+        MusMix(out, n);
 
         if(song_first)
             song_msec += n * 1000.0 / MUS_RATE;
 
         out += n * 2;
         frames -= n;
+    }
+
+    // Offset of this buffer (largest value of the last second goes to the log)
+    dc = (float)(dc_sum / (total * 2));
+
+    if(fabsf(dc) * 1000.0f > (float)dbg_dcmax)
+        dbg_dcmax = (int)(fabsf(dc) * 1000.0f);
+
+    // Stop everything if a sample was out of range
+    if(runaway)
+    {
+        int i;
+
+        I_Log("Music: mix out of range, all voices stopped");
+
+        for(i = 0; i < sf->voiceNum; i++)
+            sf->voices[i].playingPreset = -1;
+
+        dc_x[0] = dc_x[1] = dc_y[0] = dc_y[1] = 0.0f;
+        runaway = 0;
     }
 }
 
@@ -216,10 +306,11 @@ static void MusThread(void* arg)
             dbg_render_tk = 0; dbg_render_n = 0; dbg_render_max = 0;
 
             if(++seconds % 5 == 0)
-                I_Log("Music: buffers %i, peak %i, voices %i, songs %i, restarts %i | render per buffer %i us (max %i us, budget 31000)",
-                    dbg_submitted, dbg_peak, mus_voices, dbg_songs, dbg_restarts, mus_avg_us, mus_max_us);
+                I_Log("Music: buffers %i, peak %i, dc %i, voices %i, songs %i, restarts %i | render per buffer %i us (max %i us, budget 31000)",
+                    dbg_submitted, dbg_peak, dbg_dcmax, mus_voices, dbg_songs, dbg_restarts, mus_avg_us, mus_max_us);
 
             dbg_peak = 0;
+            dbg_dcmax = 0;
         }
 
         if(pending_set)

@@ -28,6 +28,8 @@ static int m_menuexec = -1;
 static int m_menuchoice = -1;
 static int m_levelwarp = 0;
 static int m_soundtest_id = 0;
+static int m_bindslot = 0;      // controls menu: which of the two buttons of an action is edited
+static int m_capturing = 0;     // controls menu: waiting for the button to assign
 
 #define MENUFONTRED ARGB16(m_menualpha, 31, 0, 0)
 #define MENUFONTWHITE ARGB16(m_menualpha, 31, 31, 31)
@@ -49,11 +51,92 @@ int m_musicvol = 20;
 int m_sfxvol = 26;
 int m_showmessages = 1;
 int m_showstatusbar = 1;
-int m_turnspeed = 12;           // factor = m_turnspeed / 8 (12 = 1.5x)
-int m_runtoggle = 0;            // 0 = hold L/ZL, 1 = L/ZL toggles
+int m_turnspeed = 24;           // factor = m_turnspeed / 8 (24 = 3x)
+int m_runtoggle = 1;            // 0 = hold the run button, 1 = it toggles
 int m_showfps = 1;
 int m_vsync = 0;                // 0 = On, 1 = Off (see GX_EndFrame)
 int m_fpslimit = 3;             // 0..4 = 30, 40, 50, 60 fps, no limit (see GX_EndFrame)
+
+//
+// Button assignment
+//
+// Each action (ACT_*) has two slots, each holding an index into m_buttons (0 = none).
+// A button may be used by one action only: assigning it takes it away from where it
+// was. m_bindmask holds the DKEY bits of both slots for the game to test; it is
+// rebuilt by M_ApplySettings. The D-Pad, Start and the touch screen are not assignable.
+//
+
+#define M_NUMBUTTONS 10
+
+static const struct { const char* name; int bit; } m_buttons[M_NUMBUTTONS] =
+{
+    { "-", 0 }, { "A", DKEY_A }, { "B", DKEY_B }, { "X", DKEY_X }, { "Y", DKEY_Y },
+    { "L", DKEY_L }, { "R", DKEY_R }, { "ZL", DKEY_ZL }, { "ZR", DKEY_ZR },
+    { "Select", DKEY_SELECT }
+};
+
+// the defaults, as indices into m_buttons: fire R/ZR, use A, run L/ZL,
+// next weapon X, previous weapon Y, map zoom Select
+static const int m_binddefault[NUM_ACTIONS][2] =
+{
+    { 6, 8 }, { 1, 0 }, { 5, 7 }, { 3, 0 }, { 4, 0 }, { 9, 0 }
+};
+
+static int m_bind[NUM_ACTIONS][2] =
+{
+    { 6, 8 }, { 1, 0 }, { 5, 7 }, { 3, 0 }, { 4, 0 }, { 9, 0 }
+};
+
+int m_bindmask[NUM_ACTIONS] =
+{
+    DKEY_R | DKEY_ZR, DKEY_A, DKEY_L | DKEY_ZL, DKEY_X, DKEY_Y, DKEY_SELECT
+};
+
+static void M_ResetBindings(void)
+{
+    memcpy(m_bind, m_binddefault, sizeof(m_bind));
+}
+
+// Removes a button that is used twice (only possible in an edited settings file)
+static void M_FixBindings(void)
+{
+    int a, s, a2, s2;
+
+    for(a = 0; a < NUM_ACTIONS; a++)
+    {
+        for(s = 0; s < 2; s++)
+        {
+            if(!m_bind[a][s])
+                continue;
+
+            for(a2 = a; a2 < NUM_ACTIONS; a2++)
+            {
+                for(s2 = (a2 == a ? s + 1 : 0); s2 < 2; s2++)
+                {
+                    if(m_bind[a2][s2] == m_bind[a][s])
+                        m_bind[a2][s2] = 0;
+                }
+            }
+        }
+    }
+}
+
+// Gives the button to one action slot (and takes it away from every other)
+static void M_AssignButton(int action, int slot, int button)
+{
+    int a, s;
+
+    for(a = 0; a < NUM_ACTIONS; a++)
+    {
+        for(s = 0; s < 2; s++)
+        {
+            if(m_bind[a][s] == button)
+                m_bind[a][s] = 0;
+        }
+    }
+
+    m_bind[action][slot] = button;
+}
 
 // With VSync on only 30 and 60 fps are possible, so only these can be selected
 static int M_FpsLimitAllowed(int v)
@@ -84,9 +167,14 @@ static void M_FixFpsLimit(void)
 
 static void M_ApplySettings(void)
 {
+    int a;
+
     S_SetMusicVolume((float)m_musicvol * 100.0f / M_SLIDERMAX);
     S_SetSoundVolume((float)m_sfxvol * 100.0f / M_SLIDERMAX);
     R_RefreshBrightness();
+
+    for(a = 0; a < NUM_ACTIONS; a++)
+        m_bindmask[a] = m_buttons[m_bind[a][0]].bit | m_buttons[m_bind[a][1]].bit;
 }
 
 
@@ -94,7 +182,7 @@ static void M_ApplySettings(void)
 // Saving/loading settings (sdmc:/3ds/doom64/settings.cfg)
 //
 
-#define M_NUMSETTINGS 11
+#define M_NUMSETTINGS 23
 
 static const struct { const char* name; int* var; int def; int max; } m_settings[M_NUMSETTINGS] =
 {
@@ -104,11 +192,23 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "messages",    &m_showmessages,  1, 1 },
     { "statusbar",   &m_showstatusbar, 1, 1 },
     { "fps",         &m_showfps,       1, 1 },
-    { "turnspeed",   &m_turnspeed,    12, M_SLIDERMAX },
-    { "runtoggle",   &m_runtoggle,     0, 1 },
+    { "turnspeed",   &m_turnspeed,    24, M_SLIDERMAX },
+    { "runtoggle",   &m_runtoggle,     1, 1 },
     { "vsync",       &m_vsync,         0, 1 },
     { "fpslimit",    &m_fpslimit,      3, 4 },
     { "map",         &am_visible,      1, 1 },
+    { "fire1",       &m_bind[ACT_FIRE][0],     6, M_NUMBUTTONS - 1 },
+    { "fire2",       &m_bind[ACT_FIRE][1],     8, M_NUMBUTTONS - 1 },
+    { "use1",        &m_bind[ACT_USE][0],      1, M_NUMBUTTONS - 1 },
+    { "use2",        &m_bind[ACT_USE][1],      0, M_NUMBUTTONS - 1 },
+    { "run1",        &m_bind[ACT_RUN][0],      5, M_NUMBUTTONS - 1 },
+    { "run2",        &m_bind[ACT_RUN][1],      7, M_NUMBUTTONS - 1 },
+    { "nextweap1",   &m_bind[ACT_NEXTWEAP][0], 3, M_NUMBUTTONS - 1 },
+    { "nextweap2",   &m_bind[ACT_NEXTWEAP][1], 0, M_NUMBUTTONS - 1 },
+    { "prevweap1",   &m_bind[ACT_PREVWEAP][0], 4, M_NUMBUTTONS - 1 },
+    { "prevweap2",   &m_bind[ACT_PREVWEAP][1], 0, M_NUMBUTTONS - 1 },
+    { "mapzoom1",    &m_bind[ACT_MAPZOOM][0],  9, M_NUMBUTTONS - 1 },
+    { "mapzoom2",    &m_bind[ACT_MAPZOOM][1],  0, M_NUMBUTTONS - 1 },
 };
 
 static int m_saved[M_NUMSETTINGS];
@@ -165,6 +265,7 @@ void M_LoadSettings(void)
     }
 
     M_FixFpsLimit();
+    M_FixBindings();
 
     for(i = 0; i < M_NUMSETTINGS; i++)
         m_saved[i] = *m_settings[i].var;
@@ -227,6 +328,12 @@ enum
     menu_returnsound,
     menu_turnspeed,
     menu_runmode,
+    menu_bind_fire,         // the six assignable actions, in the order of ACT_*
+    menu_bind_use,
+    menu_bind_run,
+    menu_bind_next,
+    menu_bind_prev,
+    menu_bind_map,
     menu_ctrldefault,
     menu_returnctrl,
     menu_skbaby,
@@ -254,6 +361,7 @@ enum
 #define MENU_DISPLAY        menu_brightness
 #define MENU_VOLUME         menu_musicvolume
 #define MENU_CONTROLS       menu_turnspeed
+#define NUM_CONTROLS_ITEMS  10
 #define MENU_SKILL          menu_skbaby
 
 static char m_slotnames[6][24];
@@ -292,20 +400,26 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "FPS Counter", 32, 160 },
     { "Return", 32, 172 },
     { "Brightness", 40, 48 },
-    { "Messages:", 40, 78 },
-    { "Status Bar:", 40, 94 },
-    { "VSync:", 40, 110 },
-    { "FPS Limit:", 40, 126 },
-    { "Default", 40, 142 },
-    { "/r Return", 40, 160 },
+    { "Messages:", 40, 84 },
+    { "Status Bar:", 40, 100 },
+    { "VSync:", 40, 116 },
+    { "FPS Limit:", 40, 132 },
+    { "Default", 40, 148 },
+    { "/r Return", 40, 166 },
     { "Music Volume", 64, 52 },
     { "Sound Volume", 64, 88 },
     { "Default", 64, 124 },
     { "/r Return", 64, 142 },
-    { "Turn Speed", 64, 52 },
-    { "Run Mode:", 40, 90 },
-    { "Default", 40, 108 },
-    { "/r Return", 40, 126 },
+    { "Turn Speed", 16, 12 },
+    { "Run Mode:", 16, 46 },
+    { "Fire", 16, 61 },
+    { "Use", 16, 76 },
+    { "Run", 16, 91 },
+    { "Next Weapon", 16, 106 },
+    { "Prev Weapon", 16, 121 },
+    { "Map Zoom", 16, 136 },
+    { "Default", 16, 152 },
+    { "/r Return", 16, 167 },
     { "Be Gentle!", 70, 64 },
     { "Bring It On!", 70, 82 },
     { "I Own Doom!", 70, 100 },
@@ -330,6 +444,7 @@ void M_SetMenu(int item, int numitems, void(*drawer)(void))
     m_currentmenu = item;
     menudrawfunc = drawer;
     m_itemOn = 0;
+    m_capturing = 0;
 }
 
 //
@@ -497,11 +612,20 @@ static void M_DrawSlider(int item, int val)
 // M_ControlsDrawer
 //
 
+static int M_IsBindRow(void)
+{
+    int item = m_currentmenu + m_itemOn;
+
+    return m_currentmenu == MENU_CONTROLS && item >= menu_bind_fire && item <= menu_bind_map;
+}
+
 static void M_ControlsDrawer(void)
 {
     int i;
+    int a;
+    int s;
 
-    ST_DrawBigFont(-1, 16, MENUFONTRED, "Controls");
+    ST_DrawBigFont(-1, -6, MENUFONTRED, "Controls");
     ST_DrawBigFont(menu[0].x, menu[0].y, MENUFONTRED, menu[0].name);
     M_DrawSlider(menu_turnspeed, (m_turnspeed * M_SLIDERMAX) / 32);
 
@@ -509,6 +633,28 @@ static void M_ControlsDrawer(void)
         ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
 
     M_DRAWDYNAMICITEM1(menu_runmode, 130, MENUFONTRED, m_runtoggle ? "Toggle" : "Hold");
+
+    // the two buttons of each action; the one that is edited is white
+    for(a = 0; a < NUM_ACTIONS; a++)
+    {
+        int row = menu_bind_fire + a;
+
+        for(s = 0; s < 2; s++)
+        {
+            int edited = (m_currentmenu + m_itemOn == row) && s == m_bindslot;
+
+            ST_DrawMessage(menulist[row].x + 160 + (s * 56), menulist[row].y + 4,
+                edited ? MENUFONTWHITE : MENUFONTRED, "%s",
+                (edited && m_capturing) ? "..." : m_buttons[m_bind[a][s]].name);
+        }
+    }
+
+    // help text at the bottom edge of the screen, centered (the small font is 8 pixels per character)
+    if(m_capturing)
+        ST_DrawMessage(128 - (30 * 4), 204, MENUFONTWHITE, "Press a button (Start: cancel)");
+    else if(M_IsBindRow())
+        ST_DrawMessage(128 - (37 * 4), 204, MENUFONTWHITE, "A: assign  X: clear  Left/Right: slot");
+
     M_DRAWSKULL();
 }
 
@@ -882,15 +1028,17 @@ void M_Ticker(void)
             break;
         case menu_controls:
             S_StartSound(NULL, sfx_pistol);
-            M_AdvanceMenu(MENU_CONTROLS, 4, M_ControlsDrawer);
+            M_AdvanceMenu(MENU_CONTROLS, NUM_CONTROLS_ITEMS, M_ControlsDrawer);
             break;
         case menu_runmode:
             m_runtoggle ^= 1;
             S_StartSound(NULL, sfx_switch2);
             break;
         case menu_ctrldefault:
-            m_turnspeed = 12; m_runtoggle = 0;
+            m_turnspeed = 24; m_runtoggle = 1;
+            M_ResetBindings();
             S_StartSound(NULL, sfx_switch2);
+            M_ApplySettings();
             break;
         case menu_returnctrl:
             S_StartSound(NULL, sfx_pistol);
@@ -1000,12 +1148,90 @@ void M_Drawer(void)
 // M_Responder
 //
 
+// The menu item that the B button executes in the current menu (the Return item of
+// a submenu, "No" in a question), -1 if the menu has no way back
+static int M_BackItem(void)
+{
+    switch(m_currentmenu)
+    {
+    case MENU_SKILL:
+    case MENU_GAMEOPTIONS:  return menu_returnpaused;
+    case MENU_SLOTS:        return menu_slotreturn;
+    case MENU_CONTROLS:     return menu_returnctrl;
+    case MENU_VOLUME:       return menu_returnsound;
+    case MENU_DISPLAY:      return menu_returndisplay;
+    case MENU_DEBUGMENU:    return menu_returnpaused2;
+    case MENU_QUITTOMAIN:   return menu_quitmain_no;
+    case MENU_RESTARTLEVEL: return menu_restart_no;
+    default:                return -1;
+    }
+}
+
+// A button was pressed while the button of an action is being assigned
+static void M_CaptureButton(int data)
+{
+    int b;
+    int action = m_currentmenu + m_itemOn - menu_bind_fire;
+
+    if(data & DKEY_START)
+    {
+        m_capturing = 0;
+        return;
+    }
+
+    // the first assignable button of those that went down (not the D-Pad)
+    for(b = 1; b < M_NUMBUTTONS; b++)
+    {
+        if(data & m_buttons[b].bit)
+            break;
+    }
+
+    if(b == M_NUMBUTTONS)
+        return;
+
+    M_AssignButton(action, m_bindslot, b);
+    M_ApplySettings();
+    m_capturing = 0;
+    S_StartSound(NULL, sfx_switch2);
+}
+
+// A, X and Left/Right on an action of the controls menu
+static void M_BindKey(int data)
+{
+    int action = m_currentmenu + m_itemOn - menu_bind_fire;
+
+    if(data & DKEY_A)
+        m_capturing = 1;
+    else if(data & DKEY_X)
+    {
+        m_bind[action][m_bindslot] = 0;
+        M_ApplySettings();
+    }
+    else if(data & DKEY_LEFT)
+        m_bindslot = 0;
+    else
+        m_bindslot = 1;
+
+    S_StartSound(NULL, sfx_switch2);
+}
+
 dboolean M_Responder(event_t* ev)
 {
     int rc = false;
 
     if(m_menualpha < 0x1F)
         return false;
+
+    // while a button is assigned, every press goes to the assignment (also Start and B);
+    // releases still pass on so that no button stays marked as held
+    if(menuactive && m_capturing)
+    {
+        if(ev->type != ev_btndown)
+            return false;
+
+        M_CaptureButton(ev->data);
+        return true;
+    }
 
     if(ev->type == ev_btndown)
     {
@@ -1042,7 +1268,12 @@ dboolean M_Responder(event_t* ev)
                 if(m_itemOn < 0)
                     m_itemOn = (m_menuitems - 1);
             }
-            if(ev->data & DKEY_A)
+            if(M_IsBindRow() && (ev->data & (DKEY_A | DKEY_X | DKEY_LEFT | DKEY_RIGHT)))
+            {
+                rc = true;
+                M_BindKey(ev->data);
+            }
+            else if(ev->data & DKEY_A)
             {
                 rc = true;
                 m_menuexec = m_currentmenu + m_itemOn;
@@ -1058,6 +1289,18 @@ dboolean M_Responder(event_t* ev)
                 rc = true;
                 m_menuchoice = 1;
                 m_menuexec = m_currentmenu + m_itemOn;
+            }
+            else if(ev->data & DKEY_B)
+            {
+                // B goes one menu back
+                int back = M_BackItem();
+
+                if(back >= 0)
+                {
+                    rc = true;
+                    m_menuchoice = -1;
+                    m_menuexec = back;
+                }
             }
         }
     }

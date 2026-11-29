@@ -681,11 +681,11 @@ dboolean AM_Responder(event_t* ev)
         return true;
     }
 
-    // SELECT only cycles the map zoom (far / medium / near);
-    // the main view and player controls are left untouched.
-    if(ev->type == ev_btndown && (buttons & DKEY_SELECT))
+    // The map zoom button (Select by default) only cycles the map zoom
+    // (far / medium / near); the main view and player controls are left untouched.
+    if(ev->type == ev_btndown && (ev->data & m_bindmask[ACT_MAPZOOM]))
     {
-        buttons &= ~DKEY_SELECT;
+        buttons &= ~m_bindmask[ACT_MAPZOOM];
 
         if(am_bottom)
         {

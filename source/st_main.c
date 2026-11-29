@@ -580,7 +580,8 @@ int ST_DrawBigFont(int x, int y, rcolor color, const char* string)
 
     I_CheckGFX();
 
-    if(x <= -1)
+    // x = -1 centers the text (other negative values are real positions)
+    if(x == -1)
         x = ST_CenterString(string);
 
     if(lump_bfont->cache == NULL)

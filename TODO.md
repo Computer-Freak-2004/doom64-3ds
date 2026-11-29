@@ -53,10 +53,6 @@
 - Comments: see "Code cleanup" (short for simple things, detailed for complex things).
 
 ## Options / features
-- Controls: add a button remap screen under Options -> Controls (stored in `settings.cfg`).
-- Default bindings follow this rule: one action may have up to two buttons, but one button must never
-  trigger several actions (done: fire on R/ZR, run on ZL, use on A; B is unused for now). The remap
-  screen must enforce the same rules (max. two buttons per action, no button on two actions).
 - More options in the settings menu.
 - Optional stereoscopic 3D (must be switchable). Performance should be enough now: the second eye
   only needs another draw with a shifted camera matrix.
@@ -79,6 +75,10 @@
 - README for release: data instructions (WAD, SoundFont), AI disclosure, GPL note, changelog.
 
 ## wadgen (data extraction)
+- The samples of presets 12 and 18 of the generated SoundFont have a negative DC offset (found in
+  level 14: 8-12 voices add up to more than full scale). The music code removes it with a high-pass
+  filter, so this is optional: remove the offset from the samples in wadgen, which also avoids the
+  small low-frequency thump at every note on/off.
 - `wadgen` only produced `DOOM64.WAD`, never `DOOMSND.SF2`. Cause found in the source: the switch
   `//#define USE_SOUNDFONTS` in `wadgen/WadGen.h` is commented out. Without it, the sound effects go
   into the WAD as `SFX_xxx` lumps and no SoundFont is written; with it, it is the other way round.

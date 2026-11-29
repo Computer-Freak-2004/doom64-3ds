@@ -59,8 +59,10 @@
 #define POLY_DEPTHTEST_EQUAL    (1 << 14)
 
 // ----------------------------------------------------------------------
-// Keys. The engine still uses the DS key layout; n3ds.c translates the
-// 3DS input (D-Pad, Circle Pad, C-Stick, shoulder buttons) into these bits.
+// Keys. n3ds.c translates the 3DS input into these bits: one bit per physical
+// button (the menu uses them directly), plus the touch buttons. In the game the
+// buttons are looked up through the button assignment (m_bindmask, see m_main.c).
+// The Circle Pad and C-Stick run as analog values in i_analog instead.
 // ----------------------------------------------------------------------
 #define DKEY_A          (1 << 0)
 #define DKEY_B          (1 << 1)
@@ -74,7 +76,8 @@
 #define DKEY_L          (1 << 9)
 #define DKEY_X          (1 << 10)
 #define DKEY_Y          (1 << 11)
-#define DKEY_RUN        (1 << 16)   // additionally: run without "use"
+#define DKEY_ZR         (1 << 12)   // New 3DS only
+#define DKEY_ZL         (1 << 13)   // New 3DS only
 #define DKEY_SLOT1      (1 << 17)   // touch buttons 1-8: select a weapon directly
 #define DKEY_SLOTS      (0xFF << 17)
 #define DKEY_MAPTOGGLE  (1 << 25)   // touch button: map on/off

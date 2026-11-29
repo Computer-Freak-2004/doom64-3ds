@@ -1,4 +1,4 @@
-# Doom 64 for the New Nintendo 3DS
+# Doom 64 for the Nintendo 3DS
 
 Based on [svkaiser/doom64DS](https://github.com/svkaiser/doom64DS) by Samuel Villarreal (GPL, built on Doom64EX).
 The renderer was converted from the DS's direct GPU registers to the PICA200 (citro3d).
@@ -35,7 +35,7 @@ No game data from Doom 64 is included in this repository.
   - permanent map that follows the player (only redrawn when something changes)
   - no map in the title/demo level
   - Level statistics (kills, items, secrets, time) are drawn on top of the map
-  - the FPS counter can be switched on in *Options > Debug > FPS Counter*
+  - the FPS counter can be switched on in *Pause menu > Debug > FPS Counter*
 
 ## Controls
 
@@ -46,13 +46,20 @@ No game data from Doom 64 is included in this repository.
 | D-Pad left/right | Turn, up/down forward/back |
 | R / ZR | Fire |
 | A | Use |
-| L / ZL | Run (*Options > Controls*: hold or toggle) |
-| X / Y | Change weapon |
+| L / ZL | Run (*Options > Controls*: toggle (default) or hold) |
+| X | Next weapon |
+| Y | Previous weapon |
+| Select | Cycle map zoom (far / medium / near) |
 | Touch screen: drag | Turn |
 | Touch screen: `1`-`8` | Select weapon |
 | Touch screen: `M` | Map on/off |
 | Start | Menu |
-| Select | Cycle map zoom (far / medium / near) |
+
+Fire, use, run, next/previous weapon and map zoom can be reassigned in *Options > Controls*:
+
+- two buttons per action; a button can only belong to one action
+- Left/Right picks the button, A assigns (then press the new button), X clears
+- *Default* restores the table above; D-Pad, Start and touch are fixed
 
 ## Save games
 
@@ -77,8 +84,7 @@ Result: `doom64.3dsx`, `doom64.smdh`.
 
 Debugging:
 
-- *Options > Debug > Developer Mode* shows memory use, vertex/batch counts and timings (CPU and GPU) on the bottom screen.
-- `make EXTRA_CFLAGS=-DDOOM_PROFILE` additionally writes every slow frame (> 20 ms) to the log.
+- *Pause menu > Debug > Developer Mode* shows memory use, vertex/batch counts and timings (CPU and GPU) on the bottom screen.
 
 ## Structure
 
@@ -120,7 +126,7 @@ Debugging:
 
 ### Settings/Logging
 
-- Settings (brightness, volumes, messages, status bar, FPS, turn speed, run hold/toggle, VSync, FPS limit, map on/off) are stored in `settings.cfg`
+- Settings (brightness, volumes, messages, status bar, FPS, turn speed, run toggle/hold, button assignment, VSync, FPS limit, map on/off) are stored in `settings.cfg`
 - Also writes `log.txt` (startup, memory, errors) -> useful for debugging, include it when reporting problems!
 - Both files are in the data folder `sdmc:/3ds/doom64/`
 - Errors (`I_Error`) are shown on the top screen and written to `log.txt`
@@ -146,13 +152,16 @@ Debugging:
 - Fewer draw calls:
   - Opaque batches are sorted by texture
   - Batches with the same texture and state are merged into one draw call
-- Floors, ceilings and clipping:
+- Floors and ceilings:
   - Cheaper texture lookups and texture coordinates
-  - Triangles are only clipped when they actually cross the edge of the view
+  - The finished vertices of each floor and ceiling are kept between frames and only rebuilt when texture, height, scrolling or light changes
+  - No clipping on the CPU: the GPU clips the triangles itself (no artifacts seen on real hardware)
+- Text:
+  - Small text is drawn from one font texture in one batch
 
 ### Developer Mode
 
-*Options > Debug > Developer Mode* shows these values in green on the bottom screen:
+*Pause menu > Debug > Developer Mode* shows these values in green on the bottom screen:
 
 The text itself costs time (about 7 fps on an Old 3DS in heavy scenes): measure real frame rates with it off.
 

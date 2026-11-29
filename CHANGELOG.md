@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Bugfixes
+  - Music in level 14 sometimes broke up: a DC offset in some SoundFont samples added up until the mix clipped (now removed by a high-pass filter)
+- Audio
+  - Music is louder, with a soft limiter against clipping
+- Controls
+  - Button assignment in *Options > Controls* (two buttons per action)
+  - New defaults: run mode Toggle, turn speed 3/4
+- Menu
+  - Holding Up/Down repeats
+  - B goes back one menu
+- Debug
+  - The music log line shows the DC offset
+
 ## v0.7 - Old 3DS support, touch controls
 
 - Bugfixes

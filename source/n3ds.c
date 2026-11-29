@@ -310,9 +310,10 @@ void I_FinishFrame(void)
 // ----------------------------------------------------------------------
 // Input
 //
-// The engine works with DS key bits (DKEY_*). The 3DS keys are mapped to
-// them (see the button table in the README); the Circle Pad and C-Stick
-// additionally run as analog values in i_analog.
+// Every physical button has its own engine key bit (DKEY_*). What a button does
+// in the game is decided by the button assignment (see m_main.c), in the menu the
+// buttons have fixed meanings. The Circle Pad and C-Stick additionally run as
+// analog values in i_analog.
 // ----------------------------------------------------------------------
 
 static u32 ConvertKeys(u32 k)
@@ -320,19 +321,19 @@ static u32 ConvertKeys(u32 k)
     u32 d = 0;
 
     if(k & KEY_A)       d |= DKEY_A;
+    if(k & KEY_B)       d |= DKEY_B;
+    if(k & KEY_X)       d |= DKEY_X;
+    if(k & KEY_Y)       d |= DKEY_Y;
+    if(k & KEY_L)       d |= DKEY_L;
+    if(k & KEY_R)       d |= DKEY_R;
+    if(k & KEY_ZL)      d |= DKEY_ZL;
+    if(k & KEY_ZR)      d |= DKEY_ZR;
     if(k & KEY_SELECT)  d |= DKEY_SELECT;
     if(k & KEY_START)   d |= DKEY_START;
     if(k & KEY_DRIGHT)  d |= DKEY_RIGHT;
     if(k & KEY_DLEFT)   d |= DKEY_LEFT;
     if(k & KEY_DUP)     d |= DKEY_UP;
     if(k & KEY_DDOWN)   d |= DKEY_DOWN;
-    if(k & KEY_X)       d |= DKEY_X;
-    if(k & KEY_Y)       d |= DKEY_Y;
-
-    // Fire is DKEY_B in the engine, on R and ZR. The physical B button is unused.
-    // Run is on L and ZL (an Old 3DS has no ZL/ZR, so L must work there).
-    if(k & (KEY_ZR | KEY_R)) d |= DKEY_B;
-    if(k & (KEY_ZL | KEY_L)) d |= DKEY_RUN;
 
     return d;
 }
@@ -423,26 +424,31 @@ void I_StartTic(void)
         }
     }
 
-    // key repeat in the menu (hold left/right)
+    // Key repeat in the menu: a direction that is held repeats after a short delay
     {
+        static const u32 rep_bits[4] = { DKEY_LEFT, DKEY_RIGHT, DKEY_UP, DKEY_DOWN };
         static u32 rep_prev = 0;
-        static s64 rep_next[2];
+        static s64 rep_next[4];
         u32 rep_now = 0;
         s64 now = (s64)osGetTime();
         int i;
 
         if(menuactive)
         {
-            rep_now = (ConvertKeys(hidKeysHeld()) | pad_cur) & (DKEY_LEFT | DKEY_RIGHT);
+            rep_now = (ConvertKeys(hidKeysHeld()) | pad_cur) &
+                (DKEY_LEFT | DKEY_RIGHT | DKEY_UP | DKEY_DOWN);
 
-            // left and right at the same time: no repeat
-            if(rep_now == (DKEY_LEFT | DKEY_RIGHT))
-                rep_now = 0;
+            // opposite directions at the same time cancel each other
+            if((rep_now & (DKEY_LEFT | DKEY_RIGHT)) == (DKEY_LEFT | DKEY_RIGHT))
+                rep_now &= ~(DKEY_LEFT | DKEY_RIGHT);
+
+            if((rep_now & (DKEY_UP | DKEY_DOWN)) == (DKEY_UP | DKEY_DOWN))
+                rep_now &= ~(DKEY_UP | DKEY_DOWN);
         }
 
-        for(i = 0; i < 2; i++)
+        for(i = 0; i < 4; i++)
         {
-            u32 bit = i ? DKEY_RIGHT : DKEY_LEFT;
+            u32 bit = rep_bits[i];
 
             if(!(rep_now & bit))
                 continue;
