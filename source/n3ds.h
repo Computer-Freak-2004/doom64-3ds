@@ -75,6 +75,9 @@
 #define DKEY_X          (1 << 10)
 #define DKEY_Y          (1 << 11)
 #define DKEY_RUN        (1 << 16)   // additionally: run without "use"
+#define DKEY_SLOT1      (1 << 17)   // touch buttons 1-8: select a weapon directly
+#define DKEY_SLOTS      (0xFF << 17)
+#define DKEY_MAPTOGGLE  (1 << 25)   // touch button: map on/off
 
 // ----------------------------------------------------------------------
 // Platform functions
@@ -115,9 +118,19 @@ typedef struct
     float   move_y;     // Circle Pad  (forward/back)
     float   look_x;     // C-Stick     (turn)
     float   look_y;
+    float   touch_x;    // touch screen: pixels dragged to the right since the last tic (turn)
 } analog_t;
 
 extern analog_t i_analog;
+
+// Touch buttons on the bottom screen: one row along the lower edge below the level
+// text, from left to right: weapons 1-8 and map on/off (9 x 35 pixels, centered).
+// The map stays visible everywhere else; dragging anywhere else on the screen turns.
+#define TOUCH_BTN_COUNT     9
+#define TOUCH_BTN_X0        2
+#define TOUCH_BTN_W         35
+#define TOUCH_BTN_Y0        208
+#define TOUCH_BTN_H         32
 
 // Timing for the developer statistics (devparm)
 void        I_TimingStart(void);

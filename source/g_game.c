@@ -135,6 +135,69 @@ void G_BuildTiccmd(ticcmd_t* cmd)
         }
     }
 
+    //
+    // Touch buttons 1-8 select a weapon directly: the ticcmd carries the weapon number
+    // (see BT_WEAPSHIFT). Pressing slot 1 again toggles between chainsaw and fist,
+    // slot 3 between shotgun and super shotgun.
+    //
+    if(buttons & DKEY_SLOTS)
+    {
+        static const signed char slot_weapons[8][3] =
+        {
+            { wp_chainsaw, wp_fist, -1 },
+            { wp_pistol, -1, -1 },
+            { wp_shotgun, wp_supershotgun, -1 },
+            { wp_chaingun, -1, -1 },
+            { wp_missile, -1, -1 },
+            { wp_plasma, -1, -1 },
+            { wp_bfg, -1, -1 },
+            { wp_laser, -1, -1 }
+        };
+        const player_t* pl = &players[consoleplayer];
+        const signed char* group;
+        int cur = (pl->pendingweapon != wp_nochange) ? pl->pendingweapon : pl->readyweapon;
+        int s;
+        int start = 0;
+        int n;
+        int count = 0;
+
+        for(s = 0; s < 8; s++)
+        {
+            if(buttons & (DKEY_SLOT1 << s))
+                break;
+        }
+
+        buttons &= ~DKEY_SLOTS;
+        group = slot_weapons[s < 8 ? s : 0];
+
+        while(group[count] >= 0)
+            count++;
+
+        // continue after the current weapon if it belongs to this slot
+        for(n = 0; n < count; n++)
+        {
+            if(group[n] == cur)
+                start = n + 1;
+        }
+
+        // a manual change (X/Y) in the same tic wins
+        if(!(cmd->buttons & BT_CHANGE))
+        {
+            for(n = 0; n < count; n++)
+            {
+                int w = group[(start + n) % count];
+
+                if(pl->weaponowned[w])
+                {
+                    if(w != cur)
+                        cmd->buttons |= BT_CHANGE | ((w + 3) << BT_WEAPSHIFT);
+
+                    break;
+                }
+            }
+        }
+    }
+
     if(buttons & DKEY_UP)
         forward -= forwardmove[speed];
     
@@ -175,6 +238,16 @@ void G_BuildTiccmd(ticcmd_t* cmd)
 
         // turning speed does not depend on running
         cmd->angleturn -= (int)(lx * ramp * (float)(angleturn[SLOWTURNTICS - 1] << 2));
+    }
+
+    // Touch screen: dragging to the right turns right (65536 = full circle)
+    {
+        int t = (int)(i_analog.touch_x * 90.0f);
+
+        if(t > 12000) t = 12000;
+        if(t < -12000) t = -12000;
+
+        cmd->angleturn -= t;
     }
 
     // adjustable turn speed (Controls menu)

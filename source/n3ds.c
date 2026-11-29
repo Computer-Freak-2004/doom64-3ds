@@ -465,6 +465,78 @@ void I_StartTic(void)
     i_analog.move_y = PadAxis(cp.dy);
     i_analog.look_x = PadAxis(cs.dx);
     i_analog.look_y = PadAxis(cs.dy);
+
+    // Touch screen, only while playing (not in the menu): a touch that starts on a
+    // button holds that button (weapons 1-8, map on/off), a touch that starts anywhere
+    // else turns by the distance dragged. The decision is made when the finger goes
+    // down, so sliding over a button does not press it.
+    {
+        static u32 touch_prev = 0;      // button bits held by the touch in the last call
+        static u32 touch_mode = 0;      // button bits of the current touch, 0 = turning
+        static int touch_lastx = 0;
+        static int touch_active = 0;    // a touch that began while playing is going on
+        extern dboolean menuactive;
+        u32 touch_now = 0;
+        u32 touch_dn, touch_up;
+
+        i_analog.touch_x = 0.0f;
+
+        if(!menuactive && gamestate == GS_LEVEL && (hidKeysHeld() & KEY_TOUCH))
+        {
+            touchPosition tp;
+
+            hidTouchRead(&tp);
+
+            // A finger that is already down when the game starts looking at it (e.g. it
+            // came from the menu) is treated as a new touch, so there is no stale position
+            // that would cause a jump.
+            if(!touch_active || (hidKeysDown() & KEY_TOUCH))
+            {
+                touch_active = 1;
+                touch_mode = 0;
+                touch_lastx = tp.px;
+
+                if(tp.py >= TOUCH_BTN_Y0 && tp.px >= TOUCH_BTN_X0)
+                {
+                    int n = (tp.px - TOUCH_BTN_X0) / TOUCH_BTN_W;
+
+                    if(n < TOUCH_BTN_COUNT - 1)
+                        touch_mode = DKEY_SLOT1 << n;
+                    else if(n == TOUCH_BTN_COUNT - 1)
+                        touch_mode = DKEY_MAPTOGGLE;
+                }
+            }
+
+            if(touch_mode)
+                touch_now = touch_mode;
+            else
+            {
+                i_analog.touch_x = (float)(tp.px - touch_lastx);
+                touch_lastx = tp.px;
+            }
+        }
+        else
+        {
+            touch_active = 0;
+        }
+
+        touch_dn = touch_now & ~touch_prev;
+        touch_up = touch_prev & ~touch_now;
+        touch_prev = touch_now;
+
+        if(touch_dn)
+        {
+            ev.type = ev_btndown;
+            ev.data = touch_dn;
+            D_PostEvent(&ev);
+        }
+        if(touch_up)
+        {
+            ev.type = ev_btnup;
+            ev.data = touch_up;
+            D_PostEvent(&ev);
+        }
+    }
 }
 
 // ----------------------------------------------------------------------

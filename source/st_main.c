@@ -690,7 +690,71 @@ int ST_DrawBigFont(int x, int y, rcolor color, const char* string)
 }
 
 //
-// ST_DrawMapInfo - level statistics below the map (bottom screen)
+// ST_DrawTouch - touch buttons for the weapon change (bottom screen): a row of
+// small boxes along the lower edge (1 2 3 4 5 6 7 8 M), below the level text. The
+// boxes are dark and semi-transparent so the white numbers stay readable and the
+// map is still visible; the box of the current weapon is red.
+//
+
+void ST_DrawTouch(void)
+{
+    extern dboolean menuactive;
+    const player_t* pl = &players[consoleplayer];
+    int weapon = (pl->pendingweapon != wp_nochange) ? pl->pendingweapon : pl->readyweapon;
+    int current;
+    int k;
+
+    if(menuactive)
+        return;
+
+    // slot of the current weapon: chainsaw and fist share slot 1, shotgun and super
+    // shotgun slot 3, the others follow in order
+    if(weapon <= wp_fist)
+        current = 0;
+    else if(weapon <= wp_supershotgun)
+        current = (weapon == wp_pistol) ? 1 : 2;
+    else
+        current = weapon - wp_fist - 1;
+
+    GX_BeginBottom();
+    GX_NoTexture();
+    GX_PolyFormat(POLY_ALPHA(20) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
+    GX_Begin(GX_QUADS);
+
+    for(k = 0; k < TOUCH_BTN_COUNT; k++)
+    {
+        // one pixel gap between the boxes
+        float x0 = (float)(TOUCH_BTN_X0 + (k * TOUCH_BTN_W));
+        float x1 = x0 + (float)(TOUCH_BTN_W - 1);
+
+        if(k == current)
+            GX_Color15(RGB15(24, 0, 0));
+        else
+            GX_Color15(RGB15(0, 0, 0));
+
+        GX_Vertex2(x0, (float)TOUCH_BTN_Y0);
+        GX_Vertex2(x1, (float)TOUCH_BTN_Y0);
+        GX_Vertex2(x1, (float)(TOUCH_BTN_Y0 + TOUCH_BTN_H));
+        GX_Vertex2(x0, (float)(TOUCH_BTN_Y0 + TOUCH_BTN_H));
+    }
+
+    GX_End();
+
+    // the glyphs are 8x8, centered in the boxes
+    for(k = 0; k < TOUCH_BTN_COUNT; k++)
+    {
+        int gx = TOUCH_BTN_X0 + (k * TOUCH_BTN_W) + (TOUCH_BTN_W / 2) - 4;
+        int gy = TOUCH_BTN_Y0 + (TOUCH_BTN_H / 2) - 4;
+
+        if(k < TOUCH_BTN_COUNT - 1)
+            ST_DrawMessage(gx, gy, ARGB16(31, 31, 31, 31), "%i", k + 1);
+        else
+            ST_DrawMessage(gx, gy, ARGB16(31, 31, 31, 31), "M");
+    }
+}
+
+//
+// ST_DrawMapInfo - level statistics at the lower edge of the map (bottom screen)
 //
 
 void ST_DrawMapInfo(void)
@@ -698,26 +762,33 @@ void ST_DrawMapInfo(void)
     player_t* p = &players[consoleplayer];
 
     GX_BeginBottom();
-    ST_DrawMessage(6, 196, ARGB16(31, 31, 31, 31),
+    ST_DrawMessage(6, 172, ARGB16(31, 31, 31, 31),
         "Level %i: %s", gamemap, P_GetMapInfo(gamemap)->mapname);
-    ST_DrawMessage(6, 208, ARGB16(31, 31, 31, 31),
+    ST_DrawMessage(6, 184, ARGB16(31, 31, 31, 31),
         "K %i/%i  I %i/%i  S %i/%i",
         p->killcount, totalkills, p->itemcount, totalitems, p->secretcount, totalsecret);
-    ST_DrawMessage(6, 220, ARGB16(31, 31, 31, 31),
+    ST_DrawMessage(6, 196, ARGB16(31, 31, 31, 31),
         "Time %2.2d:%2.2d", (leveltime / TICRATE) / 60, (leveltime / TICRATE) % 60);
 }
 
 //
 // ST_DrawMessage
 //
+// The small font is one texture (the whole 256x16 sheet), so all characters of a
+// text are drawn as quads of one batch with the same state. The color and the
+// texture are set once per call.
+//
 
 int ST_DrawMessage(int x, int y, rcolor color, const char* string, ...)
 {
     int i;
+    int len;
     va_list	va;
-    byte* data;
     char msg[128];
+    gxtex_t* tex;
     const int ix = x;
+    const int sheetw = ST_FONTNUMSET * ST_FONTWHSIZE;
+    const int sheeth = 2 * ST_FONTWHSIZE;
 
     I_CheckGFX();
 
@@ -725,15 +796,25 @@ int ST_DrawMessage(int x, int y, rcolor color, const char* string, ...)
     vsprintf(msg, string, va);
     va_end(va);
 
-    data = (byte*)(lump_sfont + 4);
+    tex = GXTex_Create8(GX_KEY(GXK_FONT, 0x3F0, 0), sheetw, sheeth,
+        (byte*)(lump_sfont + 4), sheetw, sheeth, lump_sfont[0], st_sfontpal, GXT_TRANS0_ALWAYS);
 
-    for(i = 0; i < strlen(msg); i++)
+    if(!tex)
+        return x;
+
+    GX_PolyFormat(POLY_ALPHA(color >> 15) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
+    GX_Color15(color & 0x7FFF);
+    GX_Texture(tex, GXT_CLAMP_S | GXT_CLAMP_T);
+    GX_Begin(GX_QUADS);
+
+    len = (int)strlen(msg);
+
+    for(i = 0; i < len; i++)
     {
         int c;
-        int start = 0;
-        int	col;
-        int row;
-        gxtex_t* tex;
+        int start;
+        float u;
+        float v;
 
         c = toupper((int)msg[i]);
 
@@ -763,23 +844,25 @@ int ST_DrawMessage(int x, int y, rcolor color, const char* string, ...)
         }
         else
         {
+            // position of the glyph in the sheet (32 per row, two rows)
             start = (c - ST_FONTSTART);
-            col = (start & (ST_FONTNUMSET - 1)) * ST_FONTWHSIZE;
-            row = (start >= ST_FONTNUMSET) ? 8 : 0;
+            u = (float)((start & (ST_FONTNUMSET - 1)) * ST_FONTWHSIZE);
+            v = (start >= ST_FONTNUMSET) ? (float)ST_FONTWHSIZE : 0.0f;
 
-            tex = ST_GlyphTexture(GX_KEY(GXK_FONT, 0x300 + start, 0), data, lump_sfont[0],
-                col, row, ST_FONTWHSIZE, ST_FONTWHSIZE, ST_FONTWHSIZE, ST_FONTWHSIZE, st_sfontpal);
-
-            if(!tex)
-                continue;
-
-            GX_PolyFormat(POLY_ALPHA(color >> 15) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
-            GX_Color15(color & 0x7FFF);
-            ST_DrawGlyphQuad(tex, x, y, ST_FONTWHSIZE, ST_FONTWHSIZE);
+            GX_TexCoord(u, v);
+            GX_Vertex2((float)x, (float)y);
+            GX_TexCoord(u + ST_FONTWHSIZE, v);
+            GX_Vertex2((float)(x + ST_FONTWHSIZE), (float)y);
+            GX_TexCoord(u + ST_FONTWHSIZE, v + ST_FONTWHSIZE);
+            GX_Vertex2((float)(x + ST_FONTWHSIZE), (float)(y + ST_FONTWHSIZE));
+            GX_TexCoord(u, v + ST_FONTWHSIZE);
+            GX_Vertex2((float)x, (float)(y + ST_FONTWHSIZE));
 
             x += ST_FONTWHSIZE;
         }
     }
+
+    GX_End();
 
     return x;
 }

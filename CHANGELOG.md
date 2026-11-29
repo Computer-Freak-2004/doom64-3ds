@@ -7,7 +7,14 @@
   - Music on Old 3DS: the music thread gets more CPU time (the intro stuttered)
   - Old 3DS: 8 MB less linear memory and 8 MB more heap, so WAD and SoundFont both fit into RAM
   - HOME menu and sleep mode: the music thread stops rendering (the HOME menu was slow)
+- Performance
+  - Faster text rendering (one texture and one batch instead of one texture per character)
+  - Removed the CPU clipping of triangles (no artifacts on real hardware; Old 3DS worst case 35 -> 44 fps)
 - Controls
+  - Touch screen
+    - Drag on the bottom screen to turn
+    - Weapon buttons 1-8 (current weapon in red)
+    - Map on/off button (saved in the settings)
   - L also runs (an Old 3DS has no ZL)
 - Options
   - Display menu: VSync (On/Off) and FPS Limit (30, 40, 50, 60, Off)

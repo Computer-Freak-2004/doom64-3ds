@@ -47,6 +47,9 @@ No game data from Doom 64 is included in this repository.
 | A | Use |
 | L / ZL | Run (*Options > Controls*: hold or toggle) |
 | X / Y | Change weapon |
+| Touch screen: drag | Turn |
+| Touch screen: `1`-`8` | Select weapon |
+| Touch screen: `M` | Map on/off |
 | Start | Menu |
 | Select | Cycle map zoom (far / medium / near) |
 
@@ -116,7 +119,7 @@ Debugging:
 
 ### Settings/Logging
 
-- Settings (brightness, volumes, messages, status bar, FPS, turn speed, run hold/toggle) are stored in `settings.cfg`
+- Settings (brightness, volumes, messages, status bar, FPS, turn speed, run hold/toggle, VSync, FPS limit, map on/off) are stored in `settings.cfg`
 - Also writes `log.txt` (startup, memory, errors) -> useful for debugging, include it when reporting problems!
 - Both files are in the data folder `sdmc:/3ds/doom64/`
 - Errors (`I_Error`) are shown on the top screen and written to `log.txt`

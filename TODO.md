@@ -34,8 +34,8 @@
   with Developer Mode on (its text costs about 7 fps). GPU is no longer the limit (4.7 ms), the CPU is:
   - Bsp ~7 ms, Scene ~15 ms (Walls ~4.7, Flats ~9, Sprites ~1), Cmds ~11.5 ms (Sort 1.4, Copy 1.7,
     ~440 draw calls at ~18 us each)
-  - Flats: ~6.5 ms for creating ~1400 triangles (about 2.5 us per triangle), of which the
-    clip test is a part; about a third of all triangles need the full test
+  - Flats: ~6.5 ms for creating ~1400 triangles (about 2.5 us per triangle). The per-triangle clip
+    test is gone (no artifacts seen on real hardware); measure again.
   - `-O3` instead of `-O2` gave no real gain
 - Ideas for the rest (~10 ms):
   - Cache the finished floor/ceiling vertices per subsector (they only change in color); costs memory
@@ -97,9 +97,8 @@
 
 ## Input
 - Gyro aiming (optional, switchable, with sensitivity setting; test on New and Old 3DS).
-- Touch controls, especially for Old 3DS (no C-Stick): e.g. turning/looking and weapon switch via
-  the bottom screen. Open design question: the bottom screen already shows the map, so the touch
-  areas must not hide it (transparent zones, or touch only active in a corner/strip).
+- Touch controls (done: drag on the bottom screen turns; buttons `1`-`8` select the weapon, `M` switches the map). Ideas:
+  fire/use buttons, a switch in the options menu, touch in the menus.
 
 ## Error handling
 - Clear, readable error messages instead of aborting silently: missing `DOOM64.WAD`, invalid or

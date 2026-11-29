@@ -511,179 +511,25 @@ static void PushRaw(const gxvtx_t* v)
 }
 
 //
-// Clipping against the view frustum
+// Triangle assembly
 //
-// The PICA200 has no guard band: triangles that lie far outside the image
-// (e.g. large walls when standing right in front of them) are rasterized
-// incorrectly on hardware (emulators do not show this). Therefore triangles of
-// the 3D passes are clipped here at the near plane and at a frustum of twice
-// the size.
+// Triangles are not clipped on the CPU. The PICA200 has no guard band, but no
+// artifacts from large triangles near the camera were seen on real hardware
+// (New and Old 3DS). If they show up, clip at the near plane and a frustum of
+// twice the size here, before the vertices are written.
 //
-
-#define GX_GUARD    1.05f
-
-typedef struct
-{
-    gxvtx_t v;
-    float   cx, cy, cw;
-} clipv_t;
 
 static gxvtx_t  tri_v[3];
 static int      tri_n = 0;
 
-static inline float ClipDist(const clipv_t* c, int plane)
-{
-    switch(plane)
-    {
-    case 0:  return c->cw - GX_NEAR;
-    case 1:  return (GX_GUARD * c->cw) - c->cx;
-    case 2:  return (GX_GUARD * c->cw) + c->cx;
-    case 3:  return (GX_GUARD * c->cw) - c->cy;
-    default: return (GX_GUARD * c->cw) + c->cy;
-    }
-}
-
-static void ToClip(const C3D_Mtx* m, const gxvtx_t* v, clipv_t* c)
-{
-    c->v = *v;
-    c->cx = (m->r[0].x * v->x) + (m->r[0].y * v->y) + (m->r[0].z * v->z) + m->r[0].w;
-    c->cy = (m->r[1].x * v->x) + (m->r[1].y * v->y) + (m->r[1].z * v->z) + m->r[1].w;
-    c->cw = (m->r[3].x * v->x) + (m->r[3].y * v->y) + (m->r[3].z * v->z) + m->r[3].w;
-}
-
-static void LerpClip(const clipv_t* a, const clipv_t* b, float t, clipv_t* o)
-{
-    o->v.x = a->v.x + ((b->v.x - a->v.x) * t);
-    o->v.y = a->v.y + ((b->v.y - a->v.y) * t);
-    o->v.z = a->v.z + ((b->v.z - a->v.z) * t);
-    o->v.u = a->v.u + ((b->v.u - a->v.u) * t);
-    o->v.v = a->v.v + ((b->v.v - a->v.v) * t);
-    o->v.r = (u8)((float)a->v.r + (((float)b->v.r - (float)a->v.r) * t) + 0.5f);
-    o->v.g = (u8)((float)a->v.g + (((float)b->v.g - (float)a->v.g) * t) + 0.5f);
-    o->v.b = (u8)((float)a->v.b + (((float)b->v.b - (float)a->v.b) * t) + 0.5f);
-    o->v.a = (u8)((float)a->v.a + (((float)b->v.a - (float)a->v.a) * t) + 0.5f);
-    o->cx = a->cx + ((b->cx - a->cx) * t);
-    o->cy = a->cy + ((b->cy - a->cy) * t);
-    o->cw = a->cw + ((b->cw - a->cw) * t);
-}
-
 static void EmitTriangle(const gxvtx_t* t)
 {
-    const gxpass_t* p;
-    clipv_t in[12], out[12];
-    int nin, nout;
-    int plane, i;
-
     if(curpass < 0)
         return;
 
-    p = &passes[curpass];
-
-    if(p->kind == 1 || p->target != 0)
-    {
-        PushRaw(&t[0]);
-        PushRaw(&t[1]);
-        PushRaw(&t[2]);
-        return;
-    }
-
-    // Cheapest test: small triangle far in front of the camera -> cannot
-    // break the frustum (BSP culling has already removed invisible geometry)
-    {
-        float w0, w1, w2, wmin, lmax, l;
-        const C3D_FVec* rw = &p->mtx.r[3];
-
-        w0 = (rw->x * t[0].x) + (rw->y * t[0].y) + (rw->z * t[0].z) + rw->w;
-        w1 = (rw->x * t[1].x) + (rw->y * t[1].y) + (rw->z * t[1].z) + rw->w;
-        w2 = (rw->x * t[2].x) + (rw->y * t[2].y) + (rw->z * t[2].z) + rw->w;
-        wmin = (w0 < w1) ? w0 : w1;
-        if(w2 < wmin) wmin = w2;
-
-        lmax = fabsf(t[0].x - t[1].x) + fabsf(t[0].y - t[1].y) + fabsf(t[0].z - t[1].z);
-        l = fabsf(t[1].x - t[2].x) + fabsf(t[1].y - t[2].y) + fabsf(t[1].z - t[2].z);
-        if(l > lmax) lmax = l;
-        l = fabsf(t[2].x - t[0].x) + fabsf(t[2].y - t[0].y) + fabsf(t[2].z - t[0].z);
-        if(l > lmax) lmax = l;
-
-        if(wmin > (lmax * 6.0f) && wmin > GX_NEAR)
-        {
-            PushRaw(&t[0]);
-            PushRaw(&t[1]);
-            PushRaw(&t[2]);
-            return;
-        }
-    }
-
-    // Outcodes: one bit per plane that a vertex is outside of (without copying anything)
-    {
-        int oc[3];
-        const C3D_Mtx* m = &p->mtx;
-
-        for(i = 0; i < 3; i++)
-        {
-            float cx = (m->r[0].x * t[i].x) + (m->r[0].y * t[i].y) + (m->r[0].z * t[i].z) + m->r[0].w;
-            float cy = (m->r[1].x * t[i].x) + (m->r[1].y * t[i].y) + (m->r[1].z * t[i].z) + m->r[1].w;
-            float cw = (m->r[3].x * t[i].x) + (m->r[3].y * t[i].y) + (m->r[3].z * t[i].z) + m->r[3].w;
-            float gw = GX_GUARD * cw;
-
-            oc[i] = ((cw < GX_NEAR) ? 1 : 0) | ((gw < cx) ? 2 : 0) | ((gw < -cx) ? 4 : 0) |
-                    ((gw < cy) ? 8 : 0) | ((gw < -cy) ? 16 : 0);
-        }
-
-        // all three outside of one plane: discard
-        if(oc[0] & oc[1] & oc[2])
-            return;
-
-        // all inside: draw as it is
-        if(!(oc[0] | oc[1] | oc[2]))
-        {
-            PushRaw(&t[0]);
-            PushRaw(&t[1]);
-            PushRaw(&t[2]);
-            return;
-        }
-    }
-
-    // crosses a plane: clip
-    for(i = 0; i < 3; i++)
-        ToClip(&p->mtx, &t[i], &in[i]);
-
-    nin = 3;
-
-    for(plane = 0; plane < 5; plane++)
-    {
-        nout = 0;
-
-        for(i = 0; i < nin; i++)
-        {
-            const clipv_t* a = &in[i];
-            const clipv_t* b = &in[(i + 1) % nin];
-            float da = ClipDist(a, plane);
-            float db = ClipDist(b, plane);
-
-            if(da >= 0.0f)
-                out[nout++] = *a;
-
-            if((da >= 0.0f) != (db >= 0.0f))
-            {
-                float tt = da / (da - db);
-                LerpClip(a, b, tt, &out[nout++]);
-            }
-        }
-
-        if(nout < 3)
-            return;
-
-        nin = nout;
-        memcpy(in, out, sizeof(clipv_t) * (size_t)nout);
-    }
-
-    for(i = 1; i + 1 < nin; i++)
-    {
-        PushRaw(&in[0].v);
-        PushRaw(&in[i].v);
-        PushRaw(&in[i + 1].v);
-    }
+    PushRaw(&t[0]);
+    PushRaw(&t[1]);
+    PushRaw(&t[2]);
 }
 
 static void PushVtx(const gxvtx_t* v)

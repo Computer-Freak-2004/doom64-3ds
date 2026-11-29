@@ -590,7 +590,7 @@ static void D_DrawFPS(void)
         return;
 
     GX_BeginBottom();
-    ST_DrawMessage(6, 178, ARGB16(31, 31, 31, 31), "FPS %i", fps_shown);
+    ST_DrawMessage(6, 160, ARGB16(31, 31, 31, 31), "FPS %i", fps_shown);
 }
 
 //

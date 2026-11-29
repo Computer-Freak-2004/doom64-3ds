@@ -310,20 +310,30 @@ void P_Drawer(void)
             map_pending = 0;
         }
 
-        if(redraw)
-            redraw = AM_NeedRedraw();
-
-        if(redraw)
+        if(!am_visible)
         {
-            unsigned long long t1 = I_GetSysTick();
-
+            // map off (touch button): nothing is built or drawn
             I_ClearSubBG();
-            AM_Drawer();
-            acc_mapdraw += I_GetSysTick() - t1;
+        }
+        else
+        {
+            if(redraw)
+                redraw = AM_NeedRedraw();
+
+            if(redraw)
+            {
+                unsigned long long t1 = I_GetSysTick();
+
+                I_ClearSubBG();
+                AM_Drawer();
+                acc_mapdraw += I_GetSysTick() - t1;
+            }
+
+            I_RefreshBG();
         }
 
-        I_RefreshBG();
         ST_DrawMapInfo();
+        ST_DrawTouch();
         acc_map += I_GetSysTick() - t0;
     }
 }

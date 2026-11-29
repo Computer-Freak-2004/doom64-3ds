@@ -571,7 +571,22 @@ void P_PlayerThink(player_t* player)
     
     if (cmd->buttons & BT_CHANGE)
     {
-        if(cmd->buttons & (BT_NEXTWEAP|BT_PREVWEAP))
+        int sel = (cmd->buttons >> BT_WEAPSHIFT) & 15;
+
+        if(sel >= 3)
+        {
+            // direct selection: weapon number + 3
+            int weapon = sel - 3;
+
+            newweapon = player->pendingweapon;
+
+            if(newweapon == wp_nochange)
+                newweapon = player->readyweapon;
+
+            if(weapon < NUMWEAPONS && weapon != newweapon && player->weaponowned[weapon])
+                player->pendingweapon = weapon;
+        }
+        else if(cmd->buttons & (BT_NEXTWEAP|BT_PREVWEAP))
         {
             dboolean direction;
             int weapon;

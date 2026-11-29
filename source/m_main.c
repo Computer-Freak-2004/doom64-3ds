@@ -94,7 +94,7 @@ static void M_ApplySettings(void)
 // Saving/loading settings (sdmc:/3ds/doom64/settings.cfg)
 //
 
-#define M_NUMSETTINGS 10
+#define M_NUMSETTINGS 11
 
 static const struct { const char* name; int* var; int def; int max; } m_settings[M_NUMSETTINGS] =
 {
@@ -108,6 +108,7 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "runtoggle",   &m_runtoggle,     0, 1 },
     { "vsync",       &m_vsync,         0, 1 },
     { "fpslimit",    &m_fpslimit,      3, 4 },
+    { "map",         &am_visible,      1, 1 },
 };
 
 static int m_saved[M_NUMSETTINGS];

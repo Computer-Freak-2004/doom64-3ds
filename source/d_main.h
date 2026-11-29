@@ -55,6 +55,9 @@ typedef enum
     BT_CHANGE		= (1 << 2),
     BT_NEXTWEAP     = (1 << 3),
     BT_PREVWEAP     = (1 << 4),
+    // Bits 3-6 together (BT_WEAPSHIFT) are the weapon change: 1 = next, 2 = previous
+    // (the two flags above), 3 + n = select weapon n directly (touch buttons)
+    BT_WEAPSHIFT    = 3,
     // Flag: game events, not really buttons.
     BT_SPECIAL		= (1 << 7),
     BT_SPECIALMASK	= 3,
@@ -161,6 +164,7 @@ void AM_Stop(void);
 void AM_Ticker(void);
 void AM_Drawer(void);
 dboolean AM_NeedRedraw(void);
+extern int am_visible;     // map on/off (touch button)
 dboolean AM_Responder(event_t* ev);
 
 //

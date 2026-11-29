@@ -660,11 +660,26 @@ void AM_Start(void)
 }
 
 //
+// Map on/off (touch button). While the map is off, nothing of it is built or drawn.
+//
+
+int am_visible = 1;
+static int am_force = 1;        // redraw at the next opportunity
+
+//
 // AM_Responder
 //
 
 dboolean AM_Responder(event_t* ev)
 {
+    if(ev->type == ev_btndown && (ev->data & DKEY_MAPTOGGLE))
+    {
+        buttons &= ~DKEY_MAPTOGGLE;
+        am_visible ^= 1;
+        am_force = 1;
+        return true;
+    }
+
     // SELECT only cycles the map zoom (far / medium / near);
     // the main view and player controls are left untouched.
     if(ev->type == ev_btndown && (buttons & DKEY_SELECT))
@@ -724,11 +739,12 @@ dboolean AM_NeedRedraw(void)
     if(!am_bottom || !plr || !plr->mo)
         return false;
 
-    changed = (lx != plr->mo->x || ly != plr->mo->y || la != plr->mo->angle ||
+    changed = am_force || (lx != plr->mo->x || ly != plr->mo->y || la != plr->mo->angle ||
                ls != scale_mtof || leveltime < lt || (leveltime - lt) >= 15);
 
     if(changed)
     {
+        am_force = 0;
         lx = plr->mo->x;
         ly = plr->mo->y;
         la = plr->mo->angle;
