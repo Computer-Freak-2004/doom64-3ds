@@ -1310,6 +1310,11 @@ static void DrawTarget(C3D_RenderTarget* target, int id)
     }
 }
 
+extern int m_vsync;     // m_main.c
+extern int m_fpslimit;  // m_main.c
+
+static u64 frame_start = 0;     // system tick at the start of the last frame
+
 void GX_BeginFrame(void)
 {
     gx_frame++;
@@ -1349,9 +1354,26 @@ void GX_EndFrame(void)
     // bulk texture copies (level load) need the running GX queue
     GXTex_FlushVram();
 
-    // waits for the vblank: every frame starts at the same point of the refresh,
-    // which gives an even frame delivery
-    C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+    // FPS limit (Display menu): the frame starts at the earliest after the time of the
+    // chosen rate (4 = no limit). With VSync on (only 30 and 60 can be selected) the
+    // vblank wait below adds the rest, so the limit is 10% shorter there.
+    if(m_fpslimit < 4)
+    {
+        static const int limit_fps[4] = { 30, 40, 50, 60 };
+        u64 period = SYSCLOCK_ARM11 / (u64)limit_fps[m_fpslimit];
+        u64 now = svcGetSystemTick();
+
+        if(m_vsync == 0)
+            period -= period / 10;
+
+        if(now < frame_start + period)
+            svcSleepThread((s64)(((frame_start + period - now) * 1000000000ULL) / SYSCLOCK_ARM11));
+    }
+
+    // VSync (Display menu): on = the frame starts at the vblank (even frame times),
+    // off = no waiting (can be faster in heavy scenes, but the picture may tear)
+    C3D_FrameBegin(m_vsync == 0 ? C3D_FRAME_SYNCDRAW : 0);
+    frame_start = svcGetSystemTick();
     // few new textures: copies go into this frame's GX queue
     GXTex_StartVram();
     tk2 = svcGetSystemTick();

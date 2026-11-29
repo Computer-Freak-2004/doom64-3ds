@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Bugfixes
+  - Music on Old 3DS: if the SoundFont does not fit into memory, the RAM copy of the WAD is released
+  - Music on Old 3DS: the music thread gets more CPU time (the intro stuttered)
+  - Old 3DS: 8 MB less linear memory and 8 MB more heap, so WAD and SoundFont both fit into RAM
+  - HOME menu and sleep mode: the music thread stops rendering (the HOME menu was slow)
+- Controls
+  - L also runs (an Old 3DS has no ZL)
+- Options
+  - Display menu: VSync (On/Off) and FPS Limit (30, 40, 50, 60, Off)
+- Debug
+  - Log shows the device model (Old/New 3DS) and the memory at start
+
 ## v0.6 - bugfixes and performance
 
 - Bugfixes

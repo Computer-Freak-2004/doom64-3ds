@@ -26,10 +26,12 @@
   clipping. Only worth more time if it shows up again.
 
 ## Performance
-- Goal: 30 fps on Old 3DS everywhere, then the New 3DS holds 60 fps (16.7 ms) with room to spare.
-  Old 3DS is simulated on a New 3DS (Luma menu: 268 MHz, L2 cache off).
-- Worst case: level 24 (spot with many batches), simulated Old 3DS ~20 fps, work per frame ~46 ms,
-  needs < 33 ms. GPU is no longer the limit (4.7 ms), the CPU is:
+- Goal reached: the New 3DS holds 60 fps with room to spare (about 100 fps in the worst scene) and a
+  real Old 3DS runs at 60 fps almost everywhere. In the heaviest scene (level 24) it reaches about
+  35 fps with VSync off and 30 fps with VSync on. An Old 3DS can be simulated on a New 3DS (Luma
+  menu: 268 MHz, L2 cache off), but the real one is slower (Scene ~19 ms instead of 13-15 ms).
+- Worst case: level 24 (spot with many batches). The numbers below are from the simulated Old 3DS
+  with Developer Mode on (its text costs about 7 fps). GPU is no longer the limit (4.7 ms), the CPU is:
   - Bsp ~7 ms, Scene ~15 ms (Walls ~4.7, Flats ~9, Sprites ~1), Cmds ~11.5 ms (Sort 1.4, Copy 1.7,
     ~440 draw calls at ~18 us each)
   - Flats: ~6.5 ms for creating ~1400 triangles (about 2.5 us per triangle), of which the
@@ -131,7 +133,6 @@
   about 30 fps. That is not a real Old 3DS: it still has the extra cores and more app RAM.
 - Test on a real Old 3DS (2 cores, music thread must share core 1 with the system, less app RAM):
   check frame rate, memory use (WAD RAM cache + SoundFont) and audio dropouts.
-- Detect the device model (Old/New 3DS) and log it, together with the memory (the log currently
-  prints a placeholder: "New 3DS: unknown"). A first version is ready (`APT_CheckNew3DS`,
-  `osGetMemRegionSize/Free`); the clock and L2 cache state cannot be read from the app.
+- The log shows the device model (Old/New 3DS) and the memory. The clock and L2 cache state cannot
+  be read from the app (a Luma-simulated Old 3DS still reports "New 3DS").
 - Pick sensible defaults per model (e.g. smaller texture budget on Old 3DS).

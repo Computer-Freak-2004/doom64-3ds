@@ -86,15 +86,16 @@ void        I_Quit(void);
 void        I_Printf(const char *s, ...);
 void        I_PrintWait(const char *s, ...);
 void        I_Log(const char *s, ...);
+int         I_IsNew3DS(void);   // 1 = New 3DS (also a simulated Old 3DS), 0 = Old 3DS
 void        I_StartTic(void);
 int         I_GetTime(void);
 int         I_GetTimeMS(void);
 extern unsigned long long dbg_tk[4];   // 0 TexInit, 1 TexUpload, 2 Sound, 3 File
 extern int dbg_n[4];
 unsigned long long I_GetSysTick(void);   // 268.11 MHz
-// RAM use for the developer stats (all in KB): C heap in use, linear memory
-// used since startup, linear memory still free
-void        I_RamStats(int* heap_kb, int* linear_used_kb, int* linear_free_kb);
+// RAM use for the developer stats (all in KB): C heap used and total,
+// linear memory used and total
+void        I_RamStats(int* heap_used_kb, int* heap_total_kb, int* linear_used_kb, int* linear_total_kb);
 void        I_Sleep(uint32 ms);
 int         I_GetTimeTicks(void);
 dboolean    I_MainLoopRunning(void);

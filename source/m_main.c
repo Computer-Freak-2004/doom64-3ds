@@ -50,8 +50,37 @@ int m_sfxvol = 26;
 int m_showmessages = 1;
 int m_showstatusbar = 1;
 int m_turnspeed = 12;           // factor = m_turnspeed / 8 (12 = 1.5x)
-int m_runtoggle = 0;            // 0 = hold ZL, 1 = ZL toggles
+int m_runtoggle = 0;            // 0 = hold L/ZL, 1 = L/ZL toggles
 int m_showfps = 1;
+int m_vsync = 0;                // 0 = On, 1 = Off (see GX_EndFrame)
+int m_fpslimit = 3;             // 0..4 = 30, 40, 50, 60 fps, no limit (see GX_EndFrame)
+
+// With VSync on only 30 and 60 fps are possible, so only these can be selected
+static int M_FpsLimitAllowed(int v)
+{
+    return m_vsync == 1 || v == 0 || v == 3;
+}
+
+// Steps to the next allowed limit (dir > 0 = up, otherwise down)
+static void M_StepFpsLimit(int dir)
+{
+    int i;
+
+    for(i = 0; i < 5; i++)
+    {
+        m_fpslimit = (m_fpslimit + (dir > 0 ? 1 : 4)) % 5;
+
+        if(M_FpsLimitAllowed(m_fpslimit))
+            break;
+    }
+}
+
+// Changes a limit that is not allowed any more (40, 50 -> 30, no limit -> 60)
+static void M_FixFpsLimit(void)
+{
+    if(!M_FpsLimitAllowed(m_fpslimit))
+        m_fpslimit = (m_fpslimit < 3) ? 0 : 3;
+}
 
 static void M_ApplySettings(void)
 {
@@ -65,7 +94,7 @@ static void M_ApplySettings(void)
 // Saving/loading settings (sdmc:/3ds/doom64/settings.cfg)
 //
 
-#define M_NUMSETTINGS 8
+#define M_NUMSETTINGS 10
 
 static const struct { const char* name; int* var; int def; int max; } m_settings[M_NUMSETTINGS] =
 {
@@ -77,6 +106,8 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "fps",         &m_showfps,       1, 1 },
     { "turnspeed",   &m_turnspeed,    12, M_SLIDERMAX },
     { "runtoggle",   &m_runtoggle,     0, 1 },
+    { "vsync",       &m_vsync,         0, 1 },
+    { "fpslimit",    &m_fpslimit,      3, 4 },
 };
 
 static int m_saved[M_NUMSETTINGS];
@@ -132,6 +163,8 @@ void M_LoadSettings(void)
         fclose(f);
     }
 
+    M_FixFpsLimit();
+
     for(i = 0; i < M_NUMSETTINGS; i++)
         m_saved[i] = *m_settings[i].var;
     m_savedvalid = f != NULL;
@@ -183,6 +216,8 @@ enum
     menu_brightness,
     menu_messages,
     menu_statusbar,
+    menu_vsync,
+    menu_fpslimit,
     menu_displaydefault,
     menu_returndisplay,
     menu_musicvolume,
@@ -258,8 +293,10 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "Brightness", 40, 48 },
     { "Messages:", 40, 78 },
     { "Status Bar:", 40, 94 },
-    { "Default", 40, 110 },
-    { "/r Return", 40, 128 },
+    { "VSync:", 40, 110 },
+    { "FPS Limit:", 40, 126 },
+    { "Default", 40, 142 },
+    { "/r Return", 40, 160 },
     { "Music Volume", 64, 52 },
     { "Sound Volume", 64, 88 },
     { "Default", 64, 124 },
@@ -512,6 +549,9 @@ static void M_DisplayDrawer(void)
 
     M_DRAWDYNAMICITEM1(menu_messages, 160, MENUFONTRED, m_showmessages ? "On" : "Off");
     M_DRAWDYNAMICITEM1(menu_statusbar, 160, MENUFONTRED, m_showstatusbar ? "On" : "Off");
+    M_DRAWDYNAMICITEM1(menu_vsync, 160, MENUFONTRED, m_vsync ? "Off" : "On");
+    M_DRAWDYNAMICITEM1(menu_fpslimit, 160, MENUFONTRED, m_fpslimit == 0 ? "30" :
+        (m_fpslimit == 1 ? "40" : (m_fpslimit == 2 ? "50" : (m_fpslimit == 3 ? "60" : "Off"))));
     M_DRAWSKULL();
 }
 
@@ -613,6 +653,8 @@ void M_Ticker(void)
         case menu_messages:    m_showmessages ^= 1; break;
         case menu_statusbar:   m_showstatusbar ^= 1; break;
         case menu_fps:         m_showfps ^= 1; break;
+        case menu_vsync:       m_vsync ^= 1; M_FixFpsLimit(); break;
+        case menu_fpslimit:    M_StepFpsLimit(dir); break;
         case menu_turnspeed:   m_turnspeed = M_Slide(m_turnspeed, dir); break;
         case menu_runmode:     m_runtoggle ^= 1; break;
         default: handled = 0; break;
@@ -776,7 +818,7 @@ void M_Ticker(void)
             break;
         case menu_display:
             S_StartSound(NULL, sfx_pistol);
-            M_AdvanceMenu(MENU_DISPLAY, 5, M_DisplayDrawer);
+            M_AdvanceMenu(MENU_DISPLAY, 7, M_DisplayDrawer);
             break;
         case menu_returnpaused:
         case menu_returnpaused2:
@@ -828,6 +870,15 @@ void M_Ticker(void)
             m_showfps ^= 1;
             S_StartSound(NULL, sfx_switch2);
             break;
+        case menu_vsync:
+            m_vsync ^= 1;
+            M_FixFpsLimit();
+            S_StartSound(NULL, sfx_switch2);
+            break;
+        case menu_fpslimit:
+            M_StepFpsLimit(1);
+            S_StartSound(NULL, sfx_switch2);
+            break;
         case menu_controls:
             S_StartSound(NULL, sfx_pistol);
             M_AdvanceMenu(MENU_CONTROLS, 4, M_ControlsDrawer);
@@ -845,7 +896,7 @@ void M_Ticker(void)
             M_AdvanceMenu(MENU_GAMEOPTIONS, 4, M_GenericDrawer);
             break;
         case menu_displaydefault:
-            m_brightness = 16; m_showmessages = 1; m_showstatusbar = 1;
+            m_brightness = 16; m_showmessages = 1; m_showstatusbar = 1; m_vsync = 0; m_fpslimit = 3;
             S_StartSound(NULL, sfx_switch2);
             M_ApplySettings();
             break;

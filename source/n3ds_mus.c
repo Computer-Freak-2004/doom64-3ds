@@ -20,6 +20,7 @@
 #include "tml.h"
 
 #include "n3ds.h"
+#include "w_file.h"
 
 #define MUS_CHANNEL     20          // ndsp channel (effects use 0..15)
 #define MUS_RATE        32728       // native DSP rate, no resampling needed
@@ -161,6 +162,29 @@ static void MusSetupChannel(void)
 
 static volatile int slot_state[MUS_NBUF];
 
+// While the HOME menu or the sleep mode is active, aptMainLoop() stops the game, but this
+// thread would go on rendering with its share of core 1 and slow the system down. The
+// hook stops the rendering until the game is back.
+static volatile int suspended = 0;
+static aptHookCookie apt_cookie;
+static int apt_hooked = 0;
+
+static void MusAptHook(APT_HookType hook, void* param)
+{
+    (void)param;
+
+    if(hook == APTHOOK_ONSUSPEND || hook == APTHOOK_ONSLEEP)
+    {
+        suspended = 1;
+        APT_SetAppCpuTimeLimit(30);     // back to the normal share for the system
+    }
+    else if(hook == APTHOOK_ONRESTORE || hook == APTHOOK_ONWAKEUP)
+    {
+        APT_SetAppCpuTimeLimit(I_IsNew3DS() ? 30 : 60);
+        suspended = 0;
+    }
+}
+
 static void MusThread(void* arg)
 {
     unsigned long long hb = 0;
@@ -172,6 +196,12 @@ static void MusThread(void* arg)
     while(running)
     {
         int filled = 0;
+
+        if(suspended)
+        {
+            svcSleepThread(20 * 1000000LL);
+            continue;
+        }
 
         // Once per second: take over the render statistics for the developer
         // stats and start a new measuring window. Every 5th second also a log line.
@@ -351,6 +381,18 @@ void I_MusicInit(void)
         int before = (int)mallinfo().uordblks;
 
         sf = tsf_load(&stream);
+
+        // Not enough memory (Old 3DS): give up the RAM copy of the WAD and try again
+        if(!sf)
+        {
+            W_DropRamCache();
+            fseek(ss.f, 0, SEEK_SET);
+
+            // the freed WAD copy must not count as memory of the SoundFont
+            before = (int)mallinfo().uordblks;
+            sf = tsf_load(&stream);
+        }
+
         mus_sf2_kb = ((int)mallinfo().uordblks - before) / 1024;
     }
     fclose(ss.f);
@@ -384,7 +426,13 @@ void I_MusicInit(void)
     MusSetupChannel();
 
     running = 1;
-    APT_SetAppCpuTimeLimit(30);     // allows core 1 (syscore) for threads
+    // Allows core 1 (syscore) for threads. An Old 3DS has no core 2: the music thread shares
+    // core 1 with the system and gets only this share of its time. With 30% the intro (12-14
+    // voices, about 2 ms per voice and buffer) needed up to 36 ms per buffer (budget 31 ms)
+    // and restarted over 200 times, so an Old 3DS gets 60%. The share goes to the music
+    // thread, so the system is slower to respond while the game runs.
+    APT_SetAppCpuTimeLimit(I_IsNew3DS() ? 30 : 60);
+    I_Log("Music: CPU time limit on core 1: %i%%", I_IsNew3DS() ? 30 : 60);
 
     thread = threadCreate(MusThread, NULL, MUS_STACK, 0x28, 2, false);
     I_Log("Music: thread on core 2: %s", thread ? "ok" : "not possible");
@@ -404,7 +452,11 @@ void I_MusicInit(void)
         running = 0;
     }
     else
+    {
+        aptHook(&apt_cookie, MusAptHook, NULL);
+        apt_hooked = 1;
         I_Log("Music: ready");
+    }
 }
 
 void I_MusicPlay(const void* midi, int length)
@@ -460,6 +512,12 @@ void I_MusicSetVolume(float percent)
 
 void I_MusicShutdown(void)
 {
+    if(apt_hooked)
+    {
+        aptUnhook(&apt_cookie);
+        apt_hooked = 0;
+    }
+
     if(thread)
     {
         running = 0;

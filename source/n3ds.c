@@ -31,7 +31,7 @@ static FILE*    logfile = NULL;
 
 static u64      time_base = 0;
 static u64      timing_start = 0;
-static int      linear_start_free_kb = 0;   // free linear memory after startup (see I_RamStats)
+static int      linear_total_kb = 0;        // size of the linear memory, taken at startup (see I_RamStats)
 
 // ----------------------------------------------------------------------
 // Log (log.txt next to the WAD) - very helpful for debugging
@@ -201,6 +201,41 @@ int I_FileExists(char* filename)
 // Start / exit
 // ----------------------------------------------------------------------
 
+// Size of the linear memory (GPU/DSP data). libctru gives it 32 MB by default and the
+// heap gets the rest. An Old 3DS has 64 MB in total, so the heap of 30 MB cannot hold the
+// WAD (18 MB) and the SoundFont (14 MB) together. 24 MB are enough for the renderer
+// (about 11 MB) and the textures; the heap gets the other 8 MB (38 MB on an Old 3DS, a New
+// 3DS has far more). The log shows the resulting sizes at startup.
+u32 __ctru_linear_heap_size = 24 * 1024 * 1024;
+
+static int device_is_new = 0;
+
+int I_IsNew3DS(void)
+{
+    return device_is_new;
+}
+
+// Writes the model and the memory to the log, so that every log from a different
+// device can be compared at a glance. An Old 3DS has less memory. Luma3DS only lowers
+// the clock when it simulates an Old 3DS on a New 3DS, so the model stays "New 3DS" then.
+static void LogDevice(void)
+{
+    bool is_new = false;
+
+    if(R_FAILED(APT_CheckNew3DS(&is_new)))
+        I_Log("Device: model unknown (APT_CheckNew3DS failed)");
+    else
+        I_Log("Device: %s 3DS", is_new ? "New" : "Old");
+
+    device_is_new = is_new;
+
+    I_Log("Memory: application region %u KB (free %u KB), heap %u KB, linear free %u KB",
+        (unsigned)(osGetMemRegionSize(MEMREGION_APPLICATION) >> 10),
+        (unsigned)(osGetMemRegionFree(MEMREGION_APPLICATION) >> 10),
+        (unsigned)(envGetHeapSize() >> 10),
+        (unsigned)(linearSpaceFree() >> 10));
+}
+
 void I_Init(void)
 {
     osSetSpeedupEnable(true);       // New 3DS: 804 MHz + L2-Cache
@@ -208,17 +243,20 @@ void I_Init(void)
     gfxInitDefault();
     gfxSet3D(false);
 
+    // Before the first allocation linearSpaceFree() reports 0, so the size of the linear
+    // memory is taken here (after the frame buffers of libctru, before the renderer).
+    linear_total_kb = (int)(linearSpaceFree() / 1024);
+
     mkdir("sdmc:/3ds", 0777);
     mkdir(DATA_DIR, 0777);
 
     logfile = fopen(DATA_DIR "/log.txt", "w");
-    I_Log("Doom 64 3DS v%s - start (New 3DS: %s)", PORT_VERSION, "unknown");
+    I_Log("Doom 64 3DS v%s - start", PORT_VERSION);
+    LogDevice();
 
     time_base = osGetTime();
 
     GX_Init();
-
-    linear_start_free_kb = (int)(linearSpaceFree() / 1024);
 
     memset(sub_palette, 0, sizeof(sub_palette));
     memset(&i_analog, 0, sizeof(i_analog));
@@ -292,8 +330,9 @@ static u32 ConvertKeys(u32 k)
     if(k & KEY_Y)       d |= DKEY_Y;
 
     // Fire is DKEY_B in the engine, on R and ZR. The physical B button is unused.
+    // Run is on L and ZL (an Old 3DS has no ZL/ZR, so L must work there).
     if(k & (KEY_ZR | KEY_R)) d |= DKEY_B;
-    if(k & KEY_ZL)      d |= DKEY_RUN;
+    if(k & (KEY_ZL | KEY_L)) d |= DKEY_RUN;
 
     return d;
 }
@@ -462,15 +501,16 @@ void I_Sleep(uint32 ms)
 
 // The system functions for the application memory (osGetMemRegionUsed/Size)
 // are not reliable (in Azahar the used part is larger than the total), so the
-// two memory areas of the program are counted directly: the C heap and the
-// linear memory. The linear memory only reports its free part; the part used
-// since startup is the free amount after GX_Init minus the free amount now.
-// What is allocated before that (vertex buffer, render targets) is not included.
-void I_RamStats(int* heap_kb, int* linear_used_kb, int* linear_free_kb)
+// two memory areas of the program are counted directly: the C heap (malloc) and
+// the linear memory (what the GPU and DSP read). The heap size is known, for the
+// linear memory only the free part can be asked: it is the free amount at startup
+// (after gfxInitDefault, see I_Init) minus the free amount now.
+void I_RamStats(int* heap_used_kb, int* heap_total_kb, int* linear_used_kb, int* linear_total_kb_out)
 {
-    *heap_kb = (int)(mallinfo().uordblks / 1024);
-    *linear_free_kb = (int)(linearSpaceFree() / 1024);
-    *linear_used_kb = linear_start_free_kb - *linear_free_kb;
+    *heap_used_kb = (int)(mallinfo().uordblks / 1024);
+    *heap_total_kb = (int)(envGetHeapSize() / 1024);
+    *linear_total_kb_out = linear_total_kb;
+    *linear_used_kb = linear_total_kb - (int)(linearSpaceFree() / 1024);
 }
 
 void I_TimingStart(void)

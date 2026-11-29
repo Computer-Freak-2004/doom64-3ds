@@ -605,18 +605,19 @@ static void D_PrintDevStats(void)
     int tris = gx_prev_verts / 3;
     int c = ARGB16(31, 0, 31, 0);
     extern int wad_ram_bytes;
-    int heap, linear_used, linear_free;
+    int heap, heap_total, linear_used, linear_total;
     int mus_avg, mus_max, mus_voices, sf2_kb;
 
-    I_RamStats(&heap, &linear_used, &linear_free);
+    I_RamStats(&heap, &heap_total, &linear_used, &linear_total);
     I_MusicStats(&mus_avg, &mus_max, &mus_voices, &sf2_kb);
 
     GX_BeginBottom();
 
-    // RAM in use: C heap plus the linear memory used since startup
-    ST_DrawMessage(0, 0, c, "RAM: %ikb", heap + linear_used);
-    // C heap (WAD copy, SoundFont, zone memory) and linear memory (GPU/DSP buffers: textures, sound)
-    ST_DrawMessage(0, 8, c, "Heap %ikb Linear %ikb Free %ikb", heap, linear_used, linear_free);
+    // RAM used/total: C heap plus linear memory
+    ST_DrawMessage(0, 0, c, "RAM: %i/%ikb", heap + linear_used, heap_total + linear_total);
+    // used / total: C heap (WAD copy, SoundFont, zone memory) and linear memory
+    // (GPU/DSP buffers: textures, sound)
+    ST_DrawMessage(0, 8, c, "Heap %i/%ikb Linear %i/%ikb", heap, heap_total, linear_used, linear_total);
     // the two big data blocks held in RAM
     ST_DrawMessage(0, 16, c, "WAD: %ikb SF2: %ikb", wad_ram_bytes / 1024, sf2_kb);
 

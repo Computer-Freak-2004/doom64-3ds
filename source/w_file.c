@@ -20,6 +20,23 @@ wad_file_class_t stdc_wad_file;
 
 int wad_ram_bytes = 0;      // size of the WAD copy in RAM (0 = not cached)
 
+static stdc_wad_file_t *cached_wad = NULL;  // the WAD that holds the RAM copy
+
+// Frees the RAM copy of the WAD, reads then go to the SD card again (slower).
+// The music uses it when the memory (an Old 3DS has less) does not hold both
+// the WAD and the SoundFont.
+void W_DropRamCache(void)
+{
+    if(!cached_wad)
+        return;
+
+    free(cached_wad->cache);
+    cached_wad->cache = NULL;
+    cached_wad = NULL;
+    wad_ram_bytes = 0;
+    I_Log("WAD: RAM cache dropped (memory is needed for the SoundFont)");
+}
+
 static wad_file_t *W_StdC_OpenFile(char *path)
 {
     stdc_wad_file_t *result;
@@ -51,6 +68,7 @@ static wad_file_t *W_StdC_OpenFile(char *path)
         }
     }
     wad_ram_bytes = result->cache ? (int)result->wad.length : 0;
+    cached_wad = result->cache ? result : NULL;
     I_Log("WAD: %i bytes, RAM cache %s", (int)result->wad.length, result->cache ? "on" : "off");
 
     return &result->wad;
@@ -61,6 +79,9 @@ static void W_StdC_CloseFile(wad_file_t *wad)
     stdc_wad_file_t *stdc_wad;
 
     stdc_wad = (stdc_wad_file_t *) wad;
+
+    if(stdc_wad == cached_wad)
+        cached_wad = NULL;
 
     free(stdc_wad->cache);
     fclose(stdc_wad->fstream);

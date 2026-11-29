@@ -45,7 +45,7 @@ No game data from Doom 64 is included in this repository.
 | D-Pad left/right | Turn, up/down forward/back |
 | R / ZR | Fire |
 | A | Use |
-| ZL | Run (*Options > Controls*: hold or toggle) |
+| L / ZL | Run (*Options > Controls*: hold or toggle) |
 | X / Y | Change weapon |
 | Start | Menu |
 | Select | Cycle map zoom (far / medium / near) |
@@ -126,6 +126,10 @@ Debugging:
 - Vsync:
   - Every frame starts at the vblank (`C3D_FRAME_SYNCDRAW`) -> even frame delivery
   - A frame that needs more than 16.7 ms from the vblank to its end is shown at 30 fps
+  - *Options > Display > VSync*: On (default) or Off (no waiting: can be faster in heavy scenes,
+    but the picture may tear)
+  - *Options > Display > FPS Limit*: 30, 40, 50, 60 (default) or Off (no limit). With VSync on only
+    30 and 60 can be selected (the frame always starts at the vblank)
 - Bottom screen map:
   - Lines are drawn by the GPU as thin rectangles
   - Vertices are rebuilt every second tic (15 Hz), in the lighter frame after the tic
@@ -146,9 +150,11 @@ Debugging:
 
 *Options > Debug > Developer Mode* shows these values in green on the bottom screen:
 
-- **RAM:** C heap plus linear memory used since startup (approximate)
-  - Heap: mostly the WAD copy and the SoundFont, plus the zone memory
-  - Linear: GPU/DSP buffers (textures, sound); Free is what is left
+The text itself costs time (about 7 fps on an Old 3DS in heavy scenes): measure real frame rates with it off.
+
+- **RAM:** C heap plus linear memory, used/total (the code and stack of the program are not included)
+  - Heap used/total: mostly the WAD copy and the SoundFont, plus the zone memory
+  - Linear used/total: GPU/DSP buffers (textures, sound)
   - WAD / SF2: size of the two big blocks held in RAM
 - **Zone:** memory of the zone allocator
   - Static: stays allocated (level data, tables)
