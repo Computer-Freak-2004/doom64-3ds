@@ -213,15 +213,32 @@ void G_BuildTiccmd(ticcmd_t* cmd)
 
     //
     // 3DS: Circle Pad = forward/back and strafe, C-Stick = turn
+    // (Pad Mode "Turn": the Circle Pad turns instead of strafing, for the Old 3DS)
     //
     forward -= (int)(i_analog.move_y * (float)forwardmove[speed]);
-    side    -= (int)(i_analog.move_x * (float)sidemove[speed]);
+
+    {
+        extern int m_padturn;
+
+        if(!m_padturn)
+            side -= (int)(i_analog.move_x * (float)sidemove[speed]);
+    }
+
     {
         static int stickheld = 0;       // tics the stick has been held in one direction
         static int stickdir = 0;
+        extern int m_padturn;
         float lx = i_analog.look_x;
-        int dir = (lx > 0.0f) ? 1 : ((lx < 0.0f) ? -1 : 0);
+        int dir;
         float ramp = 1.0f;
+
+        if(m_padturn)
+            lx += i_analog.move_x;
+
+        if(lx > 1.0f) lx = 1.0f;
+        if(lx < -1.0f) lx = -1.0f;
+
+        dir = (lx > 0.0f) ? 1 : ((lx < 0.0f) ? -1 : 0);
 
         if(dir == 0 || dir != stickdir)
             stickheld = 0;

@@ -13,6 +13,7 @@
 - Controls
   - Button assignment in *Options > Controls* (two buttons per action)
   - New defaults: run mode Toggle, turn speed 3/4
+  - *Pad Mode*: the Circle Pad can turn instead of strafing (for the Old 3DS)
 - Options
   - Display menu: Gamma slider (next to Brightness)
 - Menu

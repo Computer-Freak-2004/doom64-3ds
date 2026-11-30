@@ -41,7 +41,7 @@ No game data from Doom 64 is included in this repository.
 
 | Button | Action |
 |---|---|
-| Circle Pad | Forward/back, strafe |
+| Circle Pad | Forward/back, strafe (*Pad Mode: Turn*: forward/back, turn) |
 | C-Stick (New 3DS) | Turn |
 | D-Pad left/right | Turn, up/down forward/back |
 | R / ZR | Fire |
@@ -59,6 +59,7 @@ Fire, use, run, next/previous weapon and map zoom can be reassigned in *Options 
 
 - two buttons per action; a button can only belong to one action
 - Left/Right picks the button, A assigns (then press the new button), X clears
+- *Pad Mode* sets what the Circle Pad does left/right: strafe (default) or turn (for the Old 3DS, which has no C-Stick)
 - *Default* restores the table above; D-Pad, Start and touch are fixed
 
 ## Save games

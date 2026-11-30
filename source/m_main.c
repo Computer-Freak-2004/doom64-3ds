@@ -54,6 +54,7 @@ int m_showmessages = 1;
 int m_showstatusbar = 1;
 int m_turnspeed = 24;           // factor = m_turnspeed / 8 (24 = 3x)
 int m_runtoggle = 1;            // 0 = hold the run button, 1 = it toggles
+int m_padturn = 0;              // Circle Pad: 0 = forward/back and strafe, 1 = forward/back and turn
 int m_showfps = 1;
 int m_vsync = 0;                // 0 = On, 1 = Off (see GX_EndFrame)
 int m_fpslimit = 3;             // 0..4 = 30, 40, 50, 60 fps, no limit (see GX_EndFrame)
@@ -183,7 +184,7 @@ static void M_ApplySettings(void)
 // Saving/loading settings (sdmc:/3ds/doom64/settings.cfg)
 //
 
-#define M_NUMSETTINGS 24
+#define M_NUMSETTINGS 25
 
 static const struct { const char* name; int* var; int def; int max; } m_settings[M_NUMSETTINGS] =
 {
@@ -196,6 +197,7 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "fps",         &m_showfps,       1, 1 },
     { "turnspeed",   &m_turnspeed,    24, M_SLIDERMAX },
     { "runtoggle",   &m_runtoggle,     1, 1 },
+    { "padturn",     &m_padturn,       0, 1 },
     { "vsync",       &m_vsync,         0, 1 },
     { "fpslimit",    &m_fpslimit,      3, 4 },
     { "map",         &am_visible,      1, 1 },
@@ -331,6 +333,7 @@ enum
     menu_returnsound,
     menu_turnspeed,
     menu_runmode,
+    menu_padmode,
     menu_bind_fire,         // the six assignable actions, in the order of ACT_*
     menu_bind_use,
     menu_bind_run,
@@ -364,7 +367,7 @@ enum
 #define MENU_DISPLAY        menu_brightness
 #define MENU_VOLUME         menu_musicvolume
 #define MENU_CONTROLS       menu_turnspeed
-#define NUM_CONTROLS_ITEMS  10
+#define NUM_CONTROLS_ITEMS  11
 #define MENU_SKILL          menu_skbaby
 
 static char m_slotnames[6][24];
@@ -416,14 +419,15 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "/r Return", 64, 142 },
     { "Turn Speed", 16, 12 },
     { "Run Mode:", 16, 46 },
-    { "Fire", 16, 61 },
-    { "Use", 16, 76 },
-    { "Run", 16, 91 },
-    { "Next Weapon", 16, 106 },
-    { "Prev Weapon", 16, 121 },
-    { "Map Zoom", 16, 136 },
-    { "Default", 16, 152 },
-    { "/r Return", 16, 167 },
+    { "Pad Mode:", 16, 61 },
+    { "Fire", 16, 76 },
+    { "Use", 16, 91 },
+    { "Run", 16, 106 },
+    { "Next Weapon", 16, 121 },
+    { "Prev Weapon", 16, 136 },
+    { "Map Zoom", 16, 151 },
+    { "Default", 16, 167 },
+    { "/r Return", 16, 182 },
     { "Be Gentle!", 70, 64 },
     { "Bring It On!", 70, 82 },
     { "I Own Doom!", 70, 100 },
@@ -637,6 +641,7 @@ static void M_ControlsDrawer(void)
         ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
 
     M_DRAWDYNAMICITEM1(menu_runmode, 130, MENUFONTRED, m_runtoggle ? "Toggle" : "Hold");
+    M_DRAWDYNAMICITEM1(menu_padmode, 130, MENUFONTRED, m_padturn ? "Turn" : "Strafe");
 
     // the two buttons of each action; the one that is edited is white
     for(a = 0; a < NUM_ACTIONS; a++)
@@ -811,6 +816,7 @@ void M_Ticker(void)
         case menu_fpslimit:    M_StepFpsLimit(dir); break;
         case menu_turnspeed:   m_turnspeed = M_Slide(m_turnspeed, dir); break;
         case menu_runmode:     m_runtoggle ^= 1; break;
+        case menu_padmode:     m_padturn ^= 1; break;
         default: handled = 0; break;
         }
 
@@ -1041,8 +1047,12 @@ void M_Ticker(void)
             m_runtoggle ^= 1;
             S_StartSound(NULL, sfx_switch2);
             break;
+        case menu_padmode:
+            m_padturn ^= 1;
+            S_StartSound(NULL, sfx_switch2);
+            break;
         case menu_ctrldefault:
-            m_turnspeed = 24; m_runtoggle = 1;
+            m_turnspeed = 24; m_runtoggle = 1; m_padturn = 0;
             M_ResetBindings();
             S_StartSound(NULL, sfx_switch2);
             M_ApplySettings();
