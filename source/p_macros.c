@@ -17,6 +17,10 @@ int             taglistidx      = 0;
 
 static dboolean bTriggerOnce = false;
 
+// access to the trigger-once flag for save games
+int P_GetMacroTriggerOnce(void) { return bTriggerOnce; }
+void P_SetMacroTriggerOnce(int v) { bTriggerOnce = v ? true : false; }
+
 //
 // P_QueueSpecial
 //

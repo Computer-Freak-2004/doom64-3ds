@@ -6,6 +6,9 @@
   - Music in level 14 sometimes broke up: a DC offset in some SoundFont samples added up until the mix clipped (now removed by a high-pass filter)
 - Audio
   - Music is louder, with a soft limiter against clipping
+- Save games
+  - Saves now store the game state instead of replaying inputs: fast loading (old saves no longer load)
+  - Music keeps playing when loading a save of the same map
 - Controls
   - Button assignment in *Options > Controls* (two buttons per action)
   - New defaults: run mode Toggle, turn speed 3/4

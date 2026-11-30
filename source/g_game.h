@@ -24,14 +24,12 @@ void G_RunGame(void);
 void G_BuildTiccmd(ticcmd_t* cmd);
 
 // g_save.c
-extern int g_ffwd;
-void G_SaveLevelStart(void);
-void G_SaveRecordTic(void);
 int  G_CanSave(void);
 int  G_SaveToSlot(int slot);
 int  G_LoadFromSlot(int slot);
 int  G_SlotInfo(int slot, char* out, int len);
 int  G_LoadPending(void);
+int  G_KeepMusic(void);
 void G_ApplyPendingLoad(void);
 void G_AfterLevelStart(void);
 

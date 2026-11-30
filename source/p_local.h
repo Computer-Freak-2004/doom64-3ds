@@ -249,6 +249,7 @@ typedef struct
 } laserthinker_t;
 
 void P_SetupPsprites (player_t* curplayer);
+void P_RefreshWeaponSounds(player_t* player);
 void P_MovePsprites (player_t* curplayer);
 void P_DropWeapon (player_t* player);
 void T_LaserThinker(laserthinker_t *laser);

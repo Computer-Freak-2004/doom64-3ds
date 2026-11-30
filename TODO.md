@@ -1,17 +1,5 @@
 # TODO list
 
-## Save games
-- Loading must be fast and independent of play time. The current replay approach (`g_save.c`)
-  re-simulates all tics since level start, so a level played for an hour takes long to load and is
-  more likely to hit a determinism deviation.
-- Replace it with real state serialization. Doom64EX already has save game code (`p_saveg.c`) that
-  the DS port descends from: check it and adapt it (mobjs, thinkers, sectors, lines, players,
-  specials, pointers between them), including the 3DS-specific state (interpolation, map).
-- Before that, measure the current load time for long sessions: log the duration and tic count per
-  load, then test a long level (e.g. one hour of play). Keep the replay as a fallback until the new
-  code is proven.
-- Cheats from the debug menu should be saved too (see Debug).
-
 ## Rendering
 - Rotating lights are missing: in level 1, in the last room, the lights rotate in a circle in
   Doom64EX (PC). In the DS port, and therefore on the 3DS, they stay static. Probably a feature of
@@ -23,9 +11,6 @@
   cache, batch merging, frame interpolation, broken vertex records. It happened with VSync off
   (125-160 fps) and could not be reproduced with VSync on, so it is probably a timing problem
   without VSync. Only look at it again if it shows up with VSync on.
-
-## Debug
-- Cheats from the debug menu are not stored in save games.
 
 ## Code cleanup
 - Review all new code and tidy up. Do it in small rounds, each tested separately, with no behavior

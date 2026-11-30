@@ -21,14 +21,6 @@ static byte tryopentype[3];
 //      source animation definition
 //
 
-typedef struct
-{
-    dboolean isreverse;
-    int delay;
-    int texnum;
-    int tic;
-    int frame;
-} animinfo_t;
 
 //
 // ANIMPIC DEFINITIONS
@@ -101,6 +93,8 @@ static void P_InitAnimdef(void)
     SC_Close();
 }
 
+animinfo_t* animinfo;
+
 //
 // P_InitPicAnims
 //
@@ -115,7 +109,7 @@ static void P_InitAnimdef(void)
 //  the WAD file.
 //
 
-animinfo_t* animinfo;
+
 
 //
 //      Animating line specials
@@ -201,22 +195,6 @@ void P_CyclePicAnims(void)
 // SWITCHES
 //
 
-typedef enum
-{
-    top,
-    middle,
-    bottom
-} bwhere_e;
-
-
-typedef struct
-{
-    line_t*     line;
-    bwhere_e    where;
-    int         btexture;
-    int         btimer;
-    mobj_t*     soundorg;
-} button_t;
 
 
 
@@ -225,12 +203,12 @@ typedef struct
 #define MAXSWITCHES		11
 
 // 4 players, 4 buttons each at once, max.
-#define MAXBUTTONS		16
+
+button_t buttonlist[MAXBUTTONS];
 
 // 1 second, in ticks.
 #define BUTTONTIME      15
 
-button_t buttonlist[MAXBUTTONS];
 
 
 //

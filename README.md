@@ -65,13 +65,11 @@ Fire, use, run, next/previous weapon and map zoom can be reassigned in *Options 
 
 - *Save Game* and *Load Game* are in the pause menu (Load also in the main menu)
 - 6 slots: `save1.sav` ... `save6.sav` in the data folder
-- Saved: level, difficulty, the player state at level start and all inputs since then
-- Loading rebuilds the level and replays the inputs without video/sound (takes a few seconds depending on play time)
-- Works only while the game runs deterministically
-- After the replay, the game state is compared with the saved one:
-  - match: log.txt says "checksum matches"
-  - mismatch: log.txt says "Loading save: DEVIATION"
-- Cheats from the debug menu are not saved
+- Saved: the whole state of the level (player, monsters and objects, moving doors and lifts, lights, switches, counters)
+- Loading builds the level and puts the saved state in (fast, independent of play time)
+- log.txt says "checksum matches" or "DEVIATION" after loading
+- Not saved: laser shots in flight and debug cameras
+- Save games of other versions cannot be loaded
 
 ## Building (WSL)
 
@@ -92,7 +90,7 @@ Debugging:
   - Collects vertices, bundles them by state, draws transparent geometry after opaque geometry, fog via LUT.
   - Textures from the DS palettes are expanded to RGBA5551 and kept in an LRU cache.
 - `source/n3ds.c`, `n3ds_snd.c`, `n3ds_mus.c`: startup, SD access, input, timing, map sub-screen, sound (ndsp), music (TinySoundFont).
-- `source/g_save.c`: save games by replay
+- `source/g_save.c`: save games (state is written to the file and re-created on loading)
 - `source/w_file.c`: WAD RAM cache
 - `tools/wadlist.py`: lump list of the WAD
 - All other files: 

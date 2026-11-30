@@ -6,8 +6,8 @@
 #include "p_spec.h"
 #include "r_local.h"
 #include "st_main.h"
+#include "g_game.h"
 
-void G_SaveRecordTic(void);
 void G_PlayerFinishLevel(int player);
 void G_DoReborn(int playernum);
 
@@ -152,6 +152,8 @@ void P_RunThinkers(void)
     }
 }
 
+static int keepmusic = 0;   // loading a save of the same map: do not restart the music
+
 //
 // P_Start
 //
@@ -195,7 +197,10 @@ void P_Start(void)
     //allowmenu = true; // TODO
     gamestate = GS_LEVEL;
     
-    S_StartMusic(map->music);
+    if(keepmusic)
+        keepmusic = false;
+    else
+        S_StartMusic(map->music);
 }
 
 //
@@ -231,8 +236,10 @@ void P_Stop(void)
     // TODO
     AM_Stop();
 
-    // music continues on exit if defined
-    if(!P_GetMapInfo(gamemap)->contmusexit)
+    // music continues on exit if defined, or when a save of this map is loaded
+    keepmusic = G_KeepMusic();
+
+    if(!keepmusic && !P_GetMapInfo(gamemap)->contmusexit)
         S_StopMusic();
 
     if(demoplayback)
@@ -356,8 +363,6 @@ int P_Ticker(void)
         !demoplayback && players[consoleplayer].viewz != 1)
         return 0;
     
-    G_SaveRecordTic();
-
     for(i = 0; i < MAXPLAYERS; i++)
     {
         if(playeringame[i])

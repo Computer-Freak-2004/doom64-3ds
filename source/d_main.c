@@ -343,6 +343,16 @@ int M_GetRandomState(void)
 }
 
 //
+// M_SetRandomState (loading a save game)
+//
+
+void M_SetRandomState(int prnd, int rnd)
+{
+    prndindex = prnd & 0xff;
+    rndindex = rnd & 0xff;
+}
+
+//
 // P_RandomShift
 //
 

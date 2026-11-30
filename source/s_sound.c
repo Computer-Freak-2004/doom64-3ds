@@ -255,13 +255,8 @@ void S_UpdateSounds(void)
 // S_StartSound
 //
 
-extern int g_ffwd;
-
 void S_StartSound(mobj_t* origin, int sfx_id)
 {
-    if(g_ffwd)
-        return;     // save game is being replayed
-
     int volume;
     int sep;
     //int reverb;

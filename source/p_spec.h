@@ -5,6 +5,43 @@ extern short globalint;
 
 typedef struct
 {
+    dboolean isreverse;
+    int delay;
+    int texnum;
+    int tic;
+    int frame;
+} animinfo_t;
+
+extern animinfo_t* animinfo;
+
+typedef enum
+{
+    top,
+    middle,
+    bottom
+} bwhere_e;
+
+
+typedef struct
+{
+    line_t*     line;
+    bwhere_e    where;
+    int         btexture;
+    int         btimer;
+    mobj_t*     soundorg;
+} button_t;
+
+#define MAXBUTTONS		16
+extern button_t buttonlist[MAXBUTTONS];
+
+extern dboolean levelTimer;
+extern int levelTimeCount;
+int P_GetMacroTriggerOnce(void);
+void P_SetMacroTriggerOnce(int v);
+
+
+typedef struct
+{
 	int			delay;
     char		name[9];
 	int			frames;

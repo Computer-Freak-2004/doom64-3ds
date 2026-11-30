@@ -342,7 +342,7 @@ void P_ScanSights(void)
     // network games because this check can only be done locally
     // so we'll just have to live with that for wifi games
 
-    // 3DS: always check (deterministic, required for save games)
+    // 3DS: always check
     if(1)
     {
         mobj_t* mobj;

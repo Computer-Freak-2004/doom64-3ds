@@ -293,9 +293,6 @@ void G_DoLoadLevel (void)
             players[i].playerstate = PST_REBORN;
     }
 
-    // player state and input recording for save games
-    G_SaveLevelStart();
-
     map = P_GetMapInfo(gamemap);
 
     forcecollision  = map->oldcollision;
@@ -746,7 +743,7 @@ void G_RunTitleMap(void)
 static void G_LevelStart(void)
 {
     P_Start();
-    G_AfterLevelStart();        // save game: replay inputs
+    G_AfterLevelStart();        // save game: restore the saved state
 }
 
 void G_RunGame(void)

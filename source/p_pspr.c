@@ -86,6 +86,27 @@ static void P_SetPsprite(player_t *player, int position, statenum_t stnum)
 
 static dboolean pls_buzzing = false;    // [kex] for keeping track when the buzzing is playing
 
+//
+// P_RefreshWeaponSounds
+//
+// After loading a save the level was first built with the old weapon
+// (its bring-up sound already started), then the saved weapon was restored.
+// Stop those sounds and start the one that belongs to the restored weapon.
+//
+
+void P_RefreshWeaponSounds(player_t* player)
+{
+    S_StopSound(NULL, sfx_sawup);
+    S_StopSound(NULL, sfx_electric);
+    pls_buzzing = false;
+
+    if(player->readyweapon == wp_plasma)
+    {
+        pls_buzzing = true;
+        S_StartSound(player->mo, sfx_electric);
+    }
+}
+
 void P_BringUpWeapon(player_t* player)
 {
     statenum_t	newstate;
