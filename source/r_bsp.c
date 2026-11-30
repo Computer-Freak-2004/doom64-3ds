@@ -170,8 +170,6 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
     fixed_t right;
     fixed_t leftfrac;
     fixed_t rightfrac;
-    fixed_t markleft;
-    fixed_t markright;
     int i;
     byte bit;
     dboolean occluded;
@@ -250,33 +248,29 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
         y2 = CLIP_NEAR_Z;
     }
     
-    // Project v1 and v2 to screen columns, keeping the fractional part.
-    // The occlusion table has whole columns, so each edge is rounded twice:
-    //  - to test visibility, the range is rounded outward (left down, right up),
-    //    so a column that is only partly covered still counts as visible
-    //  - to mark a wall as occluding, the range is rounded inward, so a column
-    //    that is only partly covered by this wall does not hide what is behind it
-    // (Rounding both ways the same direction made thin gaps next to wall edges
-    // where walls behind were culled although a part of them was visible.)
-    leftfrac = FixedDiv(x1, y1) * CLIPSPACE + CLIPSPACE * FRACUNIT;
-    rightfrac = FixedDiv(x2, y2) * CLIPSPACE + CLIPSPACE * FRACUNIT;
+    // Project v1 and v2 to screen columns, keeping the fractional part
+    // (clamped, so that walls seen almost edge-on cannot overflow).
+    // To test visibility, the range is rounded outward (left down, right up),
+    // so a column that is only partly covered still counts as visible.
+    {
+        int64_t lf = (int64_t)FixedDiv(x1, y1) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
+        int64_t rf = (int64_t)FixedDiv(x2, y2) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
+        int64_t lim = (int64_t)4096 * FRACUNIT;
+
+        leftfrac = (fixed_t)(lf < -lim ? -lim : lf > lim ? lim : lf);
+        rightfrac = (fixed_t)(rf < -lim ? -lim : rf > lim ? lim : rf);
+    }
 
     left = F2INT(leftfrac);
     right = F2INT(rightfrac + FRACUNIT - 1);
-    markleft = F2INT(leftfrac + FRACUNIT - 1);
-    markright = F2INT(rightfrac);
 
     // clamp left
     if(left < 0)
         left = 0;
-    if(markleft < 0)
-        markleft = 0;
     
     // clamp right
     if(right > SCREENWIDTH)
         right = SCREENWIDTH;
-    if(markright > SCREENWIDTH)
-        markright = SCREENWIDTH;
     
     if(left == right)
         return false; // everything is off-screen
@@ -352,9 +346,38 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
     if(!(left < right))
         return false;
     
-    // mark seg into occlusion table (only the columns it covers completely)
-    for(i = markleft; i < markright; i++)
-        occludeBuffer[i] = 1; // anything falling on this point will be occluded
+    // Mark the seg into the occlusion table. A column only counts as occluded
+    // when it is (nearly) completely covered. The covered parts of the walls
+    // are added up per column, so a column that is shared by two neighbouring
+    // pieces of the same wall is closed too. (Without this, every joint between
+    // two segs left a one column gap, and everything behind the wall showed
+    // through the gaps.)
+    {
+        int first = F2INT(leftfrac);
+        int last = F2INT(rightfrac + FRACUNIT - 1);
+
+        if(first < 0)
+            first = 0;
+        if(last > SCREENWIDTH)
+            last = SCREENWIDTH;
+
+        for(i = first; i < last; i++)
+        {
+            fixed_t lo = i * FRACUNIT;
+            fixed_t hi = lo + FRACUNIT;
+
+            if(leftfrac > lo)
+                lo = leftfrac;
+            if(rightfrac < hi)
+                hi = rightfrac;
+
+            if(hi > lo)
+                occludeCover[i] += hi - lo;
+
+            if(occludeCover[i] >= FRACUNIT - FRACUNIT / 32)
+                occludeBuffer[i] = 1; // anything falling on this point will be occluded
+        }
+    }
     
     return true;
 }

@@ -22,6 +22,7 @@ fixed_t         viewcos[2];
 int             frametic = 0;
 int             r_newtic = 1;
 byte            occludeBuffer[SCREENWIDTH];
+fixed_t         occludeCover[SCREENWIDTH];     // covered part of each column (FRACUNIT = full)
 
 // sprite info globals
 spritedef_t     *spriteinfo;
@@ -207,6 +208,7 @@ static void R_RenderView(player_t* player)
     vissprite = visspritelist;
 
     memset(occludeBuffer, 0, SCREENWIDTH);
+    memset(occludeCover, 0, sizeof(occludeCover));
     skyvisible = false;
 
     if(devparm)
@@ -219,6 +221,7 @@ static void R_RenderView(player_t* player)
 
     if(devparm)
         bsptic = timerTicks2msec(cpuEndTiming());
+
 }
 
 //

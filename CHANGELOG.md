@@ -4,6 +4,7 @@
 
 - Bugfixes
   - Music in level 14 sometimes broke up: a DC offset in some SoundFont samples added up until the mix clipped (now removed by a high-pass filter)
+  - Level 20: parts of buildings behind a wall were visible above it
 - Audio
   - Music is louder, with a soft limiter against clipping
 - Save games
