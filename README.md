@@ -126,7 +126,7 @@ Debugging:
 
 ### Settings/Logging
 
-- Settings (brightness, volumes, messages, status bar, FPS, turn speed, run toggle/hold, button assignment, VSync, FPS limit, map on/off) are stored in `settings.cfg`
+- Settings (brightness, gamma, volumes, messages, status bar, FPS, turn speed, run toggle/hold, button assignment, VSync, FPS limit, map on/off) are stored in `settings.cfg`
 - Also writes `log.txt` (startup, memory, errors) -> useful for debugging, include it when reporting problems!
 - Both files are in the data folder `sdmc:/3ds/doom64/`
 - Errors (`I_Error`) are shown on the top screen and written to `log.txt`

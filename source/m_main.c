@@ -47,6 +47,7 @@ dboolean menuactive = false;
 // Settings (sliders 0..M_SLIDERMAX)
 #define M_SLIDERMAX 32
 int m_brightness = 16;          // 16 = default (brightness 100)
+int m_gamma = 16;               // 16 = default (no change), 0 = darker mid-tones, 32 = brighter
 int m_musicvol = 20;
 int m_sfxvol = 26;
 int m_showmessages = 1;
@@ -182,11 +183,12 @@ static void M_ApplySettings(void)
 // Saving/loading settings (sdmc:/3ds/doom64/settings.cfg)
 //
 
-#define M_NUMSETTINGS 23
+#define M_NUMSETTINGS 24
 
 static const struct { const char* name; int* var; int def; int max; } m_settings[M_NUMSETTINGS] =
 {
     { "brightness",  &m_brightness,   16, M_SLIDERMAX },
+    { "gamma",       &m_gamma,        16, M_SLIDERMAX },
     { "musicvol",    &m_musicvol,     20, M_SLIDERMAX },
     { "sfxvol",      &m_sfxvol,       26, M_SLIDERMAX },
     { "messages",    &m_showmessages,  1, 1 },
@@ -316,6 +318,7 @@ enum
     menu_fps,
     menu_returnpaused2,
     menu_brightness,
+    menu_gamma,
     menu_messages,
     menu_statusbar,
     menu_vsync,
@@ -387,25 +390,26 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "No", 108, 98 },
     { "Yes", 108, 80 },
     { "No", 108, 98 },
-    { "Warp To Level:", 32, 40 },
-    { "Sound Test:", 32, 52 },
+    { "Warp To Level:", 32, 42 },
+    { "Sound Test:", 32, 53 },
     { "No Lights", 32, 64 },
-    { "God Mode", 32, 76 },
-    { "No Clip", 32, 88 },
-    { "All Keys", 32, 100 },
-    { "All Weapons", 32, 112 },
-    { "Map Everything", 32, 124 },
-    { "Lock Monsters", 32, 136 },
-    { "Developer Mode", 32, 148 },
-    { "FPS Counter", 32, 160 },
-    { "Return", 32, 172 },
-    { "Brightness", 40, 48 },
-    { "Messages:", 40, 84 },
-    { "Status Bar:", 40, 100 },
-    { "VSync:", 40, 116 },
-    { "FPS Limit:", 40, 132 },
-    { "Default", 40, 148 },
-    { "/r Return", 40, 166 },
+    { "God Mode", 32, 75 },
+    { "No Clip", 32, 86 },
+    { "All Keys", 32, 97 },
+    { "All Weapons", 32, 108 },
+    { "Map Everything", 32, 119 },
+    { "Lock Monsters", 32, 130 },
+    { "Developer Mode", 32, 141 },
+    { "FPS Counter", 32, 152 },
+    { "Return", 32, 163 },
+    { "Brightness", 40, 16 },
+    { "Gamma", 40, 52 },
+    { "Messages:", 40, 88 },
+    { "Status Bar:", 40, 104 },
+    { "VSync:", 40, 120 },
+    { "FPS Limit:", 40, 136 },
+    { "Default", 40, 152 },
+    { "/r Return", 40, 170 },
     { "Music Volume", 64, 52 },
     { "Sound Volume", 64, 88 },
     { "Default", 64, 124 },
@@ -687,11 +691,13 @@ static void M_DisplayDrawer(void)
 {
     int i;
 
-    ST_DrawBigFont(-1, 16, MENUFONTRED, "Display");
+    ST_DrawBigFont(-1, -6, MENUFONTRED, "Display");
     ST_DrawBigFont(menu[0].x, menu[0].y, MENUFONTRED, menu[0].name);
     M_DrawSlider(menu_brightness, m_brightness);
+    ST_DrawBigFont(menu[1].x, menu[1].y, MENUFONTRED, menu[1].name);
+    M_DrawSlider(menu_gamma, m_gamma);
 
-    for(i = 1; i < m_menuitems; i++)
+    for(i = 2; i < m_menuitems; i++)
         ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
 
     M_DRAWDYNAMICITEM1(menu_messages, 160, MENUFONTRED, m_showmessages ? "On" : "Off");
@@ -795,6 +801,7 @@ void M_Ticker(void)
         switch(exec)
         {
         case menu_brightness:  m_brightness = M_Slide(m_brightness, dir); break;
+        case menu_gamma:       m_gamma = M_Slide(m_gamma, dir); break;
         case menu_musicvolume: m_musicvol = M_Slide(m_musicvol, dir); break;
         case menu_soundvolume: m_sfxvol = M_Slide(m_sfxvol, dir); break;
         case menu_messages:    m_showmessages ^= 1; break;
@@ -965,7 +972,7 @@ void M_Ticker(void)
             break;
         case menu_display:
             S_StartSound(NULL, sfx_pistol);
-            M_AdvanceMenu(MENU_DISPLAY, 7, M_DisplayDrawer);
+            M_AdvanceMenu(MENU_DISPLAY, 8, M_DisplayDrawer);
             break;
         case menu_returnpaused:
         case menu_returnpaused2:
@@ -1045,7 +1052,7 @@ void M_Ticker(void)
             M_AdvanceMenu(MENU_GAMEOPTIONS, 4, M_GenericDrawer);
             break;
         case menu_displaydefault:
-            m_brightness = 16; m_showmessages = 1; m_showstatusbar = 1; m_vsync = 0; m_fpslimit = 3;
+            m_brightness = 16; m_gamma = 16; m_showmessages = 1; m_showstatusbar = 1; m_vsync = 0; m_fpslimit = 3;
             S_StartSound(NULL, sfx_switch2);
             M_ApplySettings();
             break;

@@ -9,6 +9,8 @@
 - Controls
   - Button assignment in *Options > Controls* (two buttons per action)
   - New defaults: run mode Toggle, turn speed 3/4
+- Options
+  - Display menu: Gamma slider (next to Brightness)
 - Menu
   - Holding Up/Down repeats
   - B goes back one menu

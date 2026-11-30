@@ -160,7 +160,21 @@ void R_SetLightFactor(float lightfactor)
     int l;
     light_t* light;
     float f;
-    
+    extern int m_gamma;
+    byte gammalut[256];
+
+    // Gamma: slider 16 = unchanged. Towards 0 the mid-tones get darker (exponent up to 2),
+    // towards 32 they get brighter (exponent down to 0.7: more would flatten the picture,
+    // since the dark areas lose their contrast). Black and full white stay as they are.
+    {
+        float t = (float)(16 - m_gamma) / 16.0f;
+        float e = (t >= 0.0f) ? powf(2.0f, t) : powf(0.7f, -t);
+        int i;
+
+        for(i = 0; i < 256; i++)
+            gammalut[i] = (byte)(255.0f * powf((float)i / 255.0f, e) + 0.5f);
+    }
+
     f = lightfactor / 100.0f;
     
     for(l = 0; l < numlights; l++)
@@ -184,6 +198,10 @@ void R_SetLightFactor(float lightfactor)
         }
         else
             light->base_r = light->base_g = light->base_b = MIN((int)((float)l * f), 255);
+
+        light->base_r = gammalut[light->base_r];
+        light->base_g = gammalut[light->base_g];
+        light->base_b = gammalut[light->base_b];
 
         light->active_r = light->base_r;
         light->active_g = light->base_g;
