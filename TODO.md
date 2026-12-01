@@ -5,12 +5,6 @@
   Doom64EX (PC). In the DS port, and therefore on the 3DS, they stay static. Probably a feature of
   the newer Doom64EX that the DS port never got. Find out how Doom64EX does it (animated light
   sprites, texture or light effect?) and whether it can be added; check other levels for the same.
-- Menu flicker (cosmetic, rare): when switching menu pages, one frame of the 3D background is
-  broken (walls and ceilings sheared, floors black). Seen on a real New 3DS only, more often in
-  level 24, never in Azahar. Recorded: it is exactly one frame. Ruled out: VRAM textures, flat
-  cache, batch merging, frame interpolation, broken vertex records. It happened with VSync off
-  (125-160 fps) and could not be reproduced with VSync on, so it is probably a timing problem
-  without VSync. Only look at it again if it shows up with VSync on.
 
 ## Code cleanup
 - Review all new code and tidy up. Do it in small rounds, each tested separately, with no behavior

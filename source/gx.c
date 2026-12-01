@@ -25,7 +25,8 @@
 // Constants
 // ----------------------------------------------------------------------
 
-#define GX_MAX_VERTS        200000
+#define GX_MAX_VERTS        100000      // per buffer
+#define GX_NUM_VBUFS        3           // the GPU may still read the last two frames
 #define GX_MAX_RECORDS      12288
 #define GX_MAX_PASSES       256
 
@@ -91,7 +92,7 @@ static shaderProgram_s      vsh_prog;
 static int                  uloc_proj = -1;
 
 static gxvtx_t*             vbuf = NULL;        // buffer of the current frame
-static gxvtx_t*             vbuf_base = NULL;   // 2 buffers (the GPU may still be reading the previous frame)
+static gxvtx_t*             vbuf_base = NULL;   // GX_NUM_VBUFS buffers (the GPU may still be reading the previous frames)
 static int                  vcount = 0;
 static int                  vstart = 0;
 static int                  voverflow = 0;
@@ -1209,7 +1210,7 @@ static u64 frame_start = 0;     // system tick at the start of the last frame
 void GX_BeginFrame(void)
 {
     gx_frame++;
-    vbuf = vbuf_base + ((gx_frame & 1) ? GX_MAX_VERTS : 0);
+    vbuf = vbuf_base + (size_t)(gx_frame % GX_NUM_VBUFS) * GX_MAX_VERTS;
 
     vcount = 0;
     nrecs = 0;
@@ -1325,7 +1326,7 @@ void GX_Init(void)
     AttrInfo_AddLoader(attr, 1, GPU_FLOAT, 2);
     AttrInfo_AddLoader(attr, 2, GPU_UNSIGNED_BYTE, 4);
 
-    vbuf_base = (gxvtx_t*)linearAlloc(sizeof(gxvtx_t) * GX_MAX_VERTS * 2);
+    vbuf_base = (gxvtx_t*)linearAlloc(sizeof(gxvtx_t) * GX_MAX_VERTS * GX_NUM_VBUFS);
     vbuf = vbuf_base;
 
     if(!vbuf_base)

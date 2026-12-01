@@ -5,6 +5,7 @@
 - Bugfixes
   - Music in level 14 sometimes broke up: a DC offset in some SoundFont samples added up until the mix clipped (now removed by a high-pass filter)
   - Level 20: parts of buildings behind a wall were visible above it
+  - Menu: the 3D background sometimes broke for a frame when changing pages (a frame was sent twice)
 - Error handling
   - Clear error text (bottom screen) when `DOOM64.WAD` is missing, damaged or not a Doom 64 WAD
   - *Options > Volume* says at the sliders when the sound (`dspfirm.cdc`) or music (`doomsnd.sf2`) is missing

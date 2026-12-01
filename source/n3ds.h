@@ -112,6 +112,7 @@ dboolean    I_MainLoopRunning(void);
 
 void        I_StartFrame(void);
 void        I_FinishFrame(void);
+unsigned    I_FrameNumber(void);    // number of the current frame (changes with every I_StartFrame)
 
 const char* I_FilePath(const char* file);
 int         I_ReadFile(char const* name, byte** buffer);

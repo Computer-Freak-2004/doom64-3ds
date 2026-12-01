@@ -683,6 +683,7 @@ int D_MiniLoop(void(*start)(void), void(*stop)(void),
         int lowtic = 0;
         int availabletics = 0;
         int counts = 0;
+        unsigned startedframe = 0;
         unsigned long long t_loop0, t_loop1, t_loop2;
 
         // process one or more tics
@@ -779,6 +780,7 @@ drawframe:
         if(!action)
         {
             I_StartFrame();
+            startedframe = I_FrameNumber();
 
             if(draw && !action)
                 draw();
@@ -799,7 +801,14 @@ drawframe:
 
             t_loop2 = I_GetSysTick();
             acc_draw += (t_loop2 - t_loop1);
-            I_FinishFrame();
+
+            // A menu change inside this frame (D_UpdateTiccmd -> M_Responder) runs
+            // nested loops with their own frames. The frame buffers then belong to the
+            // last nested frame (already shown): do not send this frame a second time.
+            if(I_FrameNumber() == startedframe)
+                I_FinishFrame();
+            else
+                I_MusicPump();
             acc_wait += (I_GetSysTick() - t_loop2);
         }
         else

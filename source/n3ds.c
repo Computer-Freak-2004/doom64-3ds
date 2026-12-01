@@ -317,6 +317,13 @@ void I_StartFrame(void)
     GX_BeginFrame();
 }
 
+extern u32 gx_frame;    // gx.c
+
+unsigned I_FrameNumber(void)
+{
+    return (unsigned)gx_frame;
+}
+
 void I_FinishFrame(void)
 {
     I_MusicPump();
