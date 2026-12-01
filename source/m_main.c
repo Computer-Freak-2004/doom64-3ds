@@ -249,6 +249,7 @@ void M_LoadSettings(void)
     FILE* f = fopen(I_FilePath("settings.cfg"), "r");
     char key[32];
     int val, i;
+    int found = 0;
 
     if(f)
     {
@@ -258,6 +259,7 @@ void M_LoadSettings(void)
             {
                 if(!strcmp(key, m_settings[i].name))
                 {
+                    found++;
                     if(val < 0) val = 0;
                     if(val > m_settings[i].max) val = m_settings[i].max;
                     if(m_settings[i].var == &m_turnspeed && val < 2) val = 2;   // turn speed at least 2
@@ -266,7 +268,12 @@ void M_LoadSettings(void)
             }
         }
         fclose(f);
+
+        if(!found)
+            I_Log("Settings: settings.cfg has no valid entries, using the defaults");
     }
+    else
+        I_Log("Settings: no settings.cfg, using the defaults");
 
     M_FixFpsLimit();
     M_FixBindings();

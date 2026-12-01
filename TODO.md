@@ -44,11 +44,6 @@
 ## Input
 - Gyro aiming (optional, switchable, with sensitivity setting; test on New and Old 3DS).
 
-## Error handling
-- Clear, readable error messages instead of aborting silently: missing `DOOM64.WAD`, invalid or
-  wrong WAD, missing `dspfirm.cdc` (continue without sound, say so), missing or broken SoundFont,
-  corrupted save or `settings.cfg` (fall back to defaults and log it).
-
 ## Release (target: version 1.0, tentatively 24.12.)
 - Version numbers: the current state is 0.7, the release is 1.0. Show the version in the log and on
   the title/menu screen; keep it in one place (Makefile/header) so the 3DSX, CIA and README agree.
