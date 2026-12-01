@@ -639,6 +639,8 @@ int G_SaveToSlot(int slot)
 {
     FILE* f;
     savehead_t h;
+    char tmpname[300];
+    int ok = 0;
 
     if(!G_CanSave())
         return 0;
@@ -675,22 +677,32 @@ int G_SaveToSlot(int slot)
     h.paysize = wlen;
     h.paysum = Fnv(wbuf, wlen);
 
-    f = fopen(G_SlotName(slot), "wb");
+    // Written to a temporary file first, so that a full or removed SD card
+    // does not destroy the save game that is already in the slot.
+    snprintf(tmpname, sizeof(tmpname), "%s.tmp", G_SlotName(slot));
+    f = fopen(tmpname, "wb");
 
-    if(!f)
+    if(f)
     {
-        free(wbuf);
-        wbuf = NULL;
-        return 0;
+        ok = fwrite(&h, sizeof(h), 1, f) == 1 && fwrite(wbuf, 1, wlen, f) == wlen;
+
+        if(fclose(f) != 0)
+            ok = 0;
     }
 
-    fwrite(&h, sizeof(h), 1, f);
-    fwrite(wbuf, 1, wlen, f);
+    if(!ok)
+        remove(tmpname);        // the old save game is still there
+    else
+    {
+        remove(G_SlotName(slot));
+        ok = rename(tmpname, G_SlotName(slot)) == 0;
+    }
 
-    if(fclose(f) != 0)
+    if(!ok)
     {
         free(wbuf);
         wbuf = NULL;
+        I_Log("Save %i: could not write the file (SD card full?)", slot);
         return 0;
     }
 
@@ -708,7 +720,14 @@ static int HeaderOk(const savehead_t* h)
         h->paysize < 16 * 1024 * 1024;
 }
 
-// Short info for the menu; returns 0 if the slot is empty
+// Deletes the save game of a slot (the menu asks first)
+void G_DeleteSlot(int slot)
+{
+    remove(G_SlotName(slot));
+}
+
+// Short info for the menu; returns 0 if the slot is empty, -1 if there is a file
+// that cannot be used (damaged, or from another version)
 int G_SlotInfo(int slot, char* out, int len)
 {
     FILE* f = fopen(G_SlotName(slot), "rb");
@@ -721,7 +740,7 @@ int G_SlotInfo(int slot, char* out, int len)
     if(fread(&h, sizeof(h), 1, f) != 1 || !HeaderOk(&h))
     {
         fclose(f);
-        return 0;
+        return -1;
     }
 
     fclose(f);

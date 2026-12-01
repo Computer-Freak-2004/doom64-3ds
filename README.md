@@ -25,6 +25,12 @@ For music, also add the Doom 64 SoundFont (the MIDI notes are inside the WAD):
 
 Without this file the game runs without music.
 
+Missing or wrong files are reported:
+
+- `DOOM64.WAD` missing, damaged, or not a Doom 64 WAD: error text on the bottom screen with the path (START exits)
+- `doomsnd.sf2` or `dspfirm.cdc` missing: the game runs, *Options > Volume* says "No music" or "No sound" at the slider
+- Save slots that cannot be used (damaged, other version) show *Invalid*
+
 No game data from Doom 64 is included in this repository.
 
 ## Display
@@ -66,6 +72,7 @@ Fire, use, run, next/previous weapon and map zoom can be reassigned in *Options 
 
 - *Save Game* and *Load Game* are in the pause menu (Load also in the main menu)
 - 6 slots: `save1.sav` ... `save6.sav` in the data folder
+- X on a used slot deletes it (A confirms, any other button cancels)
 - Saved: the whole state of the level (player, monsters and objects, moving doors and lifts, lights, switches, counters)
 - Loading builds the level and puts the saved state in (fast, independent of play time)
 - log.txt says "checksum matches" or "DEVIATION" after loading

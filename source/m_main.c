@@ -371,7 +371,10 @@ enum
 #define MENU_SKILL          menu_skbaby
 
 static char m_slotnames[6][24];
+static int m_slotfull[6];       // 1 = the slot has a save game
 static int m_slotmode = 0;      // 0 = save, 1 = load
+static int m_delslot = 0;       // slot (1..6) that waits for the delete confirmation, 0 = none
+static const char* m_slotmsg = NULL;    // message at the bottom of the slot menu (error), or NULL
 
 static menuitem_t menulist[NUM_MENU_ITEMS] =
 {
@@ -453,6 +456,8 @@ void M_SetMenu(int item, int numitems, void(*drawer)(void))
     menudrawfunc = drawer;
     m_itemOn = 0;
     m_capturing = 0;
+    m_delslot = 0;
+    m_slotmsg = NULL;
 }
 
 //
@@ -466,6 +471,7 @@ static void M_ClearMenu(void)
     m_menuitems = 0;
     menudrawfunc = NULL;
     m_itemOn = 0;
+    m_delslot = 0;
 }
 
 //
@@ -588,8 +594,14 @@ static void M_RefreshSlots(void)
 
     for(i = 0; i < NUM_SLOTS; i++)
     {
-        if(G_SlotInfo(i + 1, info, sizeof(info)))
+        int r = G_SlotInfo(i + 1, info, sizeof(info));
+
+        m_slotfull[i] = r != 0;
+
+        if(r > 0)
             snprintf(m_slotnames[i], sizeof(m_slotnames[i]), "%i %s", i + 1, info);
+        else if(r < 0)
+            snprintf(m_slotnames[i], sizeof(m_slotnames[i]), "%i Invalid", i + 1);
         else
             snprintf(m_slotnames[i], sizeof(m_slotnames[i]), "%i Empty", i + 1);
     }
@@ -603,6 +615,14 @@ static void M_SlotDrawer(void)
 
     for(i = 0; i < m_menuitems; i++)
         ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
+
+    // help text at the bottom edge of the screen, centered (8 pixels per character)
+    if(m_delslot)
+        ST_DrawMessage(128 - (29 * 4), 204, MENUFONTWHITE, "Delete save %i?  A: Yes  B: No", m_delslot);
+    else if(m_slotmsg)
+        ST_DrawMessage(128 - ((int)strlen(m_slotmsg) * 4), 204, MENUFONTWHITE, "%s", m_slotmsg);
+    else if(m_itemOn < NUM_SLOTS && m_slotfull[m_itemOn])
+        ST_DrawMessage(128 - (14 * 4), 204, MENUFONTWHITE, "X: Delete save");
 
     M_DRAWSKULL();
 }
@@ -684,6 +704,21 @@ static void M_VolumeDrawer(void)
 
     for(i = 2; i < m_menuitems; i++)
         ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
+
+    // why there is no music or sound, at the bottom edge of the screen, centered
+    // (8 pixels per character); without sound there is no music either
+    {
+        int item = m_currentmenu + m_itemOn;
+        const char* note = NULL;
+
+        if(item == menu_musicvolume)
+            note = I_GetNotice(NOTICE_MUSIC) ? I_GetNotice(NOTICE_MUSIC) : I_GetNotice(NOTICE_SOUND);
+        else if(item == menu_soundvolume)
+            note = I_GetNotice(NOTICE_SOUND);
+
+        if(note)
+            ST_DrawMessage(128 - ((int)strlen(note) * 4), 204, MENUFONTWHITE, "%s", note);
+    }
 
     M_DRAWSKULL();
 }
@@ -918,7 +953,10 @@ void M_Ticker(void)
                     M_AdvanceMenu(MENU_GAMEMENU, 6, M_GenericDrawer);
                 }
                 else
+                {
                     S_StartSound(NULL, sfx_oof);
+                    m_slotmsg = "Save failed (SD card full?)";
+                }
             }
             else if(G_LoadFromSlot(exec - menu_slot1 + 1))
             {
@@ -936,7 +974,10 @@ void M_Ticker(void)
                 menuactive = false;
             }
             else
+            {
                 S_StartSound(NULL, sfx_oof);
+                m_slotmsg = m_slotfull[exec - menu_slot1] ? "Damaged or old save game" : "Slot is empty";
+            }
             break;
         case menu_slotreturn:
             S_StartSound(NULL, sfx_pistol);
@@ -1250,6 +1291,25 @@ dboolean M_Responder(event_t* ev)
         return true;
     }
 
+    // delete confirmation: A deletes, every other button cancels (all presses are used up here)
+    if(menuactive && m_delslot)
+    {
+        if(ev->type != ev_btndown)
+            return false;
+
+        if(ev->data & DKEY_A)
+        {
+            G_DeleteSlot(m_delslot);
+            M_RefreshSlots();
+            S_StartSound(NULL, sfx_pistol);
+        }
+        else
+            S_StartSound(NULL, sfx_switch2);
+
+        m_delslot = 0;
+        return true;
+    }
+
     if(ev->type == ev_btndown)
     {
         if(gamestate != GS_NONE)
@@ -1272,6 +1332,7 @@ dboolean M_Responder(event_t* ev)
                 rc = true;
 
                 S_StartSound(NULL, sfx_switch1);
+                m_slotmsg = NULL;
                 m_itemOn++;
                 if(m_itemOn >= m_menuitems)
                     m_itemOn = 0;
@@ -1281,11 +1342,18 @@ dboolean M_Responder(event_t* ev)
                 rc = true;
 
                 S_StartSound(NULL, sfx_switch1);
+                m_slotmsg = NULL;
                 m_itemOn--;
                 if(m_itemOn < 0)
                     m_itemOn = (m_menuitems - 1);
             }
-            if(M_IsBindRow() && (ev->data & (DKEY_A | DKEY_X | DKEY_LEFT | DKEY_RIGHT)))
+            if(m_currentmenu == MENU_SLOTS && (ev->data & DKEY_X) && m_itemOn < NUM_SLOTS && m_slotfull[m_itemOn])
+            {
+                rc = true;
+                m_delslot = m_itemOn + 1;
+                S_StartSound(NULL, sfx_switch2);
+            }
+            else if(M_IsBindRow() && (ev->data & (DKEY_A | DKEY_X | DKEY_LEFT | DKEY_RIGHT)))
             {
                 rc = true;
                 M_BindKey(ev->data);

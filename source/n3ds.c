@@ -95,11 +95,27 @@ void I_Error(const char* s, ...)
     gfxExit();
     gfxInitDefault();
     gfxSet3D(false);
-    consoleInit(GFX_TOP, NULL);
+    consoleInit(GFX_BOTTOM, NULL);      // the text is on the bottom screen
     printf("\x1b[1;1HDOOM 64 - ERROR\n\n%s\n\nPress START to exit.\n", strbuffer);
 
     gfxFlushBuffers();
     WaitStartAndExit();
+}
+
+static const char* notices[2];
+
+void I_SetNotice(int which, const char* text)
+{
+    if(which < 0 || which > 1)
+        return;
+
+    notices[which] = text;      // a string constant
+    I_Log("Notice: %s", text);
+}
+
+const char* I_GetNotice(int which)
+{
+    return (which >= 0 && which <= 1) ? notices[which] : NULL;
 }
 
 void I_Printf(const char* s, ...)

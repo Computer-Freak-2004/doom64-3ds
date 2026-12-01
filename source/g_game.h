@@ -28,6 +28,7 @@ int  G_CanSave(void);
 int  G_SaveToSlot(int slot);
 int  G_LoadFromSlot(int slot);
 int  G_SlotInfo(int slot, char* out, int len);
+void G_DeleteSlot(int slot);
 int  G_LoadPending(void);
 int  G_KeepMusic(void);
 void G_ApplyPendingLoad(void);

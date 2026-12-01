@@ -92,6 +92,12 @@ void        I_Quit(void);
 void        I_Printf(const char *s, ...);
 void        I_PrintWait(const char *s, ...);
 void        I_Log(const char *s, ...);
+// Short notices for the player about missing sound or music, shown in the Volume
+// menu at the slider. One line is at most 32 characters.
+#define NOTICE_SOUND    0
+#define NOTICE_MUSIC    1
+void        I_SetNotice(int which, const char *text);
+const char* I_GetNotice(int which);     // NULL if there is nothing to report
 int         I_IsNew3DS(void);   // 1 = New 3DS (also a simulated Old 3DS), 0 = Old 3DS
 void        I_StartTic(void);
 int         I_GetTime(void);

@@ -116,14 +116,21 @@ void W_Init(void)
     iwad = W_FindIWAD();
 
     if(iwad == NULL)
-        I_Error("W_Init: IWAD not found");
+        I_Error("DOOM64.WAD not found.\n\nCopy it to:\nsdmc:/3ds/doom64/DOOM64.WAD");
 
     wadfile = W_OpenFile(iwad);
-    
-    W_Read(wadfile, 0, &header, sizeof(header));
-    
-    if(strnicmp(header.identification,"IWAD",4))
-        I_Error("W_Init: Invalid main IWAD id");
+
+    if(wadfile == NULL)
+        I_Error("DOOM64.WAD cannot be opened.\n\nCopy it again to:\nsdmc:/3ds/doom64/DOOM64.WAD");
+
+    if(wadfile->length < (int)sizeof(header) ||
+        W_Read(wadfile, 0, &header, sizeof(header)) != sizeof(header) ||
+        strnicmp(header.identification, "IWAD", 4))
+        I_Error("DOOM64.WAD is not a valid WAD file.\n\nCreate it again with wadgen\nand copy it to sdmc:/3ds/doom64/");
+
+    if(header.numlumps <= 0 || header.infotableofs <= 0 ||
+        (long long)header.infotableofs + (long long)header.numlumps * sizeof(filelump_t) > (long long)wadfile->length)
+        I_Error("DOOM64.WAD is damaged or incomplete.\n\nCopy it again to:\nsdmc:/3ds/doom64/DOOM64.WAD");
     
     numlumps = 0;
     lumpinfo = malloc(1); // Will be realloced as lumps are added
@@ -135,7 +142,16 @@ void W_Init(void)
     length = header.numlumps*sizeof(filelump_t);
     fileinfo = Z_Malloc(length, PU_STATIC, 0);
     
-    W_Read(wadfile, header.infotableofs, fileinfo, length);
+    if(W_Read(wadfile, header.infotableofs, fileinfo, length) != (size_t)length)
+        I_Error("DOOM64.WAD cannot be read completely.\n\nCopy it again to:\nsdmc:/3ds/doom64/DOOM64.WAD");
+
+    for(i = 0; i < header.numlumps; i++)
+    {
+        if(fileinfo[i].size < 0 || fileinfo[i].filepos < 0 ||
+            (long long)fileinfo[i].filepos + fileinfo[i].size > (long long)wadfile->length)
+            I_Error("DOOM64.WAD is damaged or incomplete.\n\nCopy it again to:\nsdmc:/3ds/doom64/DOOM64.WAD");
+    }
+
     numlumps += header.numlumps;
     
     // Fill in lumpinfo
@@ -178,6 +194,10 @@ void W_Init(void)
     }*/
 
     W_HashLumps();
+
+    // a WAD that is no Doom 64 WAD (for example Doom 1 or 2)
+    if(W_CheckNumForName("MAP01") < 0)
+        I_Error("DOOM64.WAD has no Doom 64 levels.\n\nUse the WAD that wadgen creates\nfrom the Doom 64 ROM.");
 }
 
 //

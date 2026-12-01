@@ -453,6 +453,7 @@ void I_MusicInit(void)
     if(!ss.f)
     {
         I_Log("Music: sdmc:/3ds/doom64/doomsnd.sf2 not found - no music");
+        I_SetNotice(NOTICE_MUSIC, "No music: doomsnd.sf2 missing");
         return;
     }
 
@@ -491,6 +492,7 @@ void I_MusicInit(void)
     if(!sf)
     {
         I_Log("Music: could not load SoundFont (memory?)");
+        I_SetNotice(NOTICE_MUSIC, "No music: out of memory");
         return;
     }
 

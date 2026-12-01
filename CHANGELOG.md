@@ -5,20 +5,27 @@
 - Bugfixes
   - Music in level 14 sometimes broke up: a DC offset in some SoundFont samples added up until the mix clipped (now removed by a high-pass filter)
   - Level 20: parts of buildings behind a wall were visible above it
-- Audio
-  - Music is louder, with a soft limiter against clipping
+- Error handling
+  - Clear error text (bottom screen) when `DOOM64.WAD` is missing, damaged or not a Doom 64 WAD
+  - *Options > Volume* says at the sliders when the sound (`dspfirm.cdc`) or music (`doomsnd.sf2`) is missing
+  - Save menu: unusable saves show *Invalid*, with a message when loading or saving fails
+  - Saving writes a temporary file first, so a full SD card cannot destroy an existing save
 - Save games
   - Saves now store the game state instead of replaying inputs: fast loading (old saves no longer load)
   - Music keeps playing when loading a save of the same map
-- Controls
-  - Button assignment in *Options > Controls* (two buttons per action)
-  - New defaults: run mode Toggle, turn speed 3/4
-  - *Pad Mode*: the Circle Pad can turn instead of strafing (for the Old 3DS)
-- Options
-  - Display menu: Gamma slider (next to Brightness)
+  - X on a used slot deletes the save (with a confirmation)
 - Menu
-  - Holding Up/Down repeats
-  - B goes back one menu
+  - Controls
+    - Button assignment (two buttons per action)
+    - New defaults: run mode Toggle, turn speed 3/4
+    - *Pad Mode*: the Circle Pad can turn instead of strafing (for the Old 3DS)
+  - Display
+    - Gamma slider (next to Brightness)
+  - Navigation
+    - Holding Up/Down repeats
+    - B goes back one menu
+- Audio
+  - Music is louder, with a soft limiter against clipping
 - Debug
   - The music log line shows the DC offset
 

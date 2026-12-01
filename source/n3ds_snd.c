@@ -38,6 +38,7 @@ void I_SoundInit(void)
     if(R_FAILED(ndspInit()))
     {
         I_Log("Sound: ndspInit failed (dspfirm.cdc missing?) - no sound");
+        I_SetNotice(NOTICE_SOUND, "No sound: dspfirm.cdc missing");
         snd_ok = 0;
         return;
     }
