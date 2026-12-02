@@ -22,6 +22,8 @@ fixed_t         viewcos[2];
 int             frametic = 0;
 int             r_newtic = 1;
 byte            occludeBuffer[SCREENWIDTH];
+fixed_t         occludeLo[SCREENWIDTH];
+fixed_t         occludeHi[SCREENWIDTH];
 fixed_t         occludeCover[SCREENWIDTH];     // covered part of each column (FRACUNIT = full)
 
 // sprite info globals
@@ -209,6 +211,8 @@ static void R_RenderView(player_t* player)
 
     memset(occludeBuffer, 0, SCREENWIDTH);
     memset(occludeCover, 0, sizeof(occludeCover));
+    memset(occludeLo, 0, sizeof(occludeLo));
+    memset(occludeHi, 0, sizeof(occludeHi));
     skyvisible = false;
 
     if(devparm)

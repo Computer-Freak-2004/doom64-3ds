@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## v0.8 - Save states, menu rework, error handling
 
 - Bugfixes
   - Music in level 14 sometimes broke up: a DC offset in some SoundFont samples added up until the mix clipped (now removed by a high-pass filter)
   - Level 20: parts of buildings behind a wall were visible above it
+  - Level 24: thin lines between the pillars (walls further back were hidden too early)
+  - Save/Load menu: the slot block is centered now (lines stay left aligned)
+  - Pad Mode "Turn": the D-Pad strafes now (Circle Pad turns, D-Pad strafes)
   - Menu: the 3D background sometimes broke for a frame when changing pages (a frame was sent twice)
 - Error handling
   - Clear error text (bottom screen) when `DOOM64.WAD` is missing, damaged or not a Doom 64 WAD

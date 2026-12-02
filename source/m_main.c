@@ -614,11 +614,30 @@ static void M_RefreshSlots(void)
     }
 }
 
+extern int ST_CenterString(const char* string);
+
 static void M_SlotDrawer(void)
 {
     int i;
 
     ST_DrawBigFont(-1, 16, MENUFONTRED, m_slotmode ? "Load Game" : "Save Game");
+
+    // The slot lines stay left aligned among themselves, but the whole block is
+    // centered: the widest line is centered like the title (the skull follows menu[].x).
+    {
+        int x = 124;
+
+        for(i = 0; i < NUM_SLOTS && i < m_menuitems; i++)
+        {
+            int cx = ST_CenterString(menu[i].name);
+
+            if(cx < x)
+                x = cx;
+        }
+
+        for(i = 0; i < m_menuitems; i++)
+            menu[i].x = x;      // the Return line below starts at the same edge
+    }
 
     for(i = 0; i < m_menuitems; i++)
         ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);

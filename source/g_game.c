@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdlib.h>
 #include <stdarg.h>
 
@@ -104,20 +105,38 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     
     // use two stage accelerative turning
     // on the keyboard and joystick
-    if(buttons & (DKEY_LEFT | DKEY_RIGHT))
-        turnheld += ticdup;
-    else
-        turnheld = 0;
-    
-    if(turnheld >= SLOWTURNTICS)
-        turnheld = SLOWTURNTICS-1;
-    
-    // turning speed does not depend on running
-    if(buttons & DKEY_RIGHT)
-        cmd->angleturn -= angleturn[turnheld] << 2;
+    // (Pad Mode "Turn": the Circle Pad turns, so the D-Pad strafes instead: a swap)
+    {
+        extern int m_padturn;
+        int turnkeys = m_padturn ? 0 : (buttons & (DKEY_LEFT | DKEY_RIGHT));
 
-    if(buttons & DKEY_LEFT)
-        cmd->angleturn += angleturn[turnheld] << 2;
+        if(turnkeys)
+            turnheld += ticdup;
+        else
+            turnheld = 0;
+
+        if(turnheld >= SLOWTURNTICS)
+            turnheld = SLOWTURNTICS-1;
+
+        if(m_padturn)
+        {
+            // same sign as the Circle Pad strafe below (right = negative)
+            if(buttons & DKEY_RIGHT)
+                side -= sidemove[speed];
+
+            if(buttons & DKEY_LEFT)
+                side += sidemove[speed];
+        }
+        else
+        {
+            // turning speed does not depend on running
+            if(buttons & DKEY_RIGHT)
+                cmd->angleturn -= angleturn[turnheld] << 2;
+
+            if(buttons & DKEY_LEFT)
+                cmd->angleturn += angleturn[turnheld] << 2;
+        }
+    }
     
     // next/previous weapon: one change per button press
     if(buttons & (m_bindmask[ACT_NEXTWEAP] | m_bindmask[ACT_PREVWEAP]))
@@ -232,8 +251,10 @@ void G_BuildTiccmd(ticcmd_t* cmd)
         int dir;
         float ramp = 1.0f;
 
-        if(m_padturn)
-            lx += i_analog.move_x;
+        // Pad Mode "Turn": the Circle Pad turns as well. Whichever stick is pushed
+        // further wins, so that the two never add up or cancel each other out.
+        if(m_padturn && fabsf(i_analog.move_x) > fabsf(lx))
+            lx = i_analog.move_x;
 
         if(lx > 1.0f) lx = 1.0f;
         if(lx < -1.0f) lx = -1.0f;

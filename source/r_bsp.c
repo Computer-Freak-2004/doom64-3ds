@@ -33,120 +33,105 @@ fixed_t r_clipscale = FRACUNIT;
 //
 // R_CheckBBox
 //
+// Tests a BSP box against the column occlusion with all four corners: the box
+// is clipped at the near plane and the leftmost and rightmost screen column of
+// what is left is taken. (The old two corner test of the software renderer
+// threw away boxes with geometry in the gaps between near walls in the wide view.)
+//
 
 static dboolean NOINLINE R_CheckBBox(fixed_t* bspcoord)
 {
-    int         boxpos;
-    fixed_t     x1;
-    fixed_t     y1;
-    fixed_t     x2;
-    fixed_t     y2;
-    fixed_t     left;
-    fixed_t     right;
-    fixed_t     span_x1;
-    fixed_t     span_y1;
-    fixed_t     span_x2;
-    fixed_t     span_y2;
-    fixed_t     cos;
-    fixed_t     sin;
-    byte        bit;
-    byte        *occlude;
-    
-    cos = dcos(viewangle);
-    sin = dsin(viewangle);
+    fixed_t     cx[4];
+    fixed_t     cy[4];
+    int64_t     lo = 0;
+    int64_t     hi = 0;
+    int         any = 0;
+    int         i;
+    int         left;
+    int         right;
+    fixed_t     cos = dcos(viewangle);
+    fixed_t     sin = dsin(viewangle);
 
-    // Find the corners of the box
-    // that define the edges from current viewpoint.
-    boxpos = (viewx <= bspcoord[BOXLEFT] ? 0 : viewx < bspcoord[BOXRIGHT] ? 1 : 2) +
-        (viewy >= bspcoord[BOXTOP] ? 0 : viewy > bspcoord[BOXBOTTOM] ? 4 : 8);
-
-    if(boxpos == 5)
+    // viewer inside the box
+    if(viewx > bspcoord[BOXLEFT] && viewx < bspcoord[BOXRIGHT] &&
+       viewy > bspcoord[BOXBOTTOM] && viewy < bspcoord[BOXTOP])
         return true;
-    
-    // rotate box to relative viewpoint
-    span_x1 = bspcoord[checkcoord[boxpos][BOXTOP]] - viewx;
-    span_y1 = bspcoord[checkcoord[boxpos][BOXBOTTOM]] - viewy;
-    span_x2 = bspcoord[checkcoord[boxpos][BOXLEFT]] - viewx;
-    span_y2 = bspcoord[checkcoord[boxpos][BOXRIGHT]] - viewy;
-    
-    x1 = FixedMul(sin, span_x1) - FixedMul(cos, span_y1);
-    y1 = FixedMul(sin, span_y1) + FixedMul(cos, span_x1);
-    x2 = FixedMul(sin, span_x2) - FixedMul(cos, span_y2);
-    y2 = FixedMul(sin, span_y2) + FixedMul(cos, span_x2);
 
-    // Widescreen: map the view frustum (wider than 90 degrees) onto the 90 degree test
-    if(r_clipscale != FRACUNIT)
+    for(i = 0; i < 4; i++)
     {
-        x1 = FixedMul(x1, r_clipscale);
-        x2 = FixedMul(x2, r_clipscale);
-    }
-    
-    // check if viewing backside
-    if(x1 < -y1 && x2 < -y2)
-        return false;
+        fixed_t px = (i == 1 || i == 2) ? bspcoord[BOXRIGHT] : bspcoord[BOXLEFT];
+        fixed_t py = (i >= 2) ? bspcoord[BOXTOP] : bspcoord[BOXBOTTOM];
+        fixed_t dx = px - viewx;
+        fixed_t dy = py - viewy;
 
-    // check if viewing backside
-    if(y1 < x1 && y2 < x2)
-        return false;
-    
-    // check for length
-    if(((F2INT(x2) * F2INT(y1)) -
-        (F2INT(x1) * F2INT(y2))) < 2)
-        return true;
-    
-    if(y1 <= 0 && y2 <= 0)
-        return false; // near plane clipped
-    
-    // drag left side over if needed
-    if(x1 < -y1)
-    {
-        fixed_t div = FixedDiv((x1 + y1), ((x1 + y1) - x2) - y2);
-        y1 += FixedMul(div, (y2 - y1));
-        x1 = -y1;
+        cx[i] = FixedMul(sin, dx) - FixedMul(cos, dy);
+        cy[i] = FixedMul(sin, dy) + FixedMul(cos, dx);
+
+        if(r_clipscale != FRACUNIT)
+            cx[i] = FixedMul(cx[i], r_clipscale);
     }
-    
-    // drag right side over if needed
-    if(y2 < x2)
+
+    for(i = 0; i < 4; i++)
     {
-        fixed_t div = FixedDiv(x1 - y1, ((x1 - y1) - x2) + y2);
-        x2 = y2 = (FixedMul(div, (y2 - y1)) + y1);
+        fixed_t ax = cx[i];
+        fixed_t ay = cy[i];
+        fixed_t bx = cx[(i + 1) & 3];
+        fixed_t by = cy[(i + 1) & 3];
+        int k;
+
+        if(ay < CLIP_NEAR_Z && by < CLIP_NEAR_Z)
+            continue;
+
+        if(ay < CLIP_NEAR_Z)
+        {
+            fixed_t t = FixedDiv(CLIP_NEAR_Z - ay, by - ay);
+            ax += FixedMul(t, bx - ax);
+            ay = CLIP_NEAR_Z;
+        }
+        else if(by < CLIP_NEAR_Z)
+        {
+            fixed_t t = FixedDiv(CLIP_NEAR_Z - by, ay - by);
+            bx += FixedMul(t, ax - bx);
+            by = CLIP_NEAR_Z;
+        }
+
+        for(k = 0; k < 2; k++)
+        {
+            int64_t f = (int64_t)FixedDiv(k ? bx : ax, k ? by : ay) * CLIPSPACE;
+
+            if(!any)
+                lo = hi = f;
+            else
+            {
+                if(f < lo)
+                    lo = f;
+                if(f > hi)
+                    hi = f;
+            }
+            any = 1;
+        }
     }
-    
-    // project left side to screen space
-    left = F2INT(FixedDiv(x1, y1) * CLIPSPACE) + CLIPSPACE;
-    
-    // project right side to screen space (rounded up: a partly covered column counts)
-    right = F2INT(FixedDiv(x2, y2) * CLIPSPACE + FRACUNIT - 1) + CLIPSPACE;
-    
-    // clamp left
+
+    if(!any)
+        return false;       // completely behind the near plane
+
+    left = (int)(lo >> 16) + CLIPSPACE;
+    right = (int)((hi + FRACUNIT - 1) >> 16) + CLIPSPACE;
+
     if(left < 0)
         left = 0;
-    
-    // clamp right
     if(right > SCREENWIDTH)
         right = SCREENWIDTH;
-    
-    // check if viewing backside
     if(!(left < right))
-        return false;
-    
-    // set occlusion table
-    occlude = occludeBuffer + left;
-    
-    // test against occlusion table
-    do
-    {
-        bit = *occlude;
-        occlude++;
-        left++;
-        
-        if(!(bit < 1))
-            continue;
-        
-        return true; // part of it is visible
-        
-    } while(left < right);
-    
+        return false;       // completely outside of the view
+
+    for(i = left; i < right; i++)
+        if(!occludeBuffer[i])
+            break;
+
+    if(i < right)
+        return true;        // part of it is visible
+
     return false;
 }
 
@@ -372,7 +357,30 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
                 hi = rightfrac;
 
             if(hi > lo)
-                occludeCover[i] += hi - lo;
+            {
+                // union of covered intervals (overlapping faces of the same
+                // pillar must not be counted twice)
+                fixed_t eps = FRACUNIT / 64;
+
+                if(occludeHi[i] <= occludeLo[i])
+                {
+                    occludeLo[i] = lo;
+                    occludeHi[i] = hi;
+                }
+                else if(lo <= occludeHi[i] + eps && hi >= occludeLo[i] - eps)
+                {
+                    if(lo < occludeLo[i])
+                        occludeLo[i] = lo;
+                    if(hi > occludeHi[i])
+                        occludeHi[i] = hi;
+                }
+                else if(hi - lo > occludeHi[i] - occludeLo[i])
+                {
+                    occludeLo[i] = lo;
+                    occludeHi[i] = hi;
+                }
+                occludeCover[i] = occludeHi[i] - occludeLo[i];
+            }
 
             if(occludeCover[i] >= FRACUNIT - FRACUNIT / 32)
                 occludeBuffer[i] = 1; // anything falling on this point will be occluded

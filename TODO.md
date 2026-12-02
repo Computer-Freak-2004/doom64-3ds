@@ -1,8 +1,15 @@
 # TODO list
 
+## Plan
+- 0.9 (feature complete): rotating lights, optional stereoscopic 3D, gyro aiming, wadgen fix + data
+  docs, README (what Doom 64 is, own data needed). Then play the whole game once and look for bugs.
+- 1.0 (target 24.12.): bugfixes only, code cleanup, version number, and as the very last step
+  icon/banner and the CIA build.
+- Not planned for 0.9: more options (circle pad sensitivity/deadzone) unless they come for free.
+
 ## Rendering
-- Rotating lights are missing: in level 1, in the last room, the lights rotate in a circle in
-  Doom64EX (PC). In the DS port, and therefore on the 3DS, they stay static. Probably a feature of
+- Rotating lights are missing (0.9, needs a save and a PC/Nightdive video): in level 1, in the last
+  room, the lights rotate in a circle in Doom64EX (PC). In the DS port, and therefore on the 3DS, they stay static. Probably a feature of
   the newer Doom64EX that the DS port never got. Find out how Doom64EX does it (animated light
   sprites, texture or light effect?) and whether it can be added; check other levels for the same.
 
@@ -31,23 +38,27 @@
 - Comments: see "Code cleanup" (short for simple things, detailed for complex things).
 
 ## Options / features
-- More options in the settings menu.
-- Optional stereoscopic 3D (must be switchable). Performance should be enough now: the second eye
-  only needs another draw with a shifted camera matrix.
+- Optional stereoscopic 3D (0.9, must be switchable, e.g. in the Display menu). Performance should
+  be enough now: the second eye only needs another draw of the 3D passes with a shifted camera
+  (citro3d `Mtx_PerspStereoTilt` with the slider value) into a second render target
+  (`GFX_TOP`, `GFX_RIGHT`), plus `gfxSet3D()`. HUD and menu stay at screen depth (no parallax).
+  Open: sky and fire sky have no depth of their own, the right distance for the zero-parallax
+  plane, memory for the third render target on the Old 3DS (create it only when switched on).
+- More options in the settings menu (later, e.g. circle pad sensitivity and deadzone).
 
 ## Input
-- Gyro aiming (optional, switchable, with sensitivity setting; test on New and Old 3DS).
+- Gyro aiming (0.9; optional, switchable, with sensitivity setting; test on New and Old 3DS).
 
 ## Release (target: version 1.0, tentatively 24.12.)
-- Version numbers: the current state is 0.7, the release is 1.0. Show the version in the log and on
+- Version numbers: the current state is 0.8, the release is 1.0. Show the version in the log and on
   the title/menu screen; keep it in one place (Makefile/header) so the 3DSX, CIA and README agree.
-- CIA build (important, but not needed for testing): add `bannertool`/`makerom` steps to the
-  Makefile, keep 3DSX as the main test target.
-- Icon (SMDH) and banner for 3DSX/CIA: provided by the project owner.
+- README for release: data instructions (WAD, SoundFont), what Doom 64 is and that your own data is
+  needed, AI disclosure, GPL note, changelog (the data part belongs to 0.9, see wadgen).
 - Set the FPS counter to off by default (`m_showfps` in `m_main.c`).
-- README for release: data instructions (WAD, SoundFont), AI disclosure, GPL note, changelog.
+- Last step of 1.0: icon (SMDH) and banner, provided by the project owner, and the CIA build
+  (`bannertool`/`makerom` steps in the Makefile; 3DSX stays the main test target).
 
-## wadgen (data extraction)
+## wadgen (data extraction, 0.9)
 - The samples of presets 12 and 18 of the generated SoundFont have a negative DC offset (found in
   level 14: 8-12 voices add up to more than full scale). The music code removes it with a high-pass
   filter, so this is optional: remove the offset from the samples in wadgen, which also avoids the

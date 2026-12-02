@@ -24,6 +24,8 @@ extern fixed_t      viewcos[2];
 extern int          frametic;
 extern byte         occludeBuffer[SCREENWIDTH];
 extern fixed_t      occludeCover[SCREENWIDTH];
+extern fixed_t      occludeLo[SCREENWIDTH];
+extern fixed_t      occludeHi[SCREENWIDTH];
 
 extern int          numvertexes;
 extern vertex_t     *vertexes;
