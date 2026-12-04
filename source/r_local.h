@@ -22,10 +22,9 @@ extern angle_t      viewangleoffset;
 extern fixed_t      viewsin[2];
 extern fixed_t      viewcos[2];
 extern int          frametic;
-extern byte         occludeBuffer[SCREENWIDTH];
-extern fixed_t      occludeCover[SCREENWIDTH];
-extern fixed_t      occludeLo[SCREENWIDTH];
-extern fixed_t      occludeHi[SCREENWIDTH];
+extern byte         occludeBuffer[2][SCREENWIDTH];
+extern uint32_t     occludeMask[2][SCREENWIDTH];
+extern fixed_t      r_stereo_eye;       // stereoscopic 3D: sideways shift of each eye, 0 = off
 
 extern int          numvertexes;
 extern vertex_t     *vertexes;

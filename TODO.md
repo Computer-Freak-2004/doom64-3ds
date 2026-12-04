@@ -1,7 +1,7 @@
 # TODO list
 
 ## Plan
-- 0.9 (feature complete): rotating lights, optional stereoscopic 3D, gyro aiming, wadgen fix + data
+- 0.9 (feature complete): rotating lights, gyro aiming, wadgen fix + data
   docs, README (what Doom 64 is, own data needed). Then play the whole game once and look for bugs.
 - 1.0 (target 24.12.): bugfixes only, code cleanup, version number, and as the very last step
   icon/banner and the CIA build.
@@ -35,16 +35,9 @@
   not as chains of constants and calculations. Coordinates are easy to picture, derived values are not.
 - Use a named constant only if the value appears in several places or its meaning is not clear from
   the call.
+- Readable variable names, also for short-lived ones (`eye_shift`, not `es`). Rename the short names
+  in every file that is changed anyway (old DS port code stays as it is otherwise).
 - Comments: see "Code cleanup" (short for simple things, detailed for complex things).
-
-## Options / features
-- Optional stereoscopic 3D (0.9, must be switchable, e.g. in the Display menu). Performance should
-  be enough now: the second eye only needs another draw of the 3D passes with a shifted camera
-  (citro3d `Mtx_PerspStereoTilt` with the slider value) into a second render target
-  (`GFX_TOP`, `GFX_RIGHT`), plus `gfxSet3D()`. HUD and menu stay at screen depth (no parallax).
-  Open: sky and fire sky have no depth of their own, the right distance for the zero-parallax
-  plane, memory for the third render target on the Old 3DS (create it only when switched on).
-- More options in the settings menu (later, e.g. circle pad sensitivity and deadzone).
 
 ## Input
 - Gyro aiming (0.9; optional, switchable, with sensitivity setting; test on New and Old 3DS).

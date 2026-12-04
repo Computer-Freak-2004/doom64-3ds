@@ -15,7 +15,7 @@ I compile it in WSL with devkitpro and give test results with logs, screenshots 
 
 ## Data
 
-The game needs the DS-format `DOOM64.WAD`, which is not included. You can generate it from your own copy of the **US version of the Doom 64 N64 ROM** with the tool in `wadgen/` (Windows build in `wadgen/msvc6/bin`; the `Content` folder must be next to the exe). Place the result here:
+The game needs the DS-format `DOOM64.WAD`. You can generate it from your own copy of the **US version of the Doom 64 N64 ROM** with the tool in `wadgen/` (Windows build in `wadgen/msvc6/bin`; the `Content` folder must be next to the exe). Place the result here:
 
     sdmc:/3ds/doom64/DOOM64.WAD
 
@@ -49,7 +49,7 @@ No game data from Doom 64 is included in this repository.
 |---|---|
 | Circle Pad | Forward/back, strafe (*Pad Mode: Turn*: forward/back, turn) |
 | C-Stick (New 3DS) | Turn |
-| D-Pad left/right | Turn, up/down forward/back |
+| D-Pad left/right | Turn (*Pad Mode: Turn*: strafe), up/down forward/back |
 | R / ZR | Fire |
 | A | Use |
 | L / ZL | Run (*Options > Controls*: toggle (default) or hold) |
@@ -146,6 +146,11 @@ Debugging:
     but the picture may tear)
   - *Options > Display > FPS Limit*: 30, 40, 50, 60 (default) or Off (no limit). With VSync on only
     30 and 60 can be selected (the frame always starts at the vblank)
+- Stereoscopic 3D:
+  - Switched on and off by the 3D slider of the console
+  - The 3D scene is drawn twice (once per eye); HUD, menu and sky stay at screen depth.
+    Costs frame time, mostly on the Old 3DS
+  - The culling has one occlusion table per eye, so nothing is missing in one eye
 - Bottom screen map:
   - Lines are drawn by the GPU as thin rectangles
   - Vertices are rebuilt every second tic (15 Hz), in the lighter frame after the tic

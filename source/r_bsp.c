@@ -43,14 +43,21 @@ static dboolean NOINLINE R_CheckBBox(fixed_t* bspcoord)
 {
     fixed_t     cx[4];
     fixed_t     cy[4];
-    int64_t     lo = 0;
-    int64_t     hi = 0;
+    int64_t     lo[2] = {0, 0};
+    int64_t     hi[2] = {0, 0};
     int         any = 0;
+    int         eye;
+    int         num_eyes;
+    fixed_t     eye_offset[2];
     int         i;
-    int         left;
-    int         right;
     fixed_t     cos = dcos(viewangle);
     fixed_t     sin = dsin(viewangle);
+    fixed_t     eye_shift = FixedMul(r_stereo_eye, r_clipscale);   // shift of each eye (3D), 0 = off
+
+    // 3D: every eye has its own occlusion table, 2D only uses the first
+    num_eyes = eye_shift ? 2 : 1;
+    eye_offset[0] = eye_shift ? -eye_shift : 0;
+    eye_offset[1] = eye_shift;
 
     // viewer inside the box
     if(viewx > bspcoord[BOXLEFT] && viewx < bspcoord[BOXRIGHT] &&
@@ -97,16 +104,22 @@ static dboolean NOINLINE R_CheckBBox(fixed_t* bspcoord)
 
         for(k = 0; k < 2; k++)
         {
-            int64_t f = (int64_t)FixedDiv(k ? bx : ax, k ? by : ay) * CLIPSPACE;
+            fixed_t ex = k ? bx : ax;
+            fixed_t ey = k ? by : ay;
 
-            if(!any)
-                lo = hi = f;
-            else
+            for(eye = 0; eye < num_eyes; eye++)
             {
-                if(f < lo)
-                    lo = f;
-                if(f > hi)
-                    hi = f;
+                int64_t f = (int64_t)FixedDiv(ex - eye_offset[eye], ey) * CLIPSPACE;
+
+                if(!any)
+                    lo[eye] = hi[eye] = f;
+                else
+                {
+                    if(f < lo[eye])
+                        lo[eye] = f;
+                    if(f > hi[eye])
+                        hi[eye] = f;
+                }
             }
             any = 1;
         }
@@ -115,22 +128,21 @@ static dboolean NOINLINE R_CheckBBox(fixed_t* bspcoord)
     if(!any)
         return false;       // completely behind the near plane
 
-    left = (int)(lo >> 16) + CLIPSPACE;
-    right = (int)((hi + FRACUNIT - 1) >> 16) + CLIPSPACE;
+    for(eye = 0; eye < num_eyes; eye++)
+    {
+        int left = (int)(lo[eye] >> 16) + CLIPSPACE;
+        int right = (int)((hi[eye] + FRACUNIT - 1) >> 16) + CLIPSPACE;
+        const byte* eye_occlude = occludeBuffer[eye];
 
-    if(left < 0)
-        left = 0;
-    if(right > SCREENWIDTH)
-        right = SCREENWIDTH;
-    if(!(left < right))
-        return false;       // completely outside of the view
+        if(left < 0)
+            left = 0;
+        if(right > SCREENWIDTH)
+            right = SCREENWIDTH;
 
-    for(i = left; i < right; i++)
-        if(!occludeBuffer[i])
-            break;
-
-    if(i < right)
-        return true;        // part of it is visible
+        for(i = left; i < right; i++)
+            if(!eye_occlude[i])
+                return true;    // part of it is visible for this eye
+    }
 
     return false;
 }
@@ -151,17 +163,19 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
     fixed_t x2;
     fixed_t y1;
     fixed_t y2;
-    fixed_t left;
-    fixed_t right;
-    fixed_t leftfrac;
-    fixed_t rightfrac;
-    int i;
-    byte bit;
+    fixed_t left_frac[2];
+    fixed_t right_frac[2];
+    int eye;
+    int num_eyes;
+    fixed_t eye_offset[2];
     dboolean occluded;
-    byte *occlude;
     fixed_t cos;
     fixed_t sin;
+    fixed_t eye_shift = FixedMul(r_stereo_eye, r_clipscale);   // shift of each eye (3D), 0 = off
     
+    num_eyes = eye_shift ? 2 : 1;      // 3D: one occlusion table per eye
+    eye_offset[0] = eye_shift ? -eye_shift : 0;
+    eye_offset[1] = eye_shift;
     occluded = true;
     v1 = seg->v1;
     v2 = seg->v2;
@@ -200,11 +214,11 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
     y2 = v2->dy;
     
     // check if viewing backside of seg
-    if(x1 < -y1 && x2 < -y2)
+    if(x1 < -y1 - eye_shift && x2 < -y2 - eye_shift)
         return false;
     
     // check if viewing backside of seg
-    if(y1 < x1 && y2 < x2)
+    if(y1 < x1 - eye_shift && y2 < x2 - eye_shift)
         return false;
 
     // check if clipping the near plane
@@ -214,8 +228,17 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
     // Back face or zero length: the sign of the cross product of the two
     // vertices, calculated with the full fractional precision (64 bit) instead
     // of whole map units, which is more exact for walls seen almost edge-on.
-    if(((int64_t)x2 * y1 - (int64_t)x1 * y2) <= 0)
-        return false;
+    // With 3D, an almost edge-on face can be seen by one of the eyes: the cross product for
+    // an eye shifted by eye_shift changes by eye_shift * (y1 - y2).
+    {
+        int64_t dy = (int64_t)y1 - y2;
+
+        if(dy < 0)
+            dy = -dy;
+
+        if(((int64_t)x2 * y1 - (int64_t)x1 * y2) + (int64_t)eye_shift * dy <= 0)
+            return false;
+    }
 
     
     if(y1 < CLIP_NEAR_Z)	// drag left side over if needed
@@ -233,45 +256,43 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
         y2 = CLIP_NEAR_Z;
     }
     
-    // Project v1 and v2 to screen columns, keeping the fractional part
-    // (clamped, so that walls seen almost edge-on cannot overflow).
-    // To test visibility, the range is rounded outward (left down, right up),
-    // so a column that is only partly covered still counts as visible.
+    // Project v1 and v2 to screen columns, keeping the fractional part (clamped, so that
+    // walls seen almost edge-on cannot overflow). With 3D every eye has its own table
+    // (the same wall seen from a point shifted to the side), so a wall only hides what it
+    // really hides for that eye. To test visibility the range is rounded outward.
     {
-        int64_t lf = (int64_t)FixedDiv(x1, y1) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
-        int64_t rf = (int64_t)FixedDiv(x2, y2) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
         int64_t lim = (int64_t)4096 * FRACUNIT;
 
-        leftfrac = (fixed_t)(lf < -lim ? -lim : lf > lim ? lim : lf);
-        rightfrac = (fixed_t)(rf < -lim ? -lim : rf > lim ? lim : rf);
+        for(eye = 0; eye < num_eyes; eye++)
+        {
+            int64_t lf = (int64_t)FixedDiv(x1 - eye_offset[eye], y1) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
+            int64_t rf = (int64_t)FixedDiv(x2 - eye_offset[eye], y2) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
+
+            left_frac[eye] = (fixed_t)(lf < -lim ? -lim : lf > lim ? lim : lf);
+            right_frac[eye] = (fixed_t)(rf < -lim ? -lim : rf > lim ? lim : rf);
+        }
     }
 
-    left = F2INT(leftfrac);
-    right = F2INT(rightfrac + FRACUNIT - 1);
-
-    // clamp left
-    if(left < 0)
-        left = 0;
-    
-    // clamp right
-    if(right > SCREENWIDTH)
-        right = SCREENWIDTH;
-    
-    if(left == right)
-        return false; // everything is off-screen
-    
-    // set occlusion table
-    occlude = occludeBuffer + left;
-    
-    i = left;
-    if(left < right)
+    for(eye = 0; eye < num_eyes; eye++)
     {
-        do
+        int left = F2INT(left_frac[eye]) - (eye_shift ? 1 : 0);
+        int right = F2INT(right_frac[eye] + FRACUNIT - 1) + (eye_shift ? 1 : 0);
+        const byte* occlude;
+        int i;
+
+        if(left < 0)
+            left = 0;
+        if(right > SCREENWIDTH)
+            right = SCREENWIDTH;
+
+        if(left >= right)
+            continue; // off-screen for this eye
+
+        occlude = occludeBuffer[eye] + left;
+
+        for(i = left; i < right; i++)
         {
-            i++;
-            bit = *occlude;
-            occlude++;
-            if(!(bit < 1))
+            if(*occlude++)
                 continue; // touching occluded point
 
             occluded = false; // part of seg is visible
@@ -282,12 +303,11 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
             seg->linedef->validcount = validcount;
             seg->linedef->flags |= ML_MAPPED; // flag as visible in automap
             break;
-            
-        } while(i != right);
-        
-        if(occluded == true)
-            return false; // completly behind something
+        }
     }
+
+    if(occluded == true)
+        return false; // completly behind something
     
     // don't add to occlusion table if line is flagged as masking or non-occluding
     if(seg->linedef->flags & (ML_DRAWMIDTEXTURE|ML_DONTOCCLUDE))
@@ -327,19 +347,16 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
         }
     }
     
-    // sanity check
-    if(!(left < right))
-        return false;
     
-    // Mark the seg into the occlusion table. A column only counts as occluded
-    // when it is (nearly) completely covered. The covered parts of the walls
-    // are added up per column, so a column that is shared by two neighbouring
-    // pieces of the same wall is closed too. (Without this, every joint between
-    // two segs left a one column gap, and everything behind the wall showed
-    // through the gaps.)
+    // Mark the seg into the occlusion table of every eye. A column only counts as occluded
+    // when it is (nearly) completely covered; each column has 32 sub-slots.
+    for(eye = 0; eye < num_eyes; eye++)
     {
+        fixed_t leftfrac = left_frac[eye];
+        fixed_t rightfrac = right_frac[eye];
         int first = F2INT(leftfrac);
         int last = F2INT(rightfrac + FRACUNIT - 1);
+        int i;
 
         if(first < 0)
             first = 0;
@@ -358,35 +375,25 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
 
             if(hi > lo)
             {
-                // union of covered intervals (overlapping faces of the same
-                // pillar must not be counted twice)
-                fixed_t eps = FRACUNIT / 64;
+                // A slot counts as covered when its centre lies inside the wall, so two walls
+                // meeting at one point cover every slot exactly once, overlaps cost nothing and
+                // the order of the segs does not matter.
+                int c0 = (int)(((int64_t)(lo - i * FRACUNIT) * 64) >> 16) >> 1;
+                int c1 = (int)(((int64_t)(hi - i * FRACUNIT) * 64) >> 16) >> 1;
 
-                if(occludeHi[i] <= occludeLo[i])
-                {
-                    occludeLo[i] = lo;
-                    occludeHi[i] = hi;
-                }
-                else if(lo <= occludeHi[i] + eps && hi >= occludeLo[i] - eps)
-                {
-                    if(lo < occludeLo[i])
-                        occludeLo[i] = lo;
-                    if(hi > occludeHi[i])
-                        occludeHi[i] = hi;
-                }
-                else if(hi - lo > occludeHi[i] - occludeLo[i])
-                {
-                    occludeLo[i] = lo;
-                    occludeHi[i] = hi;
-                }
-                occludeCover[i] = occludeHi[i] - occludeLo[i];
+                if(c0 < 0)
+                    c0 = 0;
+                if(c1 > 32)
+                    c1 = 32;
+                if(c1 > c0)
+                    occludeMask[eye][i] |= (uint32_t)((((uint64_t)1 << c1) - 1) & ~(((uint64_t)1 << c0) - 1));
             }
 
-            if(occludeCover[i] >= FRACUNIT - FRACUNIT / 32)
-                occludeBuffer[i] = 1; // anything falling on this point will be occluded
+            if(__builtin_popcount(occludeMask[eye][i]) >= 31)   // at most 1/32 of the column open
+                occludeBuffer[eye][i] = 1; // anything falling on this point will be occluded
         }
     }
-    
+
     return true;
 }
 

@@ -55,7 +55,7 @@ int m_showstatusbar = 1;
 int m_turnspeed = 24;           // factor = m_turnspeed / 8 (24 = 3x)
 int m_runtoggle = 1;            // 0 = hold the run button, 1 = it toggles
 int m_padturn = 0;              // Circle Pad: 0 = forward/back and strafe, 1 = forward/back and turn
-int m_showfps = 1;
+int m_showfps = 0;
 int m_vsync = 0;                // 0 = On, 1 = Off (see GX_EndFrame)
 int m_fpslimit = 3;             // 0..4 = 30, 40, 50, 60 fps, no limit (see GX_EndFrame)
 
@@ -194,7 +194,7 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "sfxvol",      &m_sfxvol,       26, M_SLIDERMAX },
     { "messages",    &m_showmessages,  1, 1 },
     { "statusbar",   &m_showstatusbar, 1, 1 },
-    { "fps",         &m_showfps,       1, 1 },
+    { "fps",         &m_showfps,       0, 1 },
     { "turnspeed",   &m_turnspeed,    24, M_SLIDERMAX },
     { "runtoggle",   &m_runtoggle,     1, 1 },
     { "padturn",     &m_padturn,       0, 1 },

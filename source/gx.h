@@ -101,6 +101,7 @@ enum
 
 void        GX_Init(void);
 void        GX_Shutdown(void);
+int         GX_StereoEye(void);     // sideways shift of each eye (fixed point), 0 = 3D off
 
 void        GX_BeginFrame(void);
 void        GX_EndFrame(void);

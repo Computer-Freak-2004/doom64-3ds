@@ -69,6 +69,8 @@ typedef struct
     u8          hud;            // 1 = 2D pass without scaling (HUD, weapon)
     u8          kind;           // 0 = 3D, 1 = 2D (virtual 256x192), 2 = sky plane
     C3D_Mtx     mtx;
+    C3D_Mtx     view;           // 3D pass: view matrix and field of view (for the second eye)
+    float       fovy;
     float       ox, oy, sc;     // mapping virtual 256x192 -> target pixels
     float       w, h;           // target size
 } gxpass_t;
@@ -85,6 +87,7 @@ int     gx_prev_batches = 0;
 unsigned long long gx_tk[4];     // ticks: flush, FrameBegin (wait time), draw commands, FrameEnd
 
 static C3D_RenderTarget*    tgt_top = NULL;
+static C3D_RenderTarget*    tgt_top_r = NULL;       // right eye, only created when 3D is switched on
 static C3D_RenderTarget*    tgt_bot = NULL;
 
 static DVLB_s*              vsh_dvlb = NULL;
@@ -381,6 +384,9 @@ void GX_Begin3D(fixed_t x, fixed_t y, fixed_t z, unsigned yaw, unsigned pitch)
         (float)GX_TOP_W / (float)GX_TOP_H, GX_NEAR, GX_FAR, false);
 
     Mtx_Multiply(&pass->mtx, &proj, &view);
+
+    pass->view = view;
+    pass->fovy = fov_y;
 }
 
 // Cloud plane: perspective without camera (coordinates in GL space, 1 unit = 1024)
@@ -1129,7 +1135,17 @@ static void SortRuns(int n)
     }
 }
 
-static void DrawTarget(C3D_RenderTarget* target, int id)
+// Stereoscopic 3D: eye = -1 (left), +1 (right), 0 = normal. Only the 3D scene gets a
+// parallax (shifted camera, zero parallax at GX_STEREO_SCREEN); the HUD, the menu and the
+// sky stay at screen depth.
+#define GX_STEREO_IOD_MAP       2.5f                // eye distance at full slider (map units)
+#define GX_STEREO_SCREEN_MAP    80.0f               // distance with zero parallax (map units)
+#define GX_STEREO_IOD           (GX_STEREO_IOD_MAP / 1024.0f)
+#define GX_STEREO_SCREEN        (GX_STEREO_SCREEN_MAP / 1024.0f)
+
+static float stereo_slider = 0.0f;
+
+static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
 {
     int pi, phase, ri, n, k;
 
@@ -1143,7 +1159,18 @@ static void DrawTarget(C3D_RenderTarget* target, int id)
         if(p->target != id)
             continue;
 
-        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &p->mtx);
+        if(eye != 0 && p->is3d && p->kind == 0)
+        {
+            C3D_Mtx proj, eyemtx;
+
+            Mtx_PerspStereoTilt(&proj, C3D_AngleFromDegrees(p->fovy),
+                (float)GX_TOP_W / (float)GX_TOP_H, GX_NEAR, GX_FAR,
+                (float)eye * stereo_slider * GX_STEREO_IOD, GX_STEREO_SCREEN, false);
+            Mtx_Multiply(&eyemtx, &proj, &p->view);
+            C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &eyemtx);
+        }
+        else
+            C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &p->mtx);
 
         for(phase = 0; phase < 2; phase++)
         {
@@ -1230,9 +1257,55 @@ void GX_BeginFrame(void)
     fog_on = 0;
 }
 
+// Stereoscopic 3D is active when the 3D slider of the console is up. The right eye target is created at the first use (it needs VRAM, so it
+// costs nothing as long as 3D stays off); if that fails, 3D stays off.
+static int UpdateStereo(void)
+{
+    static int on = 0;
+    static int failed = 0;      // no memory for the second target: 3D stays off
+    float slider = osGet3DSliderState();
+    int want = (slider > 0.02f && !failed) ? 1 : 0;      // only the 3D slider decides
+
+    if(want && !tgt_top_r)
+    {
+        tgt_top_r = C3D_RenderTargetCreate(GX_TOP_H, GX_TOP_W, GPU_RB_RGBA8, GPU_RB_DEPTH24_STENCIL8);
+
+        if(tgt_top_r)
+            C3D_RenderTargetSetOutput(tgt_top_r, GFX_TOP, GFX_RIGHT, DISPLAY_TRANSFER_FLAGS);
+        else
+        {
+            I_Log("GX: no memory for the second 3D target, 3D stays off");
+            failed = 1;
+            want = 0;
+        }
+    }
+
+    if(want != on)
+    {
+        gfxSet3D(want ? true : false);
+        on = want;
+    }
+
+    stereo_slider = slider;
+    return want;
+}
+
+// How far each eye is shifted sideways (fixed point map units), 0 when 3D is off. The BSP
+// culling of the renderer uses it to keep what only one of the two eyes can see.
+int GX_StereoEye(void)
+{
+    float slider = osGet3DSliderState();
+
+    if(slider <= 0.02f)
+        return 0;
+
+    return (int)(slider * (GX_STEREO_IOD_MAP * 0.5f) * 65536.0f) + 1;
+}
+
 void GX_EndFrame(void)
 {
     unsigned long long tk0, tk1, tk2, tk3, tk4;
+    int stereo;
 
     gx_stat_verts = vcount;
 
@@ -1264,6 +1337,7 @@ void GX_EndFrame(void)
 
     // VSync (Display menu): on = the frame starts at the vblank (even frame times),
     // off = no waiting (can be faster in heavy scenes, but the picture may tear)
+    stereo = UpdateStereo();
     C3D_FrameBegin(m_vsync == 0 ? C3D_FRAME_SYNCDRAW : 0);
     frame_start = svcGetSystemTick();
     // few new textures: copies go into this frame's GX queue
@@ -1280,8 +1354,17 @@ void GX_EndFrame(void)
     C3D_RenderTargetClear(tgt_bot, C3D_CLEAR_ALL, 0x000000FF, 0);
 
     vmerge = vcount;
-    DrawTarget(tgt_top, 0);
-    DrawTarget(tgt_bot, 1);
+
+    if(stereo)
+    {
+        C3D_RenderTargetClear(tgt_top_r, C3D_CLEAR_ALL, clear_color, 0);
+        DrawTarget(tgt_top, 0, -1);
+        DrawTarget(tgt_top_r, 0, 1);
+    }
+    else
+        DrawTarget(tgt_top, 0, 0);
+
+    DrawTarget(tgt_bot, 1, 0);
 
     // the merged vertices were written after the first flush
     GSPGPU_FlushDataCache(&vbuf[vcount], (u32)(vmerge - vcount) * sizeof(gxvtx_t));
@@ -1344,6 +1427,12 @@ void GX_Init(void)
 void GX_Shutdown(void)
 {
     GXTex_Shutdown();
+
+    if(tgt_top_r)
+    {
+        C3D_RenderTargetDelete(tgt_top_r);
+        tgt_top_r = NULL;
+    }
 
     if(vbuf_base)
     {

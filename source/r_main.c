@@ -21,10 +21,9 @@ fixed_t         viewsin[2];
 fixed_t         viewcos[2];
 int             frametic = 0;
 int             r_newtic = 1;
-byte            occludeBuffer[SCREENWIDTH];
-fixed_t         occludeLo[SCREENWIDTH];
-fixed_t         occludeHi[SCREENWIDTH];
-fixed_t         occludeCover[SCREENWIDTH];     // covered part of each column (FRACUNIT = full)
+byte            occludeBuffer[2][SCREENWIDTH];  // per eye (2D only uses [0])
+uint32_t        occludeMask[2][SCREENWIDTH];      // covered sub-slots (32) of each column
+fixed_t         r_stereo_eye = 0;
 
 // sprite info globals
 spritedef_t     *spriteinfo;
@@ -209,10 +208,12 @@ static void R_RenderView(player_t* player)
     nextssect = ssectlist;
     vissprite = visspritelist;
 
-    memset(occludeBuffer, 0, SCREENWIDTH);
-    memset(occludeCover, 0, sizeof(occludeCover));
-    memset(occludeLo, 0, sizeof(occludeLo));
-    memset(occludeHi, 0, sizeof(occludeHi));
+    // Stereoscopic 3D: r_stereo_eye is the shift of each eye; the culling has one occlusion
+    // table per eye and keeps what at least one of the eyes can see
+    r_stereo_eye = GX_StereoEye();
+
+    memset(occludeBuffer, 0, sizeof(occludeBuffer));
+    memset(occludeMask, 0, sizeof(occludeMask));
     skyvisible = false;
 
     if(devparm)

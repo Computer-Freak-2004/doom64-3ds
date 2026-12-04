@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Display
+  - Stereoscopic 3D, switched on and off with the 3D slider of the console
+
 ## v0.8 - Save states, menu rework, error handling
 
 - Bugfixes
