@@ -4,8 +4,8 @@ Based on [svkaiser/doom64DS](https://github.com/svkaiser/doom64DS) by Samuel Vil
 The renderer was converted from the DS's direct GPU registers to the PICA200 (citro3d).
 
 **Status:** runs on a New 3DS and in Azahar at a constant 60 fps, and on an Old 3DS at 60 fps almost
-everywhere (30 fps or more in the heaviest scenes), including music, saved settings, save games and
-touch controls. Known issues and plans: see `TODO.md`.
+everywhere (30 fps in the heaviest scenes, 30-60 fps with 3D), including music, saved settings, save
+games, touch controls, stereoscopic 3D and gyro aiming. Known issues and plans: see `TODO.md`.
 
 ## How this was made
 
@@ -49,7 +49,7 @@ No game data from Doom 64 is included in this repository.
 |---|---|
 | Circle Pad | Forward/back, strafe (*Pad Mode: Turn*: forward/back, turn) |
 | C-Stick (New 3DS) | Turn |
-| D-Pad left/right | Turn (*Pad Mode: Turn*: strafe), up/down forward/back |
+| D-Pad | Forward/back, turn (*Pad Mode: Turn*: forward/back, strafe) |
 | R / ZR | Fire |
 | A | Use |
 | L / ZL | Run (*Options > Controls*: toggle (default) or hold) |
@@ -61,12 +61,12 @@ No game data from Doom 64 is included in this repository.
 | Touch screen: `M` | Map on/off |
 | Start | Menu |
 
-Fire, use, run, next/previous weapon and map zoom can be reassigned in *Options > Controls*:
+Fire, use, run, next/previous weapon, map zoom and the gyro button can be reassigned in *Options > Controls > Remap Buttons*:
 
 - two buttons per action; a button can only belong to one action
 - Left/Right picks the button, A assigns (then press the new button), X clears
 - *Pad Mode* sets what the Circle Pad does left/right: strafe (default) or turn (for the Old 3DS, which has no C-Stick)
-- *Default* restores the table above; D-Pad, Start and touch are fixed
+- *Gyro Aim*: turning the console turns the view while the gyro button (default B) is held. A switches it on and off, Left/Right sets the strength. Without a gyro button it is always on
 
 ## Save games
 
@@ -114,6 +114,9 @@ Debugging:
   - Drawn in pieces of at most one texture width (texture repeat in 2D passes did not work reliably)
   - Scroll offset comes from the view angle, with the correct sign -> the sky scrolls with the view
 - Without a sky (e.g. level 21) none is drawn
+- Differences from the DS version:
+  - The DS's 1/16 shift of the 3D scene to the left was not adopted
+  - 60 fps: logic at 30 Hz/tics, frames interpolated (`source/r_interp.c`) at up to 60 Hz
 
 ### WAD Loading
 
@@ -197,11 +200,6 @@ The text itself costs time (about 7 fps on an Old 3DS in heavy scenes): measure 
   - Sync is idle time: at 60 fps a frame has 16.7 ms, so a large Sync means there is headroom
 - **Music:** render time per audio buffer (average, worst case of the last second) against the budget of 31 ms, and the number of voices playing
   - If the worst case gets close to 31 ms, the music will stutter
-
-### Other differences from the DS version
-
-- The DS's 1/16 shift of the 3D scene to the left was not adopted.
-- 60 fps: logic at 30 Hz/tics, frames interpolated (`source/r_interp.c`) at up to 60 Hz
 
 ## License
 

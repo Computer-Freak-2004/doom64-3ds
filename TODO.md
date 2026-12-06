@@ -1,7 +1,7 @@
 # TODO list
 
 ## Plan
-- 0.9 (feature complete): rotating lights, gyro aiming, wadgen fix + data
+- 0.9 (feature complete): rotating lights, wadgen fix + data
   docs, README (what Doom 64 is, own data needed). Then play the whole game once and look for bugs.
 - 1.0 (target 24.12.): bugfixes only, code cleanup, version number, and as the very last step
   icon/banner and the CIA build.
@@ -38,9 +38,6 @@
 - Readable variable names, also for short-lived ones (`eye_shift`, not `es`). Rename the short names
   in every file that is changed anyway (old DS port code stays as it is otherwise).
 - Comments: see "Code cleanup" (short for simple things, detailed for complex things).
-
-## Input
-- Gyro aiming (0.9; optional, switchable, with sensitivity setting; test on New and Old 3DS).
 
 ## Release (target: version 1.0, tentatively 24.12.)
 - Version numbers: the current state is 0.8, the release is 1.0. Show the version in the log and on

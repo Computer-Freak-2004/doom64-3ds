@@ -127,6 +127,7 @@ typedef struct
     float   look_x;     // C-Stick     (turn)
     float   look_y;
     float   touch_x;    // touch screen: pixels dragged to the right since the last tic (turn)
+    float   gyro_x;     // gyro: degrees turned to the left since the last tic (used up by G_BuildTiccmd)
 } analog_t;
 
 extern analog_t i_analog;

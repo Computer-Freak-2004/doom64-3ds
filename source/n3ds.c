@@ -9,6 +9,7 @@
 #include <citro3d.h>
 #include <errno.h>
 #include <malloc.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -379,6 +380,95 @@ static float PadAxis(int v)
     return f;
 }
 
+// Gyro aiming (Controls menu: Gyro): turning the console turns the view. The angle is the
+// measured rotation speed times the time since the last call, collected in i_analog.gyro_x
+// until G_BuildTiccmd uses it. The sensor is only switched on while the option is on.
+// Which of the three gyro axes is the vertical one depends on how the console is held, the
+// settings file has `gyroaxis` (0 = x, 1 = y, 2 = z) and `gyroinvert` for that.
+// The gyro button is assigned in Options > Controls > Remap Buttons.
+static void UpdateGyro(void)
+{
+    extern int m_gyro, m_gyrostrength, m_gyroaxis, m_gyroinvert;
+    extern dboolean menuactive;
+    // The strength slider (Controls menu), 0..32: turning speed from low to high
+    static const float gain_low = 4.5f;
+    static const float gain_high = 12.0f;
+    static int enabled = 0;
+    static float dps_coeff = 14.375f;       // raw value per degree per second
+    static float bias = 0.0f;               // rest value of the sensor (dps), follows slowly
+    static u64 last_tick = 0;
+    angularRate rate;
+    float raw, dps, dt;
+    u64 now;
+
+    if(m_gyro == 0)
+    {
+        if(enabled)
+        {
+            HIDUSER_DisableGyroscope();
+            enabled = 0;
+        }
+
+        i_analog.gyro_x = 0.0f;
+        return;
+    }
+
+    if(!enabled)
+    {
+        float coeff = 0.0f;
+
+        if(R_FAILED(HIDUSER_EnableGyroscope()))
+        {
+            m_gyro = 0;
+            return;
+        }
+
+        if(R_SUCCEEDED(HIDUSER_GetGyroscopeRawToDpsCoefficient(&coeff)) && coeff > 1.0f)
+            dps_coeff = coeff;
+
+        enabled = 1;
+        last_tick = 0;
+    }
+
+    now = svcGetSystemTick();
+
+    if(last_tick == 0)
+    {
+        last_tick = now;
+        return;
+    }
+
+    dt = (float)(now - last_tick) / (float)SYSCLOCK_ARM11;
+    last_tick = now;
+
+    if(dt > 0.1f)
+        dt = 0.1f;
+
+    hidGyroRead(&rate);
+    raw = (float)(m_gyroaxis == 1 ? rate.y : (m_gyroaxis == 2 ? rate.z : rate.x));
+    dps = raw / dps_coeff;
+
+    // while the console lies still the value is the rest value: follow it slowly
+    if(fabsf(dps - bias) < 2.0f)
+        bias += (dps - bias) * 0.02f;
+
+    dps -= bias;
+
+    if(fabsf(dps) < 0.4f)
+        dps = 0.0f;
+
+    if(m_gyroinvert)
+        dps = -dps;
+
+    // only collected while playing, and only while the gyro button is held (so the console can
+    // be turned back without turning the view); no button assigned = always
+    if(menuactive || gamestate != GS_LEVEL ||
+        (m_bindmask[ACT_GYRO] && !(ConvertKeys(hidKeysHeld()) & m_bindmask[ACT_GYRO])))
+        i_analog.gyro_x = 0.0f;
+    else
+        i_analog.gyro_x += dps * dt * (gain_low + (gain_high - gain_low) * (float)m_gyrostrength / 32.0f);
+}
+
 void I_StartTic(void)
 {
     u32 keys;
@@ -494,6 +584,8 @@ void I_StartTic(void)
     i_analog.move_y = PadAxis(cp.dy);
     i_analog.look_x = PadAxis(cs.dx);
     i_analog.look_y = PadAxis(cs.dy);
+
+    UpdateGyro();
 
     // Touch screen, only while playing (not in the menu): a touch that starts on a
     // button holds that button (weapons 1-8, map on/off), a touch that starts anywhere

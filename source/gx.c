@@ -1138,8 +1138,8 @@ static void SortRuns(int n)
 // Stereoscopic 3D: eye = -1 (left), +1 (right), 0 = normal. Only the 3D scene gets a
 // parallax (shifted camera, zero parallax at GX_STEREO_SCREEN); the HUD, the menu and the
 // sky stay at screen depth.
-#define GX_STEREO_IOD_MAP       2.5f                // eye distance at full slider (map units)
-#define GX_STEREO_SCREEN_MAP    80.0f               // distance with zero parallax (map units)
+#define GX_STEREO_IOD_MAP       1.7f                // eye distance at full slider (map units)
+#define GX_STEREO_SCREEN_MAP    28.0f               // distance with zero parallax (map units)
 #define GX_STEREO_IOD           (GX_STEREO_IOD_MAP / 1024.0f)
 #define GX_STEREO_SCREEN        (GX_STEREO_SCREEN_MAP / 1024.0f)
 

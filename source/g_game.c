@@ -295,6 +295,23 @@ void G_BuildTiccmd(ticcmd_t* cmd)
 
         cmd->angleturn = (short)((float)cmd->angleturn * ((float)(m_turnspeed < 2 ? 2 : m_turnspeed) / 8.0f));
     }
+
+    // Gyro aiming: the console's own rotation, not scaled by the turn speed (65536 = full circle)
+    {
+        int gyro_turn = (int)(i_analog.gyro_x * (65536.0f / 360.0f));
+
+        i_analog.gyro_x = 0.0f;
+
+        if(gyro_turn > 12000) gyro_turn = 12000;
+        if(gyro_turn < -12000) gyro_turn = -12000;
+
+        gyro_turn += cmd->angleturn;
+
+        if(gyro_turn > 32767) gyro_turn = 32767;
+        if(gyro_turn < -32768) gyro_turn = -32768;
+
+        cmd->angleturn = (short)gyro_turn;
+    }
     
     
     if(forward > MAXPLMOVE)

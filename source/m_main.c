@@ -55,6 +55,10 @@ int m_showstatusbar = 1;
 int m_turnspeed = 24;           // factor = m_turnspeed / 8 (24 = 3x)
 int m_runtoggle = 1;            // 0 = hold the run button, 1 = it toggles
 int m_padturn = 0;              // Circle Pad: 0 = forward/back and strafe, 1 = forward/back and turn
+int m_gyro = 0;                 // gyro aiming: 0 = Off, 1 = On (see n3ds.c)
+int m_gyrostrength = 16;        // gyro aiming strength, slider 0..M_SLIDERMAX: low to high
+int m_gyroaxis = 1;             // only in the settings file: gyro axis for turning, 0 = x, 1 = y, 2 = z
+int m_gyroinvert = 0;           // only in the settings file: 1 = turn the other way
 int m_showfps = 0;
 int m_vsync = 0;                // 0 = On, 1 = Off (see GX_EndFrame)
 int m_fpslimit = 3;             // 0..4 = 30, 40, 50, 60 fps, no limit (see GX_EndFrame)
@@ -78,20 +82,20 @@ static const struct { const char* name; int bit; } m_buttons[M_NUMBUTTONS] =
 };
 
 // the defaults, as indices into m_buttons: fire R/ZR, use A, run L/ZL,
-// next weapon X, previous weapon Y, map zoom Select
+// next weapon X, previous weapon Y, map zoom Select, gyro B
 static const int m_binddefault[NUM_ACTIONS][2] =
 {
-    { 6, 8 }, { 1, 0 }, { 5, 7 }, { 3, 0 }, { 4, 0 }, { 9, 0 }
+    { 6, 8 }, { 1, 0 }, { 5, 7 }, { 3, 0 }, { 4, 0 }, { 9, 0 }, { 2, 0 }
 };
 
 static int m_bind[NUM_ACTIONS][2] =
 {
-    { 6, 8 }, { 1, 0 }, { 5, 7 }, { 3, 0 }, { 4, 0 }, { 9, 0 }
+    { 6, 8 }, { 1, 0 }, { 5, 7 }, { 3, 0 }, { 4, 0 }, { 9, 0 }, { 2, 0 }
 };
 
 int m_bindmask[NUM_ACTIONS] =
 {
-    DKEY_R | DKEY_ZR, DKEY_A, DKEY_L | DKEY_ZL, DKEY_X, DKEY_Y, DKEY_SELECT
+    DKEY_R | DKEY_ZR, DKEY_A, DKEY_L | DKEY_ZL, DKEY_X, DKEY_Y, DKEY_SELECT, DKEY_B
 };
 
 static void M_ResetBindings(void)
@@ -184,7 +188,7 @@ static void M_ApplySettings(void)
 // Saving/loading settings (sdmc:/3ds/doom64/settings.cfg)
 //
 
-#define M_NUMSETTINGS 25
+#define M_NUMSETTINGS 31
 
 static const struct { const char* name; int* var; int def; int max; } m_settings[M_NUMSETTINGS] =
 {
@@ -198,6 +202,10 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "turnspeed",   &m_turnspeed,    24, M_SLIDERMAX },
     { "runtoggle",   &m_runtoggle,     1, 1 },
     { "padturn",     &m_padturn,       0, 1 },
+    { "gyroon",      &m_gyro,          0, 1 },
+    { "gyrostrength", &m_gyrostrength, 16, M_SLIDERMAX },
+    { "gyroaxis",    &m_gyroaxis,      1, 2 },
+    { "gyroinvert",  &m_gyroinvert,    0, 1 },
     { "vsync",       &m_vsync,         0, 1 },
     { "fpslimit",    &m_fpslimit,      3, 4 },
     { "map",         &am_visible,      1, 1 },
@@ -213,6 +221,8 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "prevweap2",   &m_bind[ACT_PREVWEAP][1], 0, M_NUMBUTTONS - 1 },
     { "mapzoom1",    &m_bind[ACT_MAPZOOM][0],  9, M_NUMBUTTONS - 1 },
     { "mapzoom2",    &m_bind[ACT_MAPZOOM][1],  0, M_NUMBUTTONS - 1 },
+    { "gyrobtn1",    &m_bind[ACT_GYRO][0],     2, M_NUMBUTTONS - 1 },
+    { "gyrobtn2",    &m_bind[ACT_GYRO][1],     0, M_NUMBUTTONS - 1 },
 };
 
 static int m_saved[M_NUMSETTINGS];
@@ -341,14 +351,19 @@ enum
     menu_turnspeed,
     menu_runmode,
     menu_padmode,
-    menu_bind_fire,         // the six assignable actions, in the order of ACT_*
+    menu_gyro,
+    menu_remap,
+    menu_ctrldefault,
+    menu_returnctrl,
+    menu_bind_fire,         // the assignable actions, in the order of ACT_*
     menu_bind_use,
     menu_bind_run,
     menu_bind_next,
     menu_bind_prev,
     menu_bind_map,
-    menu_ctrldefault,
-    menu_returnctrl,
+    menu_bind_gyro,
+    menu_binddefault,
+    menu_returnbind,
     menu_skbaby,
     menu_skeasy,
     menu_skmedium,
@@ -374,7 +389,9 @@ enum
 #define MENU_DISPLAY        menu_brightness
 #define MENU_VOLUME         menu_musicvolume
 #define MENU_CONTROLS       menu_turnspeed
-#define NUM_CONTROLS_ITEMS  11
+#define NUM_CONTROLS_ITEMS  7
+#define MENU_BUTTONS        menu_bind_fire
+#define NUM_BUTTONS_ITEMS   9
 #define MENU_SKILL          menu_skbaby
 
 static char m_slotnames[6][24];
@@ -430,14 +447,19 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "Turn Speed", 16, 12 },
     { "Run Mode:", 16, 46 },
     { "Pad Mode:", 16, 61 },
-    { "Fire", 16, 76 },
-    { "Use", 16, 91 },
-    { "Run", 16, 106 },
-    { "Next Weapon", 16, 121 },
-    { "Prev Weapon", 16, 136 },
-    { "Map Zoom", 16, 151 },
-    { "Default", 16, 167 },
-    { "/r Return", 16, 182 },
+    { "Gyro Aim:", 16, 72 },
+    { "Remap Buttons", 16, 98 },
+    { "Default", 16, 128 },
+    { "/r Return", 16, 143 },
+    { "Fire", 16, 28 },
+    { "Use", 16, 43 },
+    { "Run", 16, 58 },
+    { "Next Weapon", 16, 73 },
+    { "Prev Weapon", 16, 88 },
+    { "Map Zoom", 16, 103 },
+    { "Gyro Hold", 16, 118 },
+    { "Default", 16, 140 },
+    { "/r Return", 16, 155 },
     { "Be Gentle!", 70, 64 },
     { "Bring It On!", 70, 82 },
     { "I Own Doom!", 70, 100 },
@@ -670,24 +692,114 @@ static int M_IsBindRow(void)
 {
     int item = m_currentmenu + m_itemOn;
 
-    return m_currentmenu == MENU_CONTROLS && item >= menu_bind_fire && item <= menu_bind_map;
+    return m_currentmenu == MENU_BUTTONS && item >= menu_bind_fire && item <= menu_bind_gyro;
+}
+
+// Width of a text in the big font
+static int M_TextWidth(const char* text)
+{
+    return 2 * (124 - ST_CenterString(text));
 }
 
 static void M_ControlsDrawer(void)
 {
+    static const char* const values[] = { "Toggle", "Hold", "Turn", "Strafe", "On", "Off" };
     int i;
-    int a;
-    int s;
+    int x;
+    int width = 110;        // the slider
+    int valuex = 0;         // the values start here (from the left edge)
+    int valuew = 0;
+    int top;
+    static const int rowy[] = { 0, 36, 54, 72, 116, 144, 162 };   // Gyro is a slider like Turn Speed
 
-    ST_DrawBigFont(-1, -6, MENUFONTRED, "Controls");
+    // All lines start at the same left edge, the whole block is centered like the title
+    for(i = 0; i < m_menuitems; i++)
+    {
+        int text_width = M_TextWidth(menu[i].name);
+
+        if(text_width > width)
+            width = text_width;
+        if(i >= menu_runmode - menu_turnspeed && i <= menu_gyro - menu_turnspeed && text_width + 24 > valuex)
+            valuex = text_width + 24;
+    }
+
+    for(i = 0; i < (int)(sizeof(values) / sizeof(values[0])); i++)
+    {
+        if(M_TextWidth(values[i]) > valuew)
+            valuew = M_TextWidth(values[i]);
+    }
+
+    if(valuex + valuew > width)
+        width = valuex + valuew;
+
+    x = 124 - width / 2;
+
+    // vertically centered as well (the menu area is 256x192): title, then the lines 18 apart like in
+    // the Options menu, with a little more room for the slider and before Remap Buttons/Default
+    top = (192 - (28 + rowy[m_menuitems - 1] + 16)) / 2 - 6;   // a little above the middle
+
+    for(i = 0; i < m_menuitems; i++)
+    {
+        menu[i].x = x;
+        menu[i].y = top + 28 + rowy[i];
+    }
+
+    ST_DrawBigFont(-1, top, MENUFONTRED, "Controls");
     ST_DrawBigFont(menu[0].x, menu[0].y, MENUFONTRED, menu[0].name);
     M_DrawSlider(menu_turnspeed, (m_turnspeed * M_SLIDERMAX) / 32);
 
     for(i = 1; i < m_menuitems; i++)
         ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
 
-    M_DRAWDYNAMICITEM1(menu_runmode, 130, MENUFONTRED, m_runtoggle ? "Toggle" : "Hold");
-    M_DRAWDYNAMICITEM1(menu_padmode, 130, MENUFONTRED, m_padturn ? "Turn" : "Strafe");
+    // gyro: On/Off (A) and the strength as a slider below (Left/Right)
+    M_DrawSlider(menu_gyro, m_gyrostrength);
+    M_DRAWDYNAMICITEM1(menu_gyro, valuex, MENUFONTRED, m_gyro ? "On" : "Off");
+
+    M_DRAWDYNAMICITEM1(menu_runmode, valuex, MENUFONTRED, m_runtoggle ? "Toggle" : "Hold");
+    M_DRAWDYNAMICITEM1(menu_padmode, valuex, MENUFONTRED, m_padturn ? "Turn" : "Strafe");
+
+    M_DRAWSKULL();
+}
+
+//
+// M_ButtonsDrawer
+//
+
+static void M_ButtonsDrawer(void)
+{
+    int i;
+    int a;
+    int s;
+    int x;
+    int col;            // the first button column (from the left edge), the second is 56 further
+    int width = 0;
+    int top;
+    static const int rowy[] = { 0, 18, 36, 54, 72, 90, 108, 134, 152 };
+
+    // All lines start at the same left edge, the whole block is centered like the title
+    for(i = 0; i < m_menuitems; i++)
+    {
+        if(M_TextWidth(menu[i].name) > width)
+            width = M_TextWidth(menu[i].name);
+    }
+
+    col = width + 32;
+    x = 124 - (col + 56 + 16) / 2;
+
+    // vertically centered as well (the menu area is 256x192): title, then the lines 18 apart like in the
+    // Options menu, a little more room before Default
+    top = (192 - (26 + rowy[m_menuitems - 1] + 16)) / 2 - 6;   // a little above the middle (room for the help text below)
+
+    for(i = 0; i < m_menuitems; i++)
+    {
+        menu[i].x = x;
+        menu[i].y = top + 26 + rowy[i];
+    }
+
+    ST_DrawBigFont(-1, top, MENUFONTRED, "Buttons");
+
+    for(i = 0; i < m_menuitems; i++)
+        ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
 
     // the two buttons of each action; the one that is edited is white
     for(a = 0; a < NUM_ACTIONS; a++)
@@ -698,7 +810,7 @@ static void M_ControlsDrawer(void)
         {
             int edited = (m_currentmenu + m_itemOn == row) && s == m_bindslot;
 
-            ST_DrawMessage(menulist[row].x + 160 + (s * 56), menulist[row].y + 4,
+            ST_DrawMessage(x + col + (s * 56), menulist[row].y + 4,
                 edited ? MENUFONTWHITE : MENUFONTRED, "%s",
                 (edited && m_capturing) ? "..." : m_buttons[m_bind[a][s]].name);
         }
@@ -709,6 +821,10 @@ static void M_ControlsDrawer(void)
         ST_DrawMessage(128 - (30 * 4), 204, MENUFONTWHITE, "Press a button (Start: cancel)");
     else if(M_IsBindRow())
         ST_DrawMessage(128 - (37 * 4), 204, MENUFONTWHITE, "A: assign  X: clear  Left/Right: slot");
+
+    // the gyro only turns while its button is held: without a button it is always on
+    if(!m_capturing && m_currentmenu + m_itemOn == menu_bind_gyro)
+        ST_DrawMessage(128 - (35 * 4), 194, MENUFONTWHITE, "No button assigned: gyro always on");
 
     M_DRAWSKULL();
 }
@@ -755,9 +871,18 @@ static void M_VolumeDrawer(void)
 
 static void M_DisplayDrawer(void)
 {
+    static const int rowy[] = { 0, 36, 72, 90, 108, 126, 144, 162 };
     int i;
+    int top;
 
-    ST_DrawBigFont(-1, -6, MENUFONTRED, "Display");
+    // lines 18 apart like in the Options menu (the two sliders need a bit more room), the
+    // block centered vertically like the Controls menu
+    top = (192 - (28 + rowy[m_menuitems - 1] + 16)) / 2 - 6;
+
+    for(i = 0; i < m_menuitems; i++)
+        menu[i].y = top + 28 + rowy[i];
+
+    ST_DrawBigFont(-1, top, MENUFONTRED, "Display");
     ST_DrawBigFont(menu[0].x, menu[0].y, MENUFONTRED, menu[0].name);
     M_DrawSlider(menu_brightness, m_brightness);
     ST_DrawBigFont(menu[1].x, menu[1].y, MENUFONTRED, menu[1].name);
@@ -878,6 +1003,7 @@ void M_Ticker(void)
         case menu_turnspeed:   m_turnspeed = M_Slide(m_turnspeed, dir); break;
         case menu_runmode:     m_runtoggle ^= 1; break;
         case menu_padmode:     m_padturn ^= 1; break;
+        case menu_gyro:        m_gyrostrength = M_Slide(m_gyrostrength, dir); break;
         default: handled = 0; break;
         }
 
@@ -1118,8 +1244,25 @@ void M_Ticker(void)
             m_padturn ^= 1;
             S_StartSound(NULL, sfx_switch2);
             break;
+        case menu_remap:
+            S_StartSound(NULL, sfx_pistol);
+            M_AdvanceMenu(MENU_BUTTONS, NUM_BUTTONS_ITEMS, M_ButtonsDrawer);
+            break;
+        case menu_binddefault:
+            M_ResetBindings();
+            S_StartSound(NULL, sfx_switch2);
+            M_ApplySettings();
+            break;
+        case menu_returnbind:
+            S_StartSound(NULL, sfx_pistol);
+            M_AdvanceMenu(MENU_CONTROLS, NUM_CONTROLS_ITEMS, M_ControlsDrawer);
+            break;
+        case menu_gyro:
+            m_gyro ^= 1;
+            S_StartSound(NULL, sfx_switch2);
+            break;
         case menu_ctrldefault:
-            m_turnspeed = 24; m_runtoggle = 1; m_padturn = 0;
+            m_turnspeed = 24; m_runtoggle = 1; m_padturn = 0; m_gyro = 0; m_gyrostrength = 16;
             M_ResetBindings();
             S_StartSound(NULL, sfx_switch2);
             M_ApplySettings();
@@ -1242,6 +1385,7 @@ static int M_BackItem(void)
     case MENU_GAMEOPTIONS:  return menu_returnpaused;
     case MENU_SLOTS:        return menu_slotreturn;
     case MENU_CONTROLS:     return menu_returnctrl;
+    case MENU_BUTTONS:      return menu_returnbind;
     case MENU_VOLUME:       return menu_returnsound;
     case MENU_DISPLAY:      return menu_returndisplay;
     case MENU_DEBUGMENU:    return menu_returnpaused2;

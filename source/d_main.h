@@ -221,6 +221,7 @@ enum
     ACT_NEXTWEAP,
     ACT_PREVWEAP,
     ACT_MAPZOOM,
+    ACT_GYRO,           // the gyro only turns while this button is held (no button = always)
     NUM_ACTIONS
 };
 
