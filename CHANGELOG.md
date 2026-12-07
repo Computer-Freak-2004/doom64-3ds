@@ -9,6 +9,11 @@
   - Stereoscopic 3D, switched on and off with the 3D slider of the console
 - Menu
   - Menu refinements
+- Build
+  - SMDH (icon, title) is embedded in the 3DSX
+- Bugfixes
+  - Save games made after finishing a level could not be loaded ("bad object")
+  - Map cameras were missing after loading a save game
 
 ## v0.8 - Save states, menu rework, error handling
 

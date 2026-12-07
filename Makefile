@@ -80,6 +80,11 @@ endif
 
 export _3DSXDEPS := $(if $(NO_SMDH),,$(OUTPUT).smdh)
 
+# embed the SMDH (icon, title) in the 3DSX, so the Homebrew Launcher shows it without a separate .smdh file
+ifeq ($(strip $(NO_SMDH)),)
+    export _3DSXFLAGS += --smdh=$(OUTPUT).smdh
+endif
+
 .PHONY: all clean
 
 all: $(BUILD)

@@ -14,7 +14,7 @@
 // the state that was saved (see log.txt).
 //
 // Not saved (they vanish on loading): laser shots in flight, objects that are about
-// to be removed, the debug cameras and the message on the screen.
+// to be removed, the camera of the chase/free camera cheat and the message on the screen.
 //
 
 #include <stdio.h>
@@ -193,11 +193,45 @@ static thinker_t**  ttab = NULL;            // thinkers by number (save and load
 static int          ttabn = 0;
 static int*         ttype = NULL;           // save: saved type of each thinker
 
-// Save: the number of a mobj is kept in the unused interpolation field cx
-// while the file is written.
+// Save: the numbers of the saved objects, sorted by address. A pointer to anything
+// that is not in this table (an object that was freed, or that is not saved) is
+// saved as 0: e.g. players[0].attacker can still point to an enemy that is gone.
+typedef struct
+{
+    const mobj_t*   mo;
+    int             num;
+} mobjnum_t;
+
+static mobjnum_t*   mnums = NULL;
+static int          mnumsn = 0;
+
+static int CompareMobjNum(const void* a, const void* b)
+{
+    uintptr_t pa = (uintptr_t)((const mobjnum_t*)a)->mo;
+    uintptr_t pb = (uintptr_t)((const mobjnum_t*)b)->mo;
+
+    return (pa > pb) - (pa < pb);
+}
+
 static uintptr_t MobjNum(const mobj_t* m)
 {
-    return m ? (uintptr_t)m->cx : 0;
+    int low = 0;
+    int high = mnumsn - 1;
+
+    while(m && low <= high)
+    {
+        int mid = (low + high) / 2;
+
+        if(mnums[mid].mo == m)
+            return (uintptr_t)mnums[mid].num;
+
+        if((uintptr_t)mnums[mid].mo < (uintptr_t)m)
+            low = mid + 1;
+        else
+            high = mid - 1;
+    }
+
+    return 0;
 }
 
 static uintptr_t ThinkNum(const void* t)
@@ -365,7 +399,9 @@ static int SaveType(const thinker_t* th)
 #define SLOT(buf, off)  (*(uintptr_t*)((unsigned char*)(buf) + (off)))
 
 //
-// Is this object part of the save? (not: pending removal, laser shots, debug camera)
+// Is this object part of the save? (not: pending removal, laser shots, the camera of the
+// chase/free camera cheat). The cameras of the map (MT_CAMERA without a player) are saved:
+// the camera scenes of the level look for them.
 //
 
 static int MobjSaved(const mobj_t* mo)
@@ -373,7 +409,10 @@ static int MobjSaved(const mobj_t* mo)
     if(mo->mobjfunc == P_SafeRemoveMobj)
         return 0;
 
-    return mo->type != MT_LASERMARKER && mo->type != MT_PROJ_LASER && mo->type != MT_CAMERA;
+    if(mo->type == MT_CAMERA)
+        return mo->player == NULL;
+
+    return mo->type != MT_LASERMARKER && mo->type != MT_PROJ_LASER;
 }
 
 //
@@ -405,12 +444,30 @@ static void SaveState(void)
     int i, n;
 
     //
-    // Number the objects and thinkers (the numbers are used below)
+    // Number the objects (in the order of the list) and the thinkers; the numbers are used below
     //
-    n = 0;
+    for(n = 0, mo = mobjhead.next; mo != &mobjhead; mo = mo->next)
+        n += MobjSaved(mo);
 
-    for(mo = mobjhead.next; mo != &mobjhead; mo = mo->next)
-        mo->cx = MobjSaved(mo) ? ++n : 0;
+    mnums = (mobjnum_t*)malloc((n ? n : 1) * sizeof(mobjnum_t));
+
+    if(!mnums)
+    {
+        wfail = 1;
+        return;
+    }
+
+    for(mnumsn = 0, mo = mobjhead.next; mo != &mobjhead; mo = mo->next)
+    {
+        if(MobjSaved(mo))
+        {
+            mnums[mnumsn].mo = mo;
+            mnums[mnumsn].num = mnumsn + 1;
+            mnumsn++;
+        }
+    }
+
+    qsort(mnums, mnumsn, sizeof(mobjnum_t), CompareMobjNum);
 
     for(n = 0, th = thinkercap.next; th != &thinkercap; th = th->next)
         n++;
@@ -423,8 +480,11 @@ static void SaveState(void)
     {
         free(ttab);
         free(ttype);
+        free(mnums);
         ttab = NULL;
         ttype = NULL;
+        mnums = NULL;
+        mnumsn = 0;
         wfail = 1;
         return;
     }
@@ -630,9 +690,12 @@ static void SaveState(void)
 
     free(ttab);
     free(ttype);
+    free(mnums);
     ttab = NULL;
     ttype = NULL;
+    mnums = NULL;
     ttabn = 0;
+    mnumsn = 0;
 }
 
 int G_SaveToSlot(int slot)
@@ -959,8 +1022,10 @@ static void RestoreState(void)
     //
     players[0] = pl;
     players[0].mo = MobjFrom((uintptr_t)pl.mo);
-    players[0].attacker = MobjFrom((uintptr_t)pl.attacker);
-    players[0].cameratarget = MobjFrom((uintptr_t)pl.cameratarget);
+    // attacker and cameratarget are not essential: a number outside the list (older saves
+    // could contain a stale pointer) simply means none
+    players[0].attacker = (uintptr_t)pl.attacker <= (uintptr_t)mtabn ? MobjFrom((uintptr_t)pl.attacker) : NULL;
+    players[0].cameratarget = (uintptr_t)pl.cameratarget <= (uintptr_t)mtabn ? MobjFrom((uintptr_t)pl.cameratarget) : NULL;
     players[0].message = NULL;
 
     for(i = 0; i < NUMPSPRITES; i++)
@@ -979,6 +1044,7 @@ static void RestoreState(void)
     if(!players[0].mo)
         I_Error("Save game is damaged (no player)");
 
+    // The view is always the player again (a camera scene that was running is ended below)
     players[0].cameratarget = players[0].mo;
 
     //
@@ -1202,6 +1268,19 @@ static void RestoreState(void)
     scrollfrac = R32();
     n = R32();
     M_SetRandomState(pend_rand, n);
+
+    // The camera scenes move and turn the camera object of the player: the view is the player
+    // now, so the scenes that were running must not go on (they would move the player)
+    {
+        thinker_t* th;
+
+        for(th = thinkercap.next; th != &thinkercap; th = th->next)
+        {
+            if(th->function.acp1 == (actionf_p1)T_LookAtCamera ||
+                th->function.acp1 == (actionf_p1)T_MovingCamera)
+                P_RemoveThinker(th);
+        }
+    }
 
     free(ttab);
     ttab = NULL;

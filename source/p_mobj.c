@@ -730,6 +730,7 @@ void P_SpawnPlayer(mapthing_t* mthing)
     p->recoilpitch      = 0;
     p->palette          = mthing->type-1;
     p->cameratarget     = p->mo;
+    p->attacker         = NULL;     // the enemy of the previous level no longer exists
     
     // setup gun psprite
     P_SetupPsprites(p);

@@ -668,6 +668,12 @@ static void D_PrintDevStats(void)
     // music: rendering time per buffer (budget 31 ms), worst case of the last second, voices
     ST_DrawMessage(0, 144, c, "Music: %i.%i max %i.%i of 31ms  V%i",
         mus_avg / 1000, (mus_avg / 100) % 10, mus_max / 1000, (mus_max / 100) % 10, mus_voices);
+
+    // position of the player in map units (the coordinates the map tools show), at the right
+    // edge in the line of the FPS (room for five digits each); the glyphs are 8 pixels wide
+    if(gamestate == GS_LEVEL && players[consoleplayer].mo)
+        ST_DrawMessage(180, 160, c, "X %i Y %i",
+            players[consoleplayer].mo->x >> FRACBITS, players[consoleplayer].mo->y >> FRACBITS);
 }
 
 int D_MiniLoop(void(*start)(void), void(*stop)(void),

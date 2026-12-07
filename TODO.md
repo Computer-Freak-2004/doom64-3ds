@@ -1,7 +1,7 @@
 # TODO list
 
 ## Plan
-- 0.9 (feature complete): rotating lights, wadgen fix + data
+- 0.9 (feature complete): rotating lights and the missing sector specials, wadgen fix + data
   docs, README (what Doom 64 is, own data needed). Then play the whole game once and look for bugs.
 - 1.0 (target 24.12.): bugfixes only, code cleanup, version number, and as the very last step
   icon/banner and the CIA build.
@@ -12,15 +12,40 @@
   room, the lights rotate in a circle in Doom64EX (PC). In the DS port, and therefore on the 3DS, they stay static. Probably a feature of
   the newer Doom64EX that the DS port never got. Find out how Doom64EX does it (animated light
   sprites, texture or light effect?) and whether it can be added; check other levels for the same.
+- Missing sector specials (0.9, at least the one for the rotating lights): the log shows
+  "Unknown Sector Special" for 13 (level 7), 18 (level 10) and 207 (level 21); `P_AddSectorSpecial`
+  only knows 1, 2, 3, 8, 9, 11, 17, 202, 204, 205, 206, 208 and 666. Look up what Doom64EX does for
+  these (the rotating lights in level 1 may be one of them) and add what is missing, or document
+  why it is not needed.
 
 ## Code cleanup
-- Review all new code and tidy up. Do it in small rounds, each tested separately, with no behavior
-  changes mixed in.
+Goal: better readability. The behavior must not change: only refactoring, clearer names and
+better/updated comments.
+
+- Review all new code and tidy up. Do it in small rounds (one file or one group), each tested on
+  New and Old 3DS separately, with no behavior changes mixed in.
+- Order, from the diff against upstream (own code and risk):
+  1. Large own files: `m_main.c`, `gx.c`, `g_save.c`, `n3ds.c`, `gx_tex.c`, `n3ds_mus.c`, `r_bsp.c`
+  2. Heavily rewritten: `r_draw.c`, `r_data.c`, `st_main.c`, `d_main.c`, `g_game.c`, `am_main.c`,
+     `p_tick.c`, `r_interp.c`
+  3. Small changes: the other changed files, whenever they are touched
+  4. Leave alone: `tsf.h`, `tml.h` (third-party, MIT) and the files unchanged from upstream (game
+     logic such as `p_enemy.c`, `p_doors.c`, `p_floor.c`, ...)
 - Remove dead paths: leftover DS hardware code (GPU registers, unused texture paths, `#if` blocks
   for features that do not exist here) and temporary debug code or diagnostic logs from bug hunting.
 - Merge duplicates (e.g. the segmented sky/fire drawing in `r_draw.c`, similar helpers that grew
   one after another).
-- Build once without `-w` in the host syntax check to find unused variables, functions and includes.
+- Fix all compiler warnings (do not just hide them). So far they were never seen: the Makefile
+  switches the old ones off with `-Wno-...` (unused variables/functions, format, pointer sign,
+  int/pointer conversions, implicit int and declarations, return mismatch).
+  - First step: add a `SHOWWARN=1` switch to the Makefile that turns the gcc 16 errors for old C
+    into visible warnings (`-Wno-error=int-conversion`, `-Wno-error=implicit-int`,
+    `-Wno-error=implicit-function-declaration`, `-Wno-error=incompatible-pointer-types`,
+    `-Wno-error=return-mismatch`) and adds `-Wextra`, and drops the `-Wno-...` flags.
+  - Then `make clean && make SHOWWARN=1 2>&1 | tee build.log`, sort the warnings by file and kind,
+    and fix them file by file together with the cleanup rounds (also unused includes).
+  - Conversions and implicit declarations can hide real bugs: fix them without changing the behavior.
+  - At the end remove the `-Wno-...` flags and the switch, so the normal build shows all warnings.
 - Make comments match the current state, not intermediate steps. Simple things get a short comment,
   complex things (and the comment at the top of a file, max. 4 lines) are explained in enough detail
   to be understood without reading the code twice. Do not compress them to fragments.
@@ -45,6 +70,9 @@
 - README for release: data instructions (WAD, SoundFont), what Doom 64 is and that your own data is
   needed, AI disclosure, GPL note, changelog (the data part belongs to 0.9, see wadgen).
 - Set the FPS counter to off by default (`m_showfps` in `m_main.c`).
+- No absolute paths in the binary: `CFLAGS += -ffile-prefix-map=$(CURDIR)=.` in the Makefile
+  (check with `strings doom64.3dsx | grep /home`).
+- Credits for `tsf.h` and `tml.h` (TinySoundFont, TinyMidiLoader, MIT) in the README license part.
 - Last step of 1.0: icon (SMDH) and banner, provided by the project owner, and the CIA build
   (`bannertool`/`makerom` steps in the Makefile; 3DSX stays the main test target).
 
