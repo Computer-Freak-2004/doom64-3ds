@@ -57,6 +57,9 @@
 #define POLY_FOG                (1 << 15)
 #define POLY_NEW_DEPTH          (1 << 11)
 #define POLY_DEPTHTEST_EQUAL    (1 << 14)
+// Not in libnds: the color is added to the pixels below (light effect planes). With
+// POLY_DEPTHTEST_EQUAL it is laid over a surface that was drawn before.
+#define POLY_ADDITIVE           (1 << 12)
 
 // ----------------------------------------------------------------------
 // Keys. n3ds.c translates the 3DS input into these bits: one bit per physical

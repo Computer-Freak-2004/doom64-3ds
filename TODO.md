@@ -1,22 +1,17 @@
 # TODO list
 
 ## Plan
-- 0.9 (feature complete): rotating lights and the missing sector specials, wadgen fix + data
+- 0.9 (feature complete): wadgen fix + data
   docs, README (what Doom 64 is, own data needed). Then play the whole game once and look for bugs.
 - 1.0 (target 24.12.): bugfixes only, code cleanup, version number, and as the very last step
   icon/banner and the CIA build.
 - Not planned for 0.9: more options (circle pad sensitivity/deadzone) unless they come for free.
 
 ## Rendering
-- Rotating lights are missing (0.9, needs a save and a PC/Nightdive video): in level 1, in the last
-  room, the lights rotate in a circle in Doom64EX (PC). In the DS port, and therefore on the 3DS, they stay static. Probably a feature of
-  the newer Doom64EX that the DS port never got. Find out how Doom64EX does it (animated light
-  sprites, texture or light effect?) and whether it can be added; check other levels for the same.
-- Missing sector specials (0.9, at least the one for the rotating lights): the log shows
-  "Unknown Sector Special" for 13 (level 7), 18 (level 10) and 207 (level 21); `P_AddSectorSpecial`
-  only knows 1, 2, 3, 8, 9, 11, 17, 202, 204, 205, 206, 208 and 666. Look up what Doom64EX does for
-  these (the rotating lights in level 1 may be one of them) and add what is missing, or document
-  why it is not needed.
+- Missing sector specials (optional): the log shows "Unknown Sector Special" for 13 (level 7), 18
+  (level 10) and 207 (level 21); `P_AddSectorSpecial` only knows 1, 2, 3, 8, 9, 11, 17, 202, 204,
+  205, 206, 208 and 666. Look up what Doom64EX does for them (`tools/mapsectors.py` shows where
+  they are) and add what is missing, or document why it is not needed.
 
 ## Code cleanup
 Goal: better readability. The behavior must not change: only refactoring, clearer names and

@@ -14,6 +14,7 @@
 - Bugfixes
   - Save games made after finishing a level could not be loaded ("bad object")
   - Map cameras were missing after loading a save game
+  - Light effects (running, flickering and pulsing lights) now glow on floors and ceilings like in the original, instead of only brightening them
 
 ## v0.8 - Save states, menu rework, error handling
 

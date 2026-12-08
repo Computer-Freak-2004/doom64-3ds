@@ -696,11 +696,11 @@ static void AddRecord(u32 first, u32 count)
 
     p = &passes[curpass];
 
-    pf = cur_poly & (PF_CULL_MASK | POLY_FOG | POLY_NEW_DEPTH | POLY_DEPTHTEST_EQUAL);
+    pf = cur_poly & (PF_CULL_MASK | POLY_FOG | POLY_NEW_DEPTH | POLY_DEPTHTEST_EQUAL | POLY_ADDITIVE);
 
     {
         u32 a = (cur_poly >> 16) & 31;
-        blend = (a > 0 && a < 31);
+        blend = (a > 0 && a < 31) || (cur_poly & POLY_ADDITIVE);
         defer = (blend && p->is3d);
     }
 
@@ -967,9 +967,18 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
         }
     }
 
-    if(st_blend != (int)r->blend)
+    // 0 = opaque, 1 = alpha blended, 2 = added to the pixels below
+    key = !r->blend ? 0 : ((rf & POLY_ADDITIVE) ? 2 : 1);
+
+    if(st_blend != key)
     {
-        if(r->blend)
+        if(key == 2)
+        {
+            C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD,
+                GPU_ONE, GPU_ONE,
+                GPU_ZERO, GPU_ONE);
+        }
+        else if(key == 1)
         {
             C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD,
                 GPU_SRC_ALPHA, GPU_ONE_MINUS_SRC_ALPHA,
@@ -981,7 +990,7 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
                 GPU_ONE, GPU_ZERO, GPU_ONE, GPU_ZERO);
         }
 
-        st_blend = (int)r->blend;
+        st_blend = key;
     }
 
     if(p->is3d)

@@ -10,6 +10,11 @@
 
 #define FIRESKYSIZE 64
 
+// Strength of the glow plane of floors and ceilings in percent (R_DrawGlowPlane): the light
+// color of the surface * light level (0..48 of 255) * GLOW_PERCENT / 100 is added to the pixels.
+// 100 is what the original does. Walls and sprites add the light level to their color instead.
+#define GLOW_PERCENT    100
+
 dboolean        skyvisible = false;
 int             skypicnum = -1;
 int             skybackdropnum = -1;
@@ -628,21 +633,10 @@ static void R_DrawSubsector(subsector_t* ss, fixed_t height,
 
     I_CheckGFX();
 
+    // The light effects of the sector are drawn as a glow plane on top (R_DrawGlowPlane)
     r = light->active_r;
     g = light->active_g;
     b = light->active_b;
-
-    //
-    // sequenced lighting is too expensive on the DS
-    // instead of creating a glowing plane, just amplify the
-    // RGB values
-    //
-    if(frontsector->lightlevel)
-    {
-        r = MIN(r + frontsector->lightlevel, 255);
-        g = MIN(g + frontsector->lightlevel, 255);
-        b = MIN(b + frontsector->lightlevel, 255);
-    }
 
     color = nolights ? RGB15(31, 31, 31) : RGB8(r, g, b);
     GX_Color15(color);
@@ -713,6 +707,58 @@ static void R_DrawSubsector(subsector_t* ss, fixed_t height,
 }
 
 //
+// R_DrawGlowPlane
+//
+// The light effects of a sector (flickering, pulsing, running lights) change its light level.
+// The original draws that as a glowing plane: the surface is drawn once more without a
+// texture, in gray, and added to the pixels below. It lies on the floor or ceiling that was
+// just drawn (same vertices, so the same depth). The DS version only added the level to the
+// color of the surface.
+//
+
+static void R_DrawGlowPlane(subsector_t* ss, fixed_t height, uint32 cull, const light_t* light)
+{
+    int i;
+    int level = frontsector->lightlevel * GLOW_PERCENT / 100;
+    int r, g, b;
+
+    if(level <= 0 || nolights)
+        return;
+
+    if(level > 255)
+        level = 255;
+
+    // the glow has the color of the light of the surface (the original multiplies it with
+    // the light, like the texture): a gray glow would make the room look whiter
+    r = light->active_r * level / 255;
+    g = light->active_g * level / 255;
+    b = light->active_b * level / 255;
+
+    I_CheckGFX();
+
+    GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | cull | POLY_MODULATION | POLY_ADDITIVE | POLY_DEPTHTEST_EQUAL);
+    GX_NoTexture();
+    GX_ColorRGB(r, g, b);   // 8 bits: the 15-bit colors would only give a few steps
+
+    GX_Begin(GX_TRIANGLES);
+
+    // the same triangles as in R_DrawSubsector
+    for(i = 0; i < ss->numleafs - 2; i++)
+    {
+        vertex_t* v;
+
+        v = leafs[ss->leaf + 1 + i].vertex;
+        GX_Vertex3x(v->x, v->y, height);
+        v = leafs[ss->leaf + 2 + i].vertex;
+        GX_Vertex3x(v->x, v->y, height);
+        v = leafs[ss->leaf + 0].vertex;
+        GX_Vertex3x(v->x, v->y, height);
+    }
+
+    GX_End();
+}
+
+//
 // R_DrawLeafs
 //
 
@@ -757,6 +803,8 @@ static void R_DrawLeafs(subsector_t* subsector)
             frontsector->ceilingheight,
             frontsector->ceilingpic, l, x, y,
             (frontsector->flags & MS_SCROLLCEILING) ? -1 : 0);
+
+        R_DrawGlowPlane(subsector, frontsector->ceilingheight, POLY_CULL_BACK, l);
     }
 
     if(viewz >= frontsector->floorheight && frontsector->floorpic != skyflatnum)
@@ -793,6 +841,8 @@ static void R_DrawLeafs(subsector_t* subsector)
                 frontsector->floorheight,
                 frontsector->floorpic, l, x, y,
                 (frontsector->flags & MS_SCROLLFLOOR) ? -1 : 1);
+
+            R_DrawGlowPlane(subsector, frontsector->floorheight, POLY_CULL_FRONT, l);
         }
     }
 }
