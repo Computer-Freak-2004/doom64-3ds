@@ -926,13 +926,24 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
         st_valid = 1;
     }
 
-    if(st_hastex != hastex)
+    // 0 = no texture, 1 = texture * color, 2 = color, the texture only gives the alpha (glow of walls)
+    key = !hastex ? 0 : ((r->blend && (rf & POLY_ADDITIVE)) ? 2 : 1);
+
+    if(st_hastex != key)
     {
         C3D_TexEnv* env = C3D_GetTexEnv(0);
 
         C3D_TexEnvInit(env);
 
-        if(hastex)
+        if(key == 2)
+        {
+            C3D_TexEnvSrc(env, C3D_RGB, GPU_PRIMARY_COLOR, 0, 0);
+            C3D_TexEnvFunc(env, C3D_RGB, GPU_REPLACE);
+            C3D_TexEnvSrc(env, C3D_Alpha, GPU_TEXTURE0, GPU_PRIMARY_COLOR, 0);
+            C3D_TexEnvFunc(env, C3D_Alpha, GPU_MODULATE);
+            C3D_AlphaTest(true, GPU_GREATER, 0);
+        }
+        else if(hastex)
         {
             C3D_TexEnvSrc(env, C3D_Both, GPU_TEXTURE0, GPU_PRIMARY_COLOR, 0);
             C3D_TexEnvFunc(env, C3D_Both, GPU_MODULATE);
@@ -945,7 +956,7 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
             C3D_AlphaTest(false, GPU_ALWAYS, 0);
         }
 
-        st_hastex = hastex;
+        st_hastex = key;
     }
 
     if(hastex)
@@ -968,11 +979,17 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
     }
 
     // 0 = opaque, 1 = alpha blended, 2 = added to the pixels below
-    key = !r->blend ? 0 : ((rf & POLY_ADDITIVE) ? 2 : 1);
+    key = !r->blend ? 0 : ((rf & POLY_ADDITIVE) ? (hastex ? 3 : 2) : 1);
 
     if(st_blend != key)
     {
-        if(key == 2)
+        if(key == 3)
+        {
+            C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD,
+                GPU_SRC_ALPHA, GPU_ONE,
+                GPU_ZERO, GPU_ONE);
+        }
+        else if(key == 2)
         {
             C3D_AlphaBlend(GPU_BLEND_ADD, GPU_BLEND_ADD,
                 GPU_ONE, GPU_ONE,

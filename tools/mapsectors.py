@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # Lists the sectors of a Doom 64 map that have a special (light effects etc.), with the area
 # they cover, so a special can be matched to a room in the game.
-# Usage: python3 mapsectors.py DOOM64.WAD 1      (1 = map number)
-#        python3 mapsectors.py DOOM64.WAD 1 13   (only sectors with special 13)
+# Usage: python3 mapsectors.py DOOM64.WAD 1          (1 = map number)
+#        python3 mapsectors.py DOOM64.WAD 1 13       (only sectors with special 13)
+#        python3 mapsectors.py DOOM64.WAD 1 at X Y   (all sectors, with or without special,
+#                                                     whose area is within 80 units of X Y)
 #
 # A map lump (MAPxx) is a small WAD of its own (see mapcameras.py). The area of a sector is the
 # bounding box of the lines that have the sector on one of their sides, in map units: the same
@@ -22,12 +24,17 @@ def read_wad_lumps(data, base=0):
 
 
 def main():
-    if len(sys.argv) not in (3, 4):
+    if len(sys.argv) not in (3, 4, 6):
         sys.exit(__doc__)
 
     data = open(sys.argv[1], 'rb').read()
     mapname = 'MAP%02d' % int(sys.argv[2])
-    only = int(sys.argv[3]) if len(sys.argv) == 4 else None
+    near = None
+    only = None
+    if len(sys.argv) == 6 and sys.argv[3] == 'at':
+        near = (int(sys.argv[4]), int(sys.argv[5]))
+    elif len(sys.argv) == 4:
+        only = int(sys.argv[3])
     found = [l for l in read_wad_lumps(data) if l[0] == mapname]
     if not found:
         sys.exit('%s not found' % mapname)
@@ -71,10 +78,14 @@ def main():
     counts = {}
     for i, s in enumerate(sectors):
         special, tag, flags = s[9], s[10], s[11]
-        if not special or (only is not None and special != only):
+        b = box.get(i)
+        if near:
+            r = 80
+            if not b or not (b[0] - r <= near[0] <= b[2] + r and b[1] - r <= near[1] <= b[3] + r):
+                continue
+        elif not special or (only is not None and special != only):
             continue
         counts[special] = counts.get(special, 0) + 1
-        b = box.get(i)
         area = 'x %d..%d, y %d..%d' % (b[0], b[2], b[1], b[3]) if b else 'no lines'
         print('  special %3d  sector %4d  tag %3d  flags 0x%04x  floor %d ceiling %d  %s' %
               (special, i, tag, flags, s[0], s[1], area))

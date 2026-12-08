@@ -10,9 +10,10 @@
 
 #define FIRESKYSIZE 64
 
-// Strength of the glow plane of floors and ceilings in percent (R_DrawGlowPlane): the light
-// color of the surface * light level (0..48 of 255) * GLOW_PERCENT / 100 is added to the pixels.
-// 100 is what the original does. Walls and sprites add the light level to their color instead.
+// Strength of the glow of the light effects in percent (R_DrawGlowPlane for floors and ceilings,
+// the end of R_DrawLine for walls): the light color of the surface * light level (0..48 of 255)
+// * GLOW_PERCENT / 100 is added to the pixels. 100 is what the original does. Switches and
+// sprites add the light level to their color instead.
 #define GLOW_PERCENT    100
 
 dboolean        skyvisible = false;
@@ -125,6 +126,7 @@ static void R_DrawLine(seg_t* seg, fixed_t top, fixed_t bottom,
     int r1, r2;
     int g1, g2;
     int b1, b2;
+    int level;
     line_t* line;
     side_t* side;
 
@@ -140,20 +142,11 @@ static void R_DrawLine(seg_t* seg, fixed_t top, fixed_t bottom,
     line = seg->linedef;
     side = seg->sidedef;
 
-    //
-    // sequenced lighting is too expensive on the DS
-    // instead of creating a glowing plane, just amplify the
-    // RGB values
-    //
-    if(frontsector->lightlevel)
-    {
-        r1 = MIN(r1 + frontsector->lightlevel, 255);
-        g1 = MIN(g1 + frontsector->lightlevel, 255);
-        b1 = MIN(b1 + frontsector->lightlevel, 255);
-        r2 = MIN(r2 + frontsector->lightlevel, 255);
-        g2 = MIN(g2 + frontsector->lightlevel, 255);
-        b2 = MIN(b2 + frontsector->lightlevel, 255);
-    }
+    // The light effects of the sector are drawn as a glow on top (below)
+    level = frontsector->lightlevel * GLOW_PERCENT / 100;
+
+    if(level > 255)
+        level = 255;
 
     if(line->flags & ML_TWOSIDED)
     {
@@ -256,6 +249,29 @@ static void R_DrawLine(seg_t* seg, fixed_t top, fixed_t bottom,
     GX_TexCoord((float)F2INT(u2), (float)F2INT(v2));
     GX_Vertex3x(x1, y1, z2);
     GX_End();
+
+    //
+    // Glow of the light effects: the same wall again, added to the pixels. The color is the
+    // light color of the wall * the light level, the texture only decides where (it must not
+    // light up the holes of a grate). Added to the color it would be lost where the light
+    // color is at its maximum already, or be overwritten by the blending of the colors above.
+    //
+    if(level > 0 && !nolights)
+    {
+        GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_BACK | POLY_MODULATION | POLY_ADDITIVE | POLY_DEPTHTEST_EQUAL);
+        GX_Begin(GX_TRISTRIP);
+        GX_ColorRGB(r1 * level / 255, g1 * level / 255, b1 * level / 255);
+        GX_TexCoord((float)F2INT(u1), (float)F2INT(v1));
+        GX_Vertex3x(x2, y2, z1);
+        GX_TexCoord((float)F2INT(u2), (float)F2INT(v1));
+        GX_Vertex3x(x1, y1, z1);
+        GX_ColorRGB(r2 * level / 255, g2 * level / 255, b2 * level / 255);
+        GX_TexCoord((float)F2INT(u1), (float)F2INT(v2));
+        GX_Vertex3x(x2, y2, z2);
+        GX_TexCoord((float)F2INT(u2), (float)F2INT(v2));
+        GX_Vertex3x(x1, y1, z2);
+        GX_End();
+    }
 }
 
 //
