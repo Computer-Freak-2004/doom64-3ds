@@ -16,6 +16,17 @@
 // sprites add the light level to their color instead.
 #define GLOW_PERCENT    100
 
+// How the glow is laid over the surface: 1 = same depth (POLY_DEPTHTEST_EQUAL), 0 = moved
+// GLOW_OFFSET toward the viewer, normal depth test without writing depth.
+#define GLOW_EQUAL      0
+#define GLOW_OFFSET     (FRACUNIT / 2)   // fixed point
+
+#if GLOW_EQUAL
+#define GLOW_DEPTH      POLY_DEPTHTEST_EQUAL
+#else
+#define GLOW_DEPTH      0
+#endif
+
 dboolean        skyvisible = false;
 int             skypicnum = -1;
 int             skybackdropnum = -1;
@@ -32,6 +43,38 @@ static int      cloud_offsety = 0;
 
 static int spr_polyid = 0;
 static subsector_t* spr_prevssect = NULL;
+
+//
+// The glow passes are collected while the scene is built and drawn together afterwards
+// (R_FlushGlow). Drawn in between they split the runs of wall blocks that belong together,
+// which showed missing walls on the real hardware.
+//
+
+#define GLOW_MAXWALLS   4096
+#define GLOW_MAXPLANES  2048
+
+typedef struct
+{
+    dtexture    texture;
+    int         mirror_h, mirror_v, drawmid;
+    fixed_t     x1, y1, x2, y2, z1, z2;
+    float       u1, u2, v1, v2;
+    int         r1, g1, b1, r2, g2, b2;
+} glowwall_t;
+
+typedef struct
+{
+    subsector_t*    ss;
+    fixed_t         height;
+    uint32          cull;
+    int             r, g, b;
+} glowplane_t;
+
+static glowwall_t   glowwalls[GLOW_MAXWALLS];
+static uint16          glowsort[GLOW_MAXWALLS];
+static int          numglowwalls = 0;
+static glowplane_t  glowplanes[GLOW_MAXPLANES];
+static int          numglowplanes = 0;
 
 //
 // R_DrawSwitch
@@ -258,19 +301,38 @@ static void R_DrawLine(seg_t* seg, fixed_t top, fixed_t bottom,
     //
     if(level > 0 && !nolights)
     {
-        GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_BACK | POLY_MODULATION | POLY_ADDITIVE | POLY_DEPTHTEST_EQUAL);
-        GX_Begin(GX_TRISTRIP);
-        GX_ColorRGB(r1 * level / 255, g1 * level / 255, b1 * level / 255);
-        GX_TexCoord((float)F2INT(u1), (float)F2INT(v1));
-        GX_Vertex3x(x2, y2, z1);
-        GX_TexCoord((float)F2INT(u2), (float)F2INT(v1));
-        GX_Vertex3x(x1, y1, z1);
-        GX_ColorRGB(r2 * level / 255, g2 * level / 255, b2 * level / 255);
-        GX_TexCoord((float)F2INT(u1), (float)F2INT(v2));
-        GX_Vertex3x(x2, y2, z2);
-        GX_TexCoord((float)F2INT(u2), (float)F2INT(v2));
-        GX_Vertex3x(x1, y1, z2);
-        GX_End();
+#if !GLOW_EQUAL
+        // toward the viewer (the front is right of v1 -> v2)
+        {
+            float dx = (float)(side->v2->x - side->v1->x);
+            float dy = (float)(side->v2->y - side->v1->y);
+            float len = sqrtf(dx * dx + dy * dy);
+
+            if(len > 0)
+            {
+                fixed_t ox = (fixed_t)(dy / len * GLOW_OFFSET);
+                fixed_t oy = (fixed_t)(-dx / len * GLOW_OFFSET);
+
+                x1 += ox; x2 += ox;
+                y1 += oy; y2 += oy;
+            }
+        }
+#endif
+        if(numglowwalls < GLOW_MAXWALLS)
+        {
+            glowwall_t* w = &glowwalls[numglowwalls++];
+
+            w->texture  = texture;
+            w->mirror_h = (line->flags & ML_HMIRROR) != 0;
+            w->mirror_v = (line->flags & ML_VMIRROR) != 0;
+            w->drawmid  = (line->flags & ML_DRAWMIDTEXTURE) != 0;
+            w->x1 = x1; w->y1 = y1; w->x2 = x2; w->y2 = y2;
+            w->z1 = z1; w->z2 = z2;
+            w->u1 = (float)F2INT(u1); w->u2 = (float)F2INT(u2);
+            w->v1 = (float)F2INT(v1); w->v2 = (float)F2INT(v2);
+            w->r1 = r1 * level / 255; w->g1 = g1 * level / 255; w->b1 = b1 * level / 255;
+            w->r2 = r2 * level / 255; w->g2 = g2 * level / 255; w->b2 = b2 * level / 255;
+        }
     }
 }
 
@@ -750,28 +812,116 @@ static void R_DrawGlowPlane(subsector_t* ss, fixed_t height, uint32 cull, const 
     g = light->active_g * level / 255;
     b = light->active_b * level / 255;
 
+#if !GLOW_EQUAL
+    // cull is POLY_CULL_BACK for ceilings (move down), POLY_CULL_FRONT for floors (move up)
+    height += (cull == POLY_CULL_FRONT) ? GLOW_OFFSET : -GLOW_OFFSET;
+#endif
+
+    if(numglowplanes < GLOW_MAXPLANES)
+    {
+        glowplane_t* gp = &glowplanes[numglowplanes++];
+
+        gp->ss = ss;
+        gp->height = height;
+        gp->cull = cull;
+        gp->r = r; gp->g = g; gp->b = b;
+    }
+}
+
+// walls with the same texture next to each other: one batch, and the texture is set once
+static int GlowWallCompare(const void* a, const void* b)
+{
+    const glowwall_t* x = &glowwalls[*(const uint16*)a];
+    const glowwall_t* y = &glowwalls[*(const uint16*)b];
+    int kx = (x->texture << 3) | (x->mirror_h << 2) | (x->mirror_v << 1) | x->drawmid;
+    int ky = (y->texture << 3) | (y->mirror_h << 2) | (y->mirror_v << 1) | y->drawmid;
+
+    if(kx != ky)
+        return (kx < ky) ? -1 : 1;
+
+    return (int)*(const uint16*)a - (int)*(const uint16*)b;
+}
+
+//
+// R_FlushGlow
+//
+// Draws the collected glow planes and walls (after the whole scene, before the sprites).
+//
+
+static void R_FlushGlow(void)
+{
+    int n, i;
+
+    if(numglowwalls == 0 && numglowplanes == 0)
+        return;
+
     I_CheckGFX();
 
-    GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | cull | POLY_MODULATION | POLY_ADDITIVE | POLY_DEPTHTEST_EQUAL);
-    GX_NoTexture();
-    GX_ColorRGB(r, g, b);   // 8 bits: the 15-bit colors would only give a few steps
-
-    GX_Begin(GX_TRIANGLES);
-
-    // the same triangles as in R_DrawSubsector
-    for(i = 0; i < ss->numleafs - 2; i++)
+    for(n = 0; n < numglowplanes; n++)
     {
-        vertex_t* v;
+        const glowplane_t* gp = &glowplanes[n];
+        subsector_t* ss = gp->ss;
 
-        v = leafs[ss->leaf + 1 + i].vertex;
-        GX_Vertex3x(v->x, v->y, height);
-        v = leafs[ss->leaf + 2 + i].vertex;
-        GX_Vertex3x(v->x, v->y, height);
-        v = leafs[ss->leaf + 0].vertex;
-        GX_Vertex3x(v->x, v->y, height);
+        GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | gp->cull | POLY_MODULATION | POLY_ADDITIVE | GLOW_DEPTH);
+        GX_NoTexture();
+        GX_ColorRGB(gp->r, gp->g, gp->b);   // 8 bits: the 15-bit colors would only give a few steps
+
+        GX_Begin(GX_TRIANGLES);
+
+        // the same triangles as in R_DrawSubsector
+        for(i = 0; i < ss->numleafs - 2; i++)
+        {
+            vertex_t* v;
+
+            v = leafs[ss->leaf + 1 + i].vertex;
+            GX_Vertex3x(v->x, v->y, gp->height);
+            v = leafs[ss->leaf + 2 + i].vertex;
+            GX_Vertex3x(v->x, v->y, gp->height);
+            v = leafs[ss->leaf + 0].vertex;
+            GX_Vertex3x(v->x, v->y, gp->height);
+        }
+
+        GX_End();
     }
 
-    GX_End();
+    // added to the pixels: the order does not matter, so sorted by texture
+    for(n = 0; n < numglowwalls; n++)
+        glowsort[n] = (uint16)n;
+
+    qsort(glowsort, (size_t)numglowwalls, sizeof(uint16), GlowWallCompare);
+
+    {
+        int last = -1;
+
+        for(n = 0; n < numglowwalls; n++)
+        {
+            const glowwall_t* w = &glowwalls[glowsort[n]];
+            int key = (w->texture << 3) | (w->mirror_h << 2) | (w->mirror_v << 1) | w->drawmid;
+
+            if(key != last)
+            {
+                R_LoadTexture(w->texture, w->mirror_h, w->mirror_v, w->drawmid);
+                GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_BACK | POLY_MODULATION | POLY_ADDITIVE | GLOW_DEPTH);
+                last = key;
+            }
+
+            GX_Begin(GX_TRISTRIP);
+            GX_ColorRGB(w->r1, w->g1, w->b1);
+            GX_TexCoord(w->u1, w->v1);
+            GX_Vertex3x(w->x2, w->y2, w->z1);
+            GX_TexCoord(w->u2, w->v1);
+            GX_Vertex3x(w->x1, w->y1, w->z1);
+            GX_ColorRGB(w->r2, w->g2, w->b2);
+            GX_TexCoord(w->u1, w->v2);
+            GX_Vertex3x(w->x2, w->y2, w->z2);
+            GX_TexCoord(w->u2, w->v2);
+            GX_Vertex3x(w->x1, w->y1, w->z2);
+            GX_End();
+        }
+    }
+
+    numglowwalls = 0;
+    numglowplanes = 0;
 }
 
 //
@@ -1045,6 +1195,8 @@ void R_DrawScene(void)
 
         R_DrawLeafs(sub);
     }
+
+    R_FlushGlow();
 
     spr_polyid = 0;
 

@@ -29,7 +29,6 @@
 #define GX_NUM_VBUFS        3           // the GPU may still read the last two frames
 #define GX_MAX_RECORDS      12288
 #define GX_MAX_PASSES       256
-
 #define GX_WORLD_K          (1.0f / 67108864.0f)    // Fixed 16.16 -> GL (1/2^26)
 #define GX_MAPUNIT_K        (1.0f / 1024.0f)        // map points -> GL
 
@@ -1100,6 +1099,8 @@ static int      vmerge;     // end of the merged vertices in vbuf
 static gxsort_t sortbuf[GX_MAX_RECORDS];
 static u16      order[GX_MAX_RECORDS];
 
+#define SORT_HASH 4096
+
 static int CompareSort(const void* a, const void* b)
 {
     const gxsort_t* x = (const gxsort_t*)a;
@@ -1145,9 +1146,61 @@ static void SortRuns(int n)
 
         if(j - i > 1)
         {
+            //
+            // The scene is recorded from the back to the front. The groups of equal state are
+            // drawn in the order of their latest batch, the nearest group first, and inside a
+            // group the latest batch first. The order does not depend on the texture pointer
+            // (it changes with every load). The latest batch of a group is found with a small
+            // hash table, so one sort is enough.
+            //
+            static u64  hkey[SORT_HASH];
+            static u16  hlast[SORT_HASH];
+            static u32  hstamp[SORT_HASH];
+            static u32  stamp = 0;
+
+            stamp++;
+
             for(k = i; k < j; k++)
             {
-                sortbuf[k - i].key = SortKey(&recs[order[k]]);
+                u64 key = SortKey(&recs[order[k]]);
+                u32 h = (u32)((key * 0x9E3779B97F4A7C15ULL) >> 52) & (SORT_HASH - 1);
+                int n;
+
+                for(n = 0; n < SORT_HASH; n++, h = (h + 1) & (SORT_HASH - 1))
+                {
+                    if(hstamp[h] != stamp)
+                    {
+                        hstamp[h] = stamp;
+                        hkey[h] = key;
+                        hlast[h] = order[k];
+                        break;
+                    }
+
+                    if(hkey[h] == key)
+                    {
+                        hlast[h] = order[k];    // order is ascending
+                        break;
+                    }
+                }
+            }
+
+            for(k = i; k < j; k++)
+            {
+                u64 key = SortKey(&recs[order[k]]);
+                u32 h = (u32)((key * 0x9E3779B97F4A7C15ULL) >> 52) & (SORT_HASH - 1);
+                u16 last = order[k];
+                int n;
+
+                for(n = 0; n < SORT_HASH; n++, h = (h + 1) & (SORT_HASH - 1))
+                {
+                    if(hstamp[h] == stamp && hkey[h] == key)
+                    {
+                        last = hlast[h];
+                        break;
+                    }
+                }
+
+                sortbuf[k - i].key = ((u64)(0xFFFF - last) << 16) | (u64)(0xFFFF - order[k]);
                 sortbuf[k - i].idx = order[k];
             }
 
