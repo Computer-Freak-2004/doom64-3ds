@@ -1196,8 +1196,6 @@ void R_DrawScene(void)
         R_DrawLeafs(sub);
     }
 
-    R_FlushGlow();
-
     spr_polyid = 0;
 
     for(vissprite = vissprite - 1; vissprite >= visspritelist; vissprite--)
@@ -1211,6 +1209,10 @@ void R_DrawScene(void)
         else
             R_DrawSprite(mobj);
     }
+
+    // The glow is drawn after the sprites. Drawn before them, whole floor areas went missing
+    // on the real hardware (with fog and sorted batches); the reason is not known.
+    R_FlushGlow();
 }
 
 //
