@@ -105,6 +105,9 @@ static int                  nrecs = 0;
 static gxpass_t             passes[GX_MAX_PASSES];
 static int                  npasses = 0;
 static int                  curpass = -1;
+static int                  frame_open = 0;     // 1 between GX_BeginFrame and GX_EndFrame
+
+static void GXDiag(const char* text);
 
 // State of the current vertex input
 static u32                  cur_poly = POLY_ALPHA(31) | POLY_CULL_NONE;
@@ -212,6 +215,16 @@ static void BuildFogLut(int nearparam)
 static void NewPass(int target, int is3d)
 {
     gxpass_t* p;
+
+    // After GX_EndFrame nothing may be recorded: the frame was sent and the GPU reads the
+    // vertex buffer (a menu change in the middle of a frame runs frames of its own, then the
+    // old frame went on writing into the buffer of the last one)
+    if(!frame_open)
+    {
+        GXDiag("recording after the frame was sent (ignored)");
+        curpass = -1;
+        return;
+    }
 
     if(npasses >= GX_MAX_PASSES)
     {
@@ -408,6 +421,12 @@ void GX_BeginSkyPlane(float fovy_degrees)
 static void Begin2DPass(int target, int hud)
 {
     gxpass_t* pass;
+
+    if(!frame_open)
+    {
+        curpass = -1;
+        return;
+    }
 
     // Consecutive 2D calls share the same pass
     if(npasses > 0)
@@ -1217,6 +1236,18 @@ static void SortRuns(int n)
     }
 }
 
+// Log lines for problems, at most 30 in total
+static void GXDiag(const char* text)
+{
+    static int count = 0;
+
+    if(count < 30)
+    {
+        count++;
+        I_Log("GX: %s (frame %u)", text, (unsigned)gx_frame);
+    }
+}
+
 // Stereoscopic 3D: eye = -1 (left), +1 (right), 0 = normal. Only the 3D scene gets a
 // parallax (shifted camera, zero parallax at GX_STEREO_SCREEN); the HUD, the menu and the
 // sky stay at screen depth.
@@ -1231,7 +1262,9 @@ static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
 {
     int pi, phase, ri, n, k;
 
-    C3D_FrameDrawOn(target);
+    if(!C3D_FrameDrawOn(target))
+        GXDiag("C3D_FrameDrawOn failed");
+
     st_valid = 0;
 
     for(pi = 0; pi < npasses; pi++)
@@ -1321,6 +1354,7 @@ void GX_BeginFrame(void)
     gx_frame++;
     vbuf = vbuf_base + (size_t)(gx_frame % GX_NUM_VBUFS) * GX_MAX_VERTS;
 
+    frame_open = 1;
     vcount = 0;
     nrecs = 0;
     npasses = 0;
@@ -1389,6 +1423,10 @@ void GX_EndFrame(void)
     unsigned long long tk0, tk1, tk2, tk3, tk4;
     int stereo;
 
+    // from here on nothing is recorded any more (see NewPass)
+    frame_open = 0;
+    curpass = -1;
+
     gx_stat_verts = vcount;
 
     if(voverflow)
@@ -1420,7 +1458,8 @@ void GX_EndFrame(void)
     // VSync (Display menu): on = the frame starts at the vblank (even frame times),
     // off = no waiting (can be faster in heavy scenes, but the picture may tear)
     stereo = UpdateStereo();
-    C3D_FrameBegin(m_vsync == 0 ? C3D_FRAME_SYNCDRAW : 0);
+    if(!C3D_FrameBegin(m_vsync == 0 ? C3D_FRAME_SYNCDRAW : 0))
+        GXDiag("C3D_FrameBegin failed");
     frame_start = svcGetSystemTick();
     // few new textures: copies go into this frame's GX queue
     GXTex_StartVram();

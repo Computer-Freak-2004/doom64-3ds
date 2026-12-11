@@ -17,6 +17,7 @@
   - Light effects (running, flickering and pulsing lights) now glow on floors, ceilings and walls like in the original, instead of only brightening them
   - Fixed distant sprites (monsters, items) flickering on real hardware
   - Fixed floors disappearing on real hardware (glow is now drawn after the sprites)
+  - Fixed the missing world for a single frame after menu changes (rare, real hardware)
 
 ## v0.8 - Save states, menu rework, error handling
 
