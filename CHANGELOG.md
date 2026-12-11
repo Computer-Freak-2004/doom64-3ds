@@ -15,6 +15,7 @@
   - Save games made after finishing a level could not be loaded ("bad object")
   - Map cameras were missing after loading a save game
   - Light effects (running, flickering and pulsing lights) now glow on floors, ceilings and walls like in the original, instead of only brightening them
+  - Fixed distant sprites (monsters, items) flickering on real hardware
 
 ## v0.8 - Save states, menu rework, error handling
 

@@ -700,7 +700,10 @@ static void AddRecord(u32 first, u32 count)
     {
         u32 a = (cur_poly >> 16) & 31;
         blend = (a > 0 && a < 31) || (cur_poly & POLY_ADDITIVE);
-        defer = (blend && p->is3d);
+        // Sprites (the only 3D batches with a new depth) are drawn after all walls and
+        // flats, like the blended ones. Sorted among the walls, distant sprites flickered on the
+        // real hardware.
+        defer = ((blend || (cur_poly & POLY_NEW_DEPTH)) && p->is3d);
     }
 
     // Merge with the last block if state is equal and contiguous
@@ -1115,7 +1118,7 @@ static int CompareSort(const void* a, const void* b)
 
 static int IsSortable(const gxrec_t* r)
 {
-    return !r->blend && !(r->polyflags & POLY_DEPTHTEST_EQUAL);
+    return !r->blend && !r->defer && !(r->polyflags & POLY_DEPTHTEST_EQUAL);
 }
 
 // batches with the same key need the same GPU state
