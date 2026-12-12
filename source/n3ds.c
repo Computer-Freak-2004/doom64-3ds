@@ -220,10 +220,11 @@ int I_FileExists(char* filename)
 
 // Size of the linear memory (GPU/DSP data). libctru gives it 32 MB by default and the
 // heap gets the rest. An Old 3DS has 64 MB in total, so the heap of 30 MB cannot hold the
-// WAD (18 MB) and the SoundFont (14 MB) together. 24 MB are enough for the renderer
-// (about 11 MB) and the textures; the heap gets the other 8 MB (38 MB on an Old 3DS, a New
-// 3DS has far more). The log shows the resulting sizes at startup.
-u32 __ctru_linear_heap_size = 24 * 1024 * 1024;
+// WAD (18 MB) and the SoundFont (14 MB) together. 22 MB are enough for the renderer
+// (about 11 MB) and the textures (the texture budget is 60% of the free linear memory); the
+// heap gets the other 10 MB (about 40 MB on an Old 3DS, a New 3DS has far more). The log
+// shows the resulting sizes at startup.
+u32 __ctru_linear_heap_size = 22 * 1024 * 1024;
 
 static int device_is_new = 0;
 

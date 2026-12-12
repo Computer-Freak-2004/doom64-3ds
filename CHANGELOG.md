@@ -24,6 +24,8 @@
   - Fixed the missing world for a single frame after menu changes (rare, real hardware)
   - Fixed geometry missing at the screen edge in 3D mode
   - Fixed lasers missing when shooting into the open sky
+  - Old 3DS: Keep the 3D mode enabled so the 3D LED stays on
+  - Old 3DS: 2 MB more heap space
 - Debug
   - All Weapons cheat now includes the Unmaker upgrades
 

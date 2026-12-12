@@ -1377,7 +1377,7 @@ void GX_BeginFrame(void)
 // costs nothing as long as 3D stays off); if that fails, 3D stays off.
 static int UpdateStereo(void)
 {
-    static int on = 0;
+    static int lit = 0;         // 3D is enabled in the system (3D LED of the Old 3DS)
     static int failed = 0;      // no memory for the second target: 3D stays off
     float slider = osGet3DSliderState();
     int want = (slider > 0.02f && !failed) ? 1 : 0;      // only the 3D slider decides
@@ -1396,10 +1396,13 @@ static int UpdateStereo(void)
         }
     }
 
-    if(want != on)
+    // The 3D mode of the screen stays on from the first frame: the green 3D LED of the
+    // Old 3DS then shows that the game has 3D, also with the slider down. With the slider
+    // at 0 the console shows only the left image, so the right target costs nothing then.
+    if(!lit)
     {
-        gfxSet3D(want ? true : false);
-        on = want;
+        gfxSet3D(true);
+        lit = 1;
     }
 
     stereo_slider = slider;
