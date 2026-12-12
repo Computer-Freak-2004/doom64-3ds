@@ -18,6 +18,7 @@
   - Fixed distant sprites (monsters, items) flickering on real hardware
   - Fixed floors disappearing on real hardware (glow is now drawn after the sprites)
   - Fixed the missing world for a single frame after menu changes (rare, real hardware)
+  - Fixed geometry missing at the screen edge in 3D mode
 
 ## v0.8 - Save states, menu rework, error handling
 

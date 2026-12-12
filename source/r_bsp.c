@@ -31,6 +31,41 @@ int	checkcoord[12][4] =
 fixed_t r_clipscale = FRACUNIT;
 
 //
+// Stereoscopic 3D: the projection of each eye is skewed so that points at the distance of zero
+// parallax (GX_STEREO_SCREEN_MAP in gx.c, keep both equal) stay in place. A point (x, y) of
+// the view space is seen by an eye shifted by 'off' at (x - off) / y + off / distance. The
+// skew term moves everything behind that distance sideways: to the right in the right eye. The
+// culling has to use the same projection, or a strip at the edge of the screen is missing.
+//
+
+#define STEREO_SCREEN_DIST  (28 * FRACUNIT)
+
+static fixed_t R_EyeProject(fixed_t x, fixed_t y, fixed_t off)
+{
+    if(!off)
+        return FixedDiv(x, y);
+
+    return FixedDiv(x - off, y) + FixedDiv(off, STEREO_SCREEN_DIST);
+}
+
+// How far the edge of the view of an eye can be away from the edge of the view of the middle
+// at depth y (sideways, in the same units as x). Used to keep what only one of the eyes sees.
+static fixed_t R_EyeMargin(fixed_t eye_shift, fixed_t y)
+{
+    fixed_t d;
+
+    if(!eye_shift)
+        return 0;
+
+    d = FixedDiv(y, STEREO_SCREEN_DIST) - FRACUNIT;
+
+    if(d < 0)
+        d = -d;
+
+    return FixedMul(eye_shift, d);
+}
+
+//
 // R_CheckBBox
 //
 // Tests a BSP box against the column occlusion with all four corners: the box
@@ -109,7 +144,7 @@ static dboolean NOINLINE R_CheckBBox(fixed_t* bspcoord)
 
             for(eye = 0; eye < num_eyes; eye++)
             {
-                int64_t f = (int64_t)FixedDiv(ex - eye_offset[eye], ey) * CLIPSPACE;
+                int64_t f = (int64_t)R_EyeProject(ex, ey, eye_offset[eye]) * CLIPSPACE;
 
                 if(!any)
                     lo[eye] = hi[eye] = f;
@@ -213,12 +248,12 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
     x2 = v2->dx;
     y2 = v2->dy;
     
-    // check if viewing backside of seg
-    if(x1 < -y1 - eye_shift && x2 < -y2 - eye_shift)
+    // outside of the view on the left or on the right (with 3D the margin of the eyes depends on
+    // the depth, see R_EyeMargin)
+    if(x1 < -y1 - R_EyeMargin(eye_shift, y1) && x2 < -y2 - R_EyeMargin(eye_shift, y2))
         return false;
     
-    // check if viewing backside of seg
-    if(y1 < x1 - eye_shift && y2 < x2 - eye_shift)
+    if(y1 < x1 - R_EyeMargin(eye_shift, y1) && y2 < x2 - R_EyeMargin(eye_shift, y2))
         return false;
 
     // check if clipping the near plane
@@ -265,8 +300,8 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
 
         for(eye = 0; eye < num_eyes; eye++)
         {
-            int64_t lf = (int64_t)FixedDiv(x1 - eye_offset[eye], y1) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
-            int64_t rf = (int64_t)FixedDiv(x2 - eye_offset[eye], y2) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
+            int64_t lf = (int64_t)R_EyeProject(x1, y1, eye_offset[eye]) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
+            int64_t rf = (int64_t)R_EyeProject(x2, y2, eye_offset[eye]) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
 
             left_frac[eye] = (fixed_t)(lf < -lim ? -lim : lf > lim ? lim : lf);
             right_frac[eye] = (fixed_t)(rf < -lim ? -lim : rf > lim ? lim : rf);
