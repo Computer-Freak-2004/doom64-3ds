@@ -286,6 +286,14 @@ void GX_NoTexture(void)
     cur_itw = cur_ith = 1.0f;
 }
 
+// Alpha of the next vertices in 256 steps (0..255). POLY_ALPHA has only 32 steps; call this
+// after GX_PolyFormat (which sets the alpha of the format), with a POLY_ALPHA of 1..30 so that
+// the blending is on.
+void GX_Alpha8(int a)
+{
+    cur_a = (u8)((a < 0) ? 0 : (a > 255) ? 255 : a);
+}
+
 void GX_Color15(rcolor c)
 {
     SetCurrentColor15((u32)c);

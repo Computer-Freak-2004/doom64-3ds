@@ -19,7 +19,7 @@
 // How the glow is laid over the surface: 1 = same depth (POLY_DEPTHTEST_EQUAL), 0 = moved
 // GLOW_OFFSET toward the viewer, normal depth test without writing depth.
 #define GLOW_EQUAL      0
-#define GLOW_OFFSET     (FRACUNIT / 2)   // fixed point
+#define GLOW_OFFSET     (FRACUNIT / 4)   // fixed point (was 1/2: the glow stood visibly in front of the wall)
 
 #if GLOW_EQUAL
 #define GLOW_DEPTH      POLY_DEPTHTEST_EQUAL

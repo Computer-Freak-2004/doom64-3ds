@@ -140,6 +140,7 @@ void        GX_NoTexture(void);
 
 // Vertex input
 void        GX_Begin(int prim);
+void        GX_Alpha8(int a);                       // alpha 0..255, after GX_PolyFormat (POLY_ALPHA 1..30)
 void        GX_Color15(rcolor c);                   // BGR555 (alpha comes from POLY_ALPHA)
 void        GX_ColorRGB(int r, int g, int b);       // 0..255
 void        GX_TexCoord(float u, float v);          // in Texeln

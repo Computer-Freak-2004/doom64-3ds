@@ -46,6 +46,15 @@ static keyflash_t flashCards[NUMCARDS];	/* INFO FOR FLASHING CARDS & SKULLS */
 
 
 static rcolor       st_flashcolor;
+// Strength of the screen flashes: alpha of the overlay in 256 steps (0..255). The values the
+// formulas give (up to 80% for damage and BFG) cover the screen too much, so they are scaled down:
+#define ST_DAMAGE_PERCENT   62      // damage (about 50% alpha at the maximum)
+#define ST_FLASH_PERCENT    25      // BFG
+#define ST_STRENGTH_PERCENT 50      // berserk
+#define ST_BONUS_PERCENT    90      // item pickup
+#define ST_INVUL_ALPHA      33      // invulnerability (13%; was 52%)
+#define ST_SUITALPHA        33      // green tint of the radiation suit (13%; was 39%)
+
 static int          st_suitalpha;     // radiation suit tint (green), drawn below the other flashes
 static byte         st_flashalpha;
 static int          st_msgtic = 0;
@@ -202,6 +211,21 @@ void ST_Ticker(void)
 #define ST_MAXSTRCOUNT  32
 #define ST_MAXBONCOUNT  100
 
+// Alpha (0..255) of a flash from its count value: 'units' is the value of the original formula
+// before the shift by 3 (31 alpha steps = 8 units each), 'percent' scales it down.
+static int ST_FlashAlpha(int units, int percent)
+{
+    int a = (units * 255 * percent) / (8 * 31 * 100);
+
+    if(units > 0 && a < 1)
+        a = 1;
+
+    if(a > 255)
+        a = 255;
+
+    return a;
+}
+
 void ST_UpdateFlash(void)
 {
     player_t* p = &players[consoleplayer];
@@ -210,19 +234,19 @@ void ST_UpdateFlash(void)
 
     // Suit flash (green/yellow). Independent of the other flashes, so that it does
     // not disappear while damage (red) or a pickup is flashing.
-    st_suitalpha = (p->powers[pw_ironfeet] > 61 || (p->powers[pw_ironfeet] & 8)) ? 12 : 0;
+    st_suitalpha = (p->powers[pw_ironfeet] > 61 || (p->powers[pw_ironfeet] & 8)) ? ST_SUITALPHA : 0;
 
     // invulnerability flash (white)
     if(p->powers[pw_invulnerability] > 61 || (p->powers[pw_invulnerability] & 8))
     {
         st_flashcolor = RGB15(16, 16, 16);
-        st_flashalpha = 16;
+        st_flashalpha = ST_INVUL_ALPHA;
     }
     // bfg flash (green)
     else if(p->bfgcount)
     {
         st_flashcolor = RGB15(0, 31, 0);
-        st_flashalpha = ((p->bfgcount << 1) >> 3);
+        st_flashalpha = ST_FlashAlpha(p->bfgcount << 1, ST_FLASH_PERCENT);
     }
     // damage and strength flash (red)
     else if(p->damagecount || (p->powers[pw_strength] > 1))
@@ -245,12 +269,12 @@ void ST_UpdateFlash(void)
         if(r1 > r2)
         {
             st_flashcolor = RGB15(31, 0, 0);
-            st_flashalpha = ((r1 << 1) >> 3);
+            st_flashalpha = ST_FlashAlpha(r1 << 1, ST_DAMAGE_PERCENT);
         }
         else
         {
             st_flashcolor = RGB15(31, 0, 0);
-            st_flashalpha = ((r2 << 1) >> 3);
+            st_flashalpha = ST_FlashAlpha(r2 << 1, ST_STRENGTH_PERCENT);
         }
     }
     // bonus flash (yellow)
@@ -262,7 +286,7 @@ void ST_UpdateFlash(void)
             c1 = ST_MAXBONCOUNT;
 
         st_flashcolor = RGB15(31, 31, 15);
-        st_flashalpha = ((c1 + (c1 >> 1)) >> 3);
+        st_flashalpha = ST_FlashAlpha(c1 + (c1 >> 1), ST_BONUS_PERCENT);
     }
 }
 
@@ -323,12 +347,14 @@ static void ST_DrawKey(player_t* player, int key, int offset)
 // Full-screen color overlay
 //
 
-static void ST_DrawFlash(rcolor color, int alpha)
+static void ST_DrawFlash(rcolor color, int alpha)     // alpha 0..255
 {
     GX_Begin2D();
     I_CheckGFX();
 
-    GX_PolyFormat(POLY_ALPHA(alpha) | POLY_ID(63) | POLY_CULL_NONE | POLY_MODULATION);
+    // POLY_ALPHA(1): blending on; the real alpha (256 steps) is set after it
+    GX_PolyFormat(POLY_ALPHA(1) | POLY_ID(63) | POLY_CULL_NONE | POLY_MODULATION);
+    GX_Alpha8(alpha);
     GX_NoTexture();
     GX_Color15(color);
     GX_ScreenRect();
@@ -341,7 +367,7 @@ static void ST_DrawFlash(rcolor color, int alpha)
 
 void ST_DrawScreenFade(rcolor color, int alpha)
 {
-    ST_DrawFlash(color, alpha);
+    ST_DrawFlash(color, (alpha * 255) / 31);
 }
 
 //

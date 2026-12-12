@@ -11,6 +11,7 @@
   - Bottom Screen: Doors are coloured on the automap
   - Bottom Screen: Unmaker Upgrades (Artifacts) are now displayed
   - Melt transition at the end of a level
+  - Refine the screen flashes (Berserk, Damage, BFG, Rad Suit...) -> weaker, 256 alpha steps
 - Menu
   - Menu refinements
 - Build
