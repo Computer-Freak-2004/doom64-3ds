@@ -5,8 +5,11 @@
 - Controls
   - Gyro aiming (*Options > Controls > Gyro Aim*: On/Off with a strength slider), only while a button is held (default B)
   - Button assignment moved into its own menu (*Controls > Remap Buttons*)
+  - Run toggle state is saved
 - Display
   - Stereoscopic 3D, switched on and off with the 3D slider of the console
+  - Bottom Screen: Doors are coloured on the automap
+  - Bottom Screen: Unmaker Upgrades (Artifacts) are now displayed
 - Menu
   - Menu refinements
 - Build
@@ -19,6 +22,8 @@
   - Fixed floors disappearing on real hardware (glow is now drawn after the sprites)
   - Fixed the missing world for a single frame after menu changes (rare, real hardware)
   - Fixed geometry missing at the screen edge in 3D mode
+- Debug
+  - All Weapons cheat now includes the Unmaker upgrades
 
 ## v0.8 - Save states, menu rework, error handling
 

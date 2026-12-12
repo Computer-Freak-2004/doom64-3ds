@@ -54,6 +54,7 @@ int m_showmessages = 1;
 int m_showstatusbar = 1;
 int m_turnspeed = 24;           // factor = m_turnspeed / 8 (24 = 3x)
 int m_runtoggle = 1;            // 0 = hold the run button, 1 = it toggles
+int m_runstate = 0;             // toggle mode: running is switched on (saved)
 int m_padturn = 0;              // Circle Pad: 0 = forward/back and strafe, 1 = forward/back and turn
 int m_gyro = 0;                 // gyro aiming: 0 = Off, 1 = On (see n3ds.c)
 int m_gyrostrength = 16;        // gyro aiming strength, slider 0..M_SLIDERMAX: low to high
@@ -201,6 +202,7 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "fps",         &m_showfps,       0, 1 },
     { "turnspeed",   &m_turnspeed,    24, M_SLIDERMAX },
     { "runtoggle",   &m_runtoggle,     1, 1 },
+    { "runstate",    &m_runstate,      0, 1 },
     { "padturn",     &m_padturn,       0, 1 },
     { "gyroon",      &m_gyro,          0, 1 },
     { "gyrostrength", &m_gyrostrength, 16, M_SLIDERMAX },
@@ -1320,6 +1322,9 @@ void M_Ticker(void)
 
             for (i = 0; i < NUMAMMO; i++)
                 p->ammo[i] = p->maxammo[i];
+
+            // Unmaker: all three upgrades
+            p->artifacts |= (1<<ART_FAST) | (1<<ART_DOUBLE) | (1<<ART_TRIPLE);
 
             showfullitemvalue[1] = true;
             break;

@@ -81,20 +81,20 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     
     {
         extern int m_runtoggle;
-        static int run_on = 0;
+        extern int m_runstate;
         static int run_prev = 0;
         int run_now = (buttons & m_bindmask[ACT_RUN]) ? 1 : 0;
 
         if(m_runtoggle)
         {
             if(run_now && !run_prev)
-                run_on ^= 1;
+                m_runstate ^= 1;
 
-            speed = run_on;
+            speed = m_runstate;
         }
         else
         {
-            run_on = 0;
+            m_runstate = 0;
             speed = run_now;
         }
 

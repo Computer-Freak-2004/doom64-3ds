@@ -755,6 +755,52 @@ void ST_DrawTouch(void)
 }
 
 //
+// ST_DrawArtifacts - the collected Unmaker upgrades (bottom screen, lower right)
+//
+
+static void ST_DrawArtifacts(player_t* p)
+{
+    static const int sprites[3] = { SPR_ART1, SPR_ART2, SPR_ART3 };
+    const int slot = 34;    // distance between the upgrades in pixels
+    const int box = 52;     // drawn size (the artwork has a transparent margin)
+    int i;
+
+    for(i = 0; i < 3; i++)
+    {
+        int ox, oy, w, h;
+        float scale;
+        float x1, y1, x2, y2;
+
+        if(!(p->artifacts & (1 << i)))
+            continue;
+
+        if(!R_LoadSprite(sprites[i], 0, 0, 0, &ox, &oy, &w, &h) || w <= 0 || h <= 0)
+            continue;
+
+        scale = (float)box / (float)((w > h) ? w : h);
+
+        // fixed slot per upgrade, centred in it
+        x1 = (float)(320 - 16 - (2 - i) * slot) - ((float)w * scale) * 0.5f;
+        y1 = (float)(240 - 36 - 14) - ((float)h * scale) * 0.5f;
+        x2 = x1 + ((float)w * scale);
+        y2 = y1 + ((float)h * scale);
+
+        GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
+        GX_Color15(RGB15(31, 31, 31));
+        GX_Begin(GX_QUADS);
+        GX_TexCoord(0, 0);
+        GX_Vertex2(x1, y1);
+        GX_TexCoord((float)w, 0);
+        GX_Vertex2(x2, y1);
+        GX_TexCoord((float)w, (float)h);
+        GX_Vertex2(x2, y2);
+        GX_TexCoord(0, (float)h);
+        GX_Vertex2(x1, y2);
+        GX_End();
+    }
+}
+
+//
 // ST_DrawMapInfo - level statistics at the lower edge of the map (bottom screen)
 //
 
@@ -770,6 +816,7 @@ void ST_DrawMapInfo(void)
         p->killcount, totalkills, p->itemcount, totalitems, p->secretcount, totalsecret);
     ST_DrawMessage(6, 196, ARGB16(31, 31, 31, 31),
         "Time %2.2d:%2.2d", (leveltime / TICRATE) / 60, (leveltime / TICRATE) % 60);
+    ST_DrawArtifacts(p);
 }
 
 //
