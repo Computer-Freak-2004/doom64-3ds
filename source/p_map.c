@@ -1313,9 +1313,11 @@ void P_LineAttack(mobj_t* t1, angle_t angle, fixed_t distance, fixed_t slope, in
     shootdirx   = FixedMul(aimpitch, dcos(shootthing->angle));
     shootdiry   = FixedMul(aimpitch, dsin(shootthing->angle));
     shootdirz   = dsin(shootthing->pitch);
-    laserhit_x  = t1->x;
-    laserhit_y  = t1->y;
-    laserhit_z  = t1->z;
+    // Without a hit (open sky, "don't shoot the sky") the laser ends at the maximum range.
+    // It used to end at the shooter, so such a laser was only a few units long and invisible.
+    laserhit_x  = x2;
+    laserhit_y  = y2;
+    laserhit_z  = shootz + FixedMul(slope, distance);
     
     P_PathTraverse(t1->x, t1->y, x2, y2, PT_ADDLINES|PT_ADDTHINGS, PTR_ShootTraverse);
 }

@@ -200,6 +200,53 @@ subsector_t* R_PointInSubsector(fixed_t x, fixed_t y)
 }
 
 //
+// R_AddLasers
+//
+// A laser has one marker (at the hit point of the beam) and was only drawn when the
+// subsector of this marker was visible. A beam whose end lies behind a wall or outside
+// the view was therefore missing completely. All active lasers are added here; the
+// depth test hides the parts that are covered.
+//
+
+static void R_AddLasers(void)
+{
+    thinker_t* th;
+
+    for(th = thinkercap.next; th != &thinkercap; th = th->next)
+    {
+        laserthinker_t* lt;
+        mobj_t* marker;
+        mobj_t** v;
+
+        if(th->function.acp1 != (actionf_p1)T_LaserThinker)
+            continue;
+
+        lt = (laserthinker_t*)th;
+
+        if(!lt->laser || !lt->laser->marker)
+            continue;
+
+        marker = lt->laser->marker;
+
+        // already in the list through its subsector?
+        for(v = visspritelist; v < vissprite; v++)
+        {
+            if(*v == marker)
+                break;
+        }
+
+        if(v < vissprite)
+            continue;
+
+        if(vissprite - visspritelist >= MAXSPRITES)
+            return;
+
+        *vissprite = marker;
+        vissprite++;
+    }
+}
+
+//
 // R_RenderView
 //
 
@@ -223,6 +270,8 @@ static void R_RenderView(player_t* player)
         R_RenderBSPNodeNoClip(numnodes - 1);
     else
         R_RenderBSPNode(numnodes - 1);
+
+    R_AddLasers();
 
     if(devparm)
         bsptic = timerTicks2msec(cpuEndTiming());

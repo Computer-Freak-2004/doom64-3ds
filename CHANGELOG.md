@@ -22,6 +22,7 @@
   - Fixed floors disappearing on real hardware (glow is now drawn after the sprites)
   - Fixed the missing world for a single frame after menu changes (rare, real hardware)
   - Fixed geometry missing at the screen edge in 3D mode
+  - Fixed lasers missing when shooting into the open sky
 - Debug
   - All Weapons cheat now includes the Unmaker upgrades
 
