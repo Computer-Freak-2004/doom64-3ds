@@ -54,6 +54,7 @@ int m_showmessages = 1;
 int m_showstatusbar = 1;
 int m_turnspeed = 24;           // factor = m_turnspeed / 8 (24 = 3x)
 int m_runtoggle = 1;            // 0 = hold the run button, 1 = it toggles
+extern int p_noendfade;          // p_tick.c
 int m_runstate = 0;             // toggle mode: running is switched on (saved)
 int m_padturn = 0;              // Circle Pad: 0 = forward/back and strafe, 1 = forward/back and turn
 int m_gyro = 0;                 // gyro aiming: 0 = Off, 1 = On (see n3ds.c)
@@ -1122,7 +1123,10 @@ void M_Ticker(void)
                     G_DeferedInitNew(sk_medium, startmap);
                 }
                 else
+                {
                     gameaction = ga_loadlevel;
+                    p_noendfade = 1;    // loading a save: no end-of-level transition
+                }
 
                 M_ClearMenu();
                 menuactive = false;

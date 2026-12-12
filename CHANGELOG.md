@@ -10,6 +10,7 @@
   - Stereoscopic 3D, switched on and off with the 3D slider of the console
   - Bottom Screen: Doors are coloured on the automap
   - Bottom Screen: Unmaker Upgrades (Artifacts) are now displayed
+  - Melt transition at the end of a level
 - Menu
   - Menu refinements
 - Build

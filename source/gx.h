@@ -122,6 +122,10 @@ float       GX_CmdMs(void);         // CPU time for the command buffer (ms)
 void        GX_BeginSkyPlane(float fovy_degrees);   // perspective without camera (clouds)
 
 // 2D pass top (virtual 256x192) or bottom (native 320x240)
+// Copy of the last image of the top screen (400x240, 0x00RRGGBB per pixel, upright).
+// Reads the screen buffer of the last display transfer; 1 = ok.
+int         GX_CaptureTop(uint32* rgb);
+
 void        GX_Begin2D(void);
 void        GX_Begin2DTopLeft(void);  // 1:1, origin at the top left of the screen edge
 void        GX_Begin2DCenter(void);   // 256x192 unscaled, centered

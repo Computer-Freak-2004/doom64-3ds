@@ -204,6 +204,193 @@ void P_Start(void)
 }
 
 //
+// P_EndLevelFade
+//
+// Transition at the end of a level, like the original (WIPE_MeltScreen, then
+// WIPE_FadeScreen): the last picture melts downwards and turns red, then it fades to black.
+//
+// The original draws the picture of the frame buffer over itself in every step, shifted
+// a bit further down each time (6% opacity), and adds a little red. The 3DS cannot
+// read the frame buffer in the GPU like this, so the same steps are computed on the CPU
+// (400x240 pixels, 30 steps per second as in the original) and shown as a texture.
+// A quick warp (skipping a demo) only fades to black.
+//
+
+#define ENDFADE_W           400
+#define ENDFADE_H           240
+#define ENDFADE_STEP_MS     33      // one step of the melt (30 per second)
+#define ENDFADE_STEPS       80      // length of the melt (2.7 s)
+#define ENDFADE_BLACK_MS    1430    // fade to black afterwards
+#define ENDFADE_QUICK_MS    400     // quick warp: only to black
+#define ENDFADE_BLEND       16      // opacity of the shifted copy (of 256)
+
+static uint32 endfade_pix[ENDFADE_W * ENDFADE_H];   // 0x00RRGGBB
+static uint32 endfade_rgba[ENDFADE_W * ENDFADE_H];  // 0xRRGGBBAA, for the texture
+
+int p_noendfade = 0;    // set when a save is loaded: no transition for this level change
+
+// one step of the melt: the picture is mixed with a copy of itself shifted down by 'shift' lines
+static void P_EndFadeStep(int step)
+{
+    int shift = step >> 1;      // 0.5 lines more in every step
+    int x, y;
+
+    for(y = ENDFADE_H - 1; y >= 0; y--)
+    {
+        uint32* row = &endfade_pix[y * ENDFADE_W];
+        const uint32* src = (y - shift >= 0 && shift > 0) ? &endfade_pix[(y - shift) * ENDFADE_W] : NULL;
+
+        for(x = 0; x < ENDFADE_W; x++)
+        {
+            uint32 q = row[x];
+
+            if(src)
+            {
+                uint32 s = src[x];
+                uint32 rb = (((q & 0x00FF00FF) * (256 - ENDFADE_BLEND)) + ((s & 0x00FF00FF) * ENDFADE_BLEND)) >> 8;
+                uint32 g = ((((q >> 8) & 0xFF) * (256 - ENDFADE_BLEND)) + (((s >> 8) & 0xFF) * ENDFADE_BLEND)) >> 8;
+
+                q = (rb & 0x00FF00FF) | (g << 8);
+            }
+
+            // a little red in every step
+            if((q & 0x00FF0000) != 0x00FF0000)
+                q += 0x00010000;
+
+            row[x] = q;
+        }
+    }
+}
+
+// the picture of the melt as a full-screen quad (brightness 1..31)
+static void P_EndFadeDraw(gxtex_t* tex, int brightness)
+{
+    int i;
+
+    for(i = 0; i < ENDFADE_W * ENDFADE_H; i++)
+        endfade_rgba[i] = (endfade_pix[i] << 8) | 0xFF;
+
+    GXTex_UpdateRGBA(tex, endfade_rgba, ENDFADE_W, ENDFADE_H);
+
+    GX_Begin2DTopLeft();
+    GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
+    GX_Texture(tex, GXT_CLAMP_S | GXT_CLAMP_T);
+    GX_Color15(RGB15(brightness, brightness, brightness));
+    GX_Begin(GX_QUADS);
+    GX_TexCoord(0, 0);
+    GX_Vertex2(0, 0);
+    GX_TexCoord((float)ENDFADE_W, 0);
+    GX_Vertex2((float)ENDFADE_W, 0);
+    GX_TexCoord((float)ENDFADE_W, (float)ENDFADE_H);
+    GX_Vertex2((float)ENDFADE_W, (float)ENDFADE_H);
+    GX_TexCoord(0, (float)ENDFADE_H);
+    GX_Vertex2(0, (float)ENDFADE_H);
+    GX_End();
+}
+
+// bottom screen during the transition: map and info as before
+static void P_EndFadeBottom(void)
+{
+    if(!am_bottom)
+        return;
+
+    if(am_visible)
+        I_RefreshBG();
+
+    ST_DrawMapInfo();
+}
+
+static void P_EndLevelFade(dboolean quick)
+{
+    extern int r_newtic;
+    int start;
+    int now;
+    int steps = 0;
+    gxtex_t* tex;
+    int i;
+
+    r_frac = FRACUNIT;      // the level is frozen: show the last state, no interpolation
+
+    if(quick)
+    {
+        start = I_GetTimeMS();
+
+        do
+        {
+            now = I_GetTimeMS() - start;
+
+            if(now > ENDFADE_QUICK_MS)
+                now = ENDFADE_QUICK_MS;
+
+            r_newtic = 0;
+            I_StartFrame();
+            P_Drawer();
+            ST_DrawScreenFade(RGB15(0, 0, 0), 1 + ((now * 30) / ENDFADE_QUICK_MS));
+            I_FinishFrame();
+        }
+        while(now < ENDFADE_QUICK_MS);
+
+        return;
+    }
+
+    // two normal frames: both screen buffers then hold the last picture
+    for(i = 0; i < 2; i++)
+    {
+        r_newtic = 0;
+        I_StartFrame();
+        P_Drawer();
+        I_FinishFrame();
+    }
+
+    tex = GXTex_CreateRGBA(GX_KEY(GXK_MISC, 7, 0), 512, 256);
+
+    if(!tex || !GX_CaptureTop(endfade_pix))
+        return;     // no transition
+
+    // the melt
+    start = I_GetTimeMS();
+
+    while(steps < ENDFADE_STEPS)
+    {
+        int due = ((I_GetTimeMS() - start) / ENDFADE_STEP_MS) + 1;
+        int n = 0;
+
+        if(due > ENDFADE_STEPS)
+            due = ENDFADE_STEPS;
+
+        // a slow frame catches up, but not with more than 3 steps at once
+        while(steps < due && n < 3)
+        {
+            P_EndFadeStep(steps);
+            steps++;
+            n++;
+        }
+
+        I_StartFrame();
+        P_EndFadeDraw(tex, 31);
+        P_EndFadeBottom();
+        I_FinishFrame();
+    }
+
+    // fade to black
+    start = I_GetTimeMS();
+
+    do
+    {
+        now = I_GetTimeMS() - start;
+
+        if(now > ENDFADE_BLACK_MS)
+            now = ENDFADE_BLACK_MS;
+
+        I_StartFrame();
+        P_EndFadeDraw(tex, 31 - ((now * 30) / ENDFADE_BLACK_MS));
+        P_EndFadeBottom();
+        I_FinishFrame();
+    }
+    while(now < ENDFADE_BLACK_MS);
+}
+
+//
 // P_Stop
 //
 
@@ -211,6 +398,13 @@ void P_Stop(void)
 {
     int i = 0;
     int action = gameaction;
+
+    // end-of-level transition (not when a savegame is loaded)
+    if(gamestate == GS_LEVEL && leveltime && gameaction != ga_loadgame &&
+       gameaction != ga_warplevel && !p_noendfade)
+        P_EndLevelFade(gameaction == ga_warpquick);
+
+    p_noendfade = 0;
 
     //
     // [d64] stop plasma buzz

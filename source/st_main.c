@@ -335,6 +335,16 @@ static void ST_DrawFlash(rcolor color, int alpha)
 }
 
 //
+// ST_DrawScreenFade
+// Full-screen color overlay for the transition at the end of a level (alpha 1..31)
+//
+
+void ST_DrawScreenFade(rcolor color, int alpha)
+{
+    ST_DrawFlash(color, alpha);
+}
+
+//
 // ST_Drawer
 //
 

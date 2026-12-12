@@ -6,6 +6,7 @@
 void ST_ClearMessage(void);
 void ST_Ticker(void);
 void ST_Drawer(void);
+void ST_DrawScreenFade(rcolor color, int alpha);
 void ST_DrawMapInfo(void);
 void ST_DrawTouch(void);
 void ST_UpdateFlash(void);

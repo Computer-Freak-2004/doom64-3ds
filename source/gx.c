@@ -1545,6 +1545,46 @@ void GX_Init(void)
     GXTex_Init();
 }
 
+//
+// GX_CaptureTop
+//
+// The screen buffers are 240 x 400 pixels, BGR8, column by column: the pixel (x, y) of
+// the picture (y from the top) is at ((x * 240) + (239 - y)) * 3. The buffer that the last
+// display transfer wrote is read; the GPU writes it from the finished frame, never a
+// half-drawn one.
+//
+int GX_CaptureTop(uint32* rgb)
+{
+    u16 fw = 0;
+    u16 fh = 0;
+    const u8* fb;
+    int x, y;
+
+    if(!rgb)
+        return 0;
+
+    fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &fw, &fh);
+
+    if(!fb || fw != GX_TOP_H || fh != GX_TOP_W)
+        return 0;
+
+    GSPGPU_InvalidateDataCache((void*)fb, (u32)fw * (u32)fh * 3);
+
+    for(x = 0; x < GX_TOP_W; x++)
+    {
+        const u8* col = fb + ((size_t)x * GX_TOP_H * 3);
+
+        for(y = 0; y < GX_TOP_H; y++)
+        {
+            const u8* p = col + ((size_t)(GX_TOP_H - 1 - y) * 3);
+
+            rgb[(y * GX_TOP_W) + x] = ((uint32)p[2] << 16) | ((uint32)p[1] << 8) | (uint32)p[0];
+        }
+    }
+
+    return 1;
+}
+
 void GX_Shutdown(void)
 {
     GXTex_Shutdown();
