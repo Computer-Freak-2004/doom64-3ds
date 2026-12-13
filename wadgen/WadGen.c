@@ -96,12 +96,8 @@ static void WGen_AddLumpFile(const char* name)
     cache data;
     char lumpname[16];
     
-#ifdef _WIN32
-    sprintf(file, "%s/Content/%s", wgenfile.basePath, name);
-#else
-	 // on *NIX, File_Read searches a couple of places besides current dir
-    sprintf(file, "Content/%s", name);
-#endif
+    // the Content folder lies next to the program
+    sprintf(file, "%s" PATH_SEP "Content" PATH_SEP "%s", wgenfile.basePath, name);
     size = File_Read(file, &data);
     
     strncpy(lumpname, name, 16);
@@ -230,14 +226,12 @@ void WGen_Process(void)
     
     Wad_AddOutputLump("DS_END", 0, NULL);
     
-#ifndef USE_SOUNDFONTS
-    // Sounds
+    // Sounds (the port needs them in the WAD besides the SoundFont)
     for(i = 0; i < sn64->nsfx; i++)
     {
         sprintf(name, "SFX_%03d", i);
         Wad_AddOutputLump(name, sfx[i].wavsize, wavtabledata[i]);
     }
-#endif
 
     for(i = 0; gfxEx[i].data; i++)
     {
@@ -274,6 +268,21 @@ void WGen_Process(void)
         Wad_AddOutputLump(name, levelSize[i], levelData[i]);
     }
 
+    // Demos for the attract mode of the title screen (only the ones the ROM has)
+    for(i = 0; i < 3; i++)
+    {
+        sprintf(name, "DEMO%iLMP", i+1);
+
+        if(Wad_CheckLump(name) != -1)
+        {
+            int demolump = Wad_GetLumpNum(name);
+            cache demodata = Wad_GetLump(name, true);
+
+            Wad_AddOutputLump(name, romWadFile.lump[demolump].size, demodata);
+            Mem_Free((void**)&demodata);
+        }
+    }
+
     WGen_AddLumpFile("MAPINFO.TXT");
     WGen_AddLumpFile("ANIMDEFS.TXT");
     WGen_AddLumpFile("SKYDEFS.TXT");
@@ -286,20 +295,20 @@ void WGen_Process(void)
     Wad_AddOutputLump("ENDOFWAD", 0, NULL);
     
     WGen_UpdateProgress("Writing IWAD File...");
-    sprintf(outFile, "%s/DOOM64.WAD", wgenfile.basePath);
+    sprintf(outFile, "%s" PATH_SEP "DOOM64.WAD", wgenfile.outPath);
     Wad_WriteOutput(outFile);
-    
-    // Done
-#ifdef _WIN32
-    EndDialog(hwndWait, FALSE);
-#endif
-    WGen_Printf("Sucessfully created %s", outFile);
     
     // Write out the soundfont file
 #ifdef USE_SOUNDFONTS
     WGen_UpdateProgress("Writing Soundfont File...");
     SF_WriteSoundFont();
 #endif
+
+    // Done
+#ifdef _WIN32
+    EndDialog(hwndWait, FALSE);
+#endif
+    WGen_Printf("Successfully created:\n%s" PATH_SEP "DOOM64.WAD\n%s" PATH_SEP "DOOMSND.SF2\n(log: %s" PATH_SEP "WadGen.log)", wgenfile.outPath, wgenfile.outPath, wgenfile.outPath);
 
 #ifdef _DEBUG
     {
@@ -350,7 +359,15 @@ int __stdcall WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
     arg=ArgBuffer;
     p=lpCmdLine;
     myargc=1;
-    *(arg++)="WadGen";
+    // the full name of the program: the Content folder is searched next to it
+    {
+        static char exename[MAX_PATH];
+
+        if(!GetModuleFileName(NULL, exename, MAX_PATH))
+            strcpy(exename, "WadGen");
+
+        *(arg++)=exename;
+    }
     
     while (*p&&(myargc<MAX_ARGS))
     {
@@ -410,6 +427,30 @@ int main(int argc, char* argv[])
 //**************************************************************
 //**************************************************************
 
+// Everything that is reported is also written to WadGen.log (next to the output files).
+// On screen there is only the current step and the result.
+static FILE* wgen_log = NULL;
+
+static void WGen_LogLine(const char* text)
+{
+    if(!wgen_log)
+    {
+        path logFile;
+
+        if(!wgenfile.outPath[0])
+            return;
+
+        sprintf(logFile, "%s" PATH_SEP "WadGen.log", wgenfile.outPath);
+        wgen_log = fopen(logFile, "w");
+
+        if(!wgen_log)
+            return;
+    }
+
+    fprintf(wgen_log, "%s\n", text);
+    fflush(wgen_log);   // also complete after an error exit
+}
+
 void WGen_Printf(char* s, ...)
 {
     char msg[1024];
@@ -418,11 +459,13 @@ void WGen_Printf(char* s, ...)
     va_start(v,s);
     vsprintf(msg,s,v);
     va_end(v);
+
+    WGen_LogLine(msg);
     
 #ifdef _WIN32
     MessageBox(NULL ,msg, "Info", MB_OK | MB_ICONINFORMATION);
 #else
-    printf("%s\n", msg);
+    printf("\r%-70s\r%s\n", "", msg);     // replaces the progress line
 #endif
 }
 
@@ -444,7 +487,11 @@ void WGen_Complain(char *fmt, ...)
     va_start(va, fmt);
     vsprintf(buff, fmt, va);
     va_end(va);
-    WGen_Printf("ERROR: %s", buff);
+    if(wgenfile.outPath[0])
+        WGen_Printf("ERROR: %s\n(log: %s" PATH_SEP "WadGen.log)", buff, wgenfile.outPath);
+    else
+        WGen_Printf("ERROR: %s", buff);
+
     exit(1);
 }
 
@@ -464,12 +511,18 @@ void WGen_UpdateProgress(char *fmt, ...)
     va_end(va);
 
 #ifdef _WIN32
-    SendMessage(hwndLoadBar, PBM_STEPIT, 0, 0);
+    // never past the end: the bar would jump back to the start
+    if((int)SendMessage(hwndLoadBar, PBM_GETPOS, 0, 0) < TOTALSTEPS)
+        SendMessage(hwndLoadBar, PBM_STEPIT, 0, 0);
     SetDlgItemText(hwndWait, IDC_PROGRESSTEXT, buff);
     UpdateWindow(hwndWait);
 #else
-    WGen_Printf("%s\n", buff);
+    // one line that is overwritten with every step
+    printf("\r%-70.70s", buff);
+    fflush(stdout);
 #endif
+
+    WGen_LogLine(buff);
 }
 
 //**************************************************************
@@ -481,6 +534,12 @@ void WGen_UpdateProgress(char *fmt, ...)
 void WGen_ShutDownApplication(void)
 {
     Rom_Close();
+
+    if(wgen_log)
+    {
+        fclose(wgen_log);
+        wgen_log = NULL;
+    }
 }
 
 //**************************************************************

@@ -1963,7 +1963,7 @@ int Sound_EncodeADPCM(short *indata, char *outdata, int len, struct adpcm_state 
     state->valprev = valpred;
     state->index = index;
 
-    return outp - outdata;
+    return (int)(outp - (signed char *)outdata);
 }
 
 //**************************************************************
@@ -2320,6 +2320,21 @@ void Sound_Setup(void)
     }
 
 #ifdef USE_SOUNDFONTS
+    // The samples of the SoundFont: the sample number is the sound number (the presets
+    // refer to it), so every number gets an entry, an empty one if it has no data.
+    for(i = 0; i < sn64->nsfx; i++)
+    {
+        static byte nodata[2] = { 0, 0 };
+        char sname[20];
+
+        sprintf(sname, "SFX_%03d", i);
+
+        if(wavtabledata[i])
+            SF_AddSampleData(&soundfont, wavtabledata[i], sfx[i].wavsize, sname, sfx[i].loopid);
+        else
+            SF_AddSampleData(&soundfont, nodata, 0, sname, -1);
+    }
+
     SF_AddSample(&soundfont.samples, "EOS", 0, 0, 0);
     SF_SetupModulators();
     SF_CreatePresets(patches, sn64->npatch, subpatches, sn64->nsubpatch, sfx);

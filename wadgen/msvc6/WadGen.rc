@@ -7,7 +7,15 @@
 //
 // Generated from the TEXTINCLUDE 2 resource.
 //
+#ifdef __MINGW32__
+#include <windows.h>
+#include <commctrl.h>
+#ifndef IDC_STATIC
+#define IDC_STATIC (-1)
+#endif
+#else
 #include "afxres.h"
+#endif
 
 /////////////////////////////////////////////////////////////////////////////
 #undef APSTUDIO_READONLY_SYMBOLS

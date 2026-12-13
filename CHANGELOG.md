@@ -31,6 +31,10 @@
   - Fix wrong picture at the start of the level transition without VSync
 - Debug
   - All Weapons cheat now includes the Unmaker upgrades
+- WadGen 
+  - now writes `DOOMSND.SF2` (5 MB) and the demos besides `DOOM64.WAD` with a log file
+  - builds with CMake on Linux and Windows (MinGW-w64)
+  - removed the old VS6 project and the prebuilt exe
 
 ## v0.8 - Save states, menu rework, error handling
 

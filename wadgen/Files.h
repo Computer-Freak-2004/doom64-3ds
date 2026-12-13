@@ -6,7 +6,8 @@ typedef struct
 	path filePath;
 	path fileNoExt;
 	path fileName;
-	path basePath;
+	path basePath;      // folder of the program (Content folder lies here)
+	path outPath;       // DOOM64.WAD, DOOMSND.SF2 and WadGen.log are written here (folder of the program)
 } wgenfile_t;
 
 extern wgenfile_t wgenfile;
@@ -22,6 +23,7 @@ int File_Open(char const* name);
 void File_SetReadOnly(char* name);
 void File_Close(int handle);
 void File_StripExt(char *name);
+void File_SetOutPath(wgenfile_t *wgenfile);
 void File_Write(int handle, void* source, int length);
 int File_Read(char const* name, cache* buffer);
 bool File_Poke(const char *file);

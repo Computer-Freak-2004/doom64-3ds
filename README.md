@@ -15,21 +15,14 @@ I compile it in WSL with devkitpro and give test results with logs, screenshots 
 
 ## Data
 
-The game needs the DS-format `DOOM64.WAD`. You can generate it from your own copy of the **US version of the Doom 64 N64 ROM** with the tool in `wadgen/` (Windows build in `wadgen/msvc6/bin`; the `Content` folder must be next to the exe). Place the result here:
+The game needs two data files which are generated from your copy of the **US version of the Doom 64 N64 ROM** with the tool in `wadgen/`. Build instructions are in `wadgen/README.md` and the
+`Content` folder must be next to the program.
 
-    sdmc:/3ds/doom64/DOOM64.WAD
+- `DOOM64.WAD`: graphics, levels, sound effects, music tracks, demos
+- `DOOMSND.SF2`: SoundFont with the instruments of the music
 
-For music, also add the Doom 64 SoundFont (the MIDI notes are inside the WAD):
-
-    sdmc:/3ds/doom64/doomsnd.sf2
-
-Without this file the game runs without music.
-
-Missing or wrong files are reported:
-
-- `DOOM64.WAD` missing, damaged, or not a Doom 64 WAD: error text on the bottom screen with the path (START exits)
-- `doomsnd.sf2` or `dspfirm.cdc` missing: the game runs, *Options > Volume* says "No music" or "No sound" at the slider
-- Save slots that cannot be used (damaged, other version) show *Invalid*
+WadGen writes both files next to the program. Without the SoundFont the game runs without
+music. Both files need to be copied to `sdmc:/3ds/doom64/`.
 
 No game data from Doom 64 is included in this repository.
 
@@ -129,7 +122,7 @@ Debugging:
 - Adapted to int16 samples for the 3DS
 - Runs in its own thread on core 2
 - ndsp is only driven from the main thread
-- The entire Soundfont (~14 MB) is loaded into RAM at startup
+- The entire Soundfont (~5 MB) is loaded into RAM at startup
 - Sound on real HW needs dsp firmware dumped in `sdmc:/3ds/dspfirm.cdc`
 - On exit the music thread is stopped first, then graphics and log are closed
 

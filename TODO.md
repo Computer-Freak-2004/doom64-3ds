@@ -76,12 +76,9 @@ better/updated comments.
   level 14: 8-12 voices add up to more than full scale). The music code removes it with a high-pass
   filter, so this is optional: remove the offset from the samples in wadgen, which also avoids the
   small low-frequency thump at every note on/off.
-- `wadgen` only produced `DOOM64.WAD`, never `DOOMSND.SF2`. Cause found in the source: the switch
-  `//#define USE_SOUNDFONTS` in `wadgen/WadGen.h` is commented out. Without it, the sound effects go
-  into the WAD as `SFX_xxx` lumps and no SoundFont is written; with it, it is the other way round.
-  This port needs both (SFX lumps from the WAD, music from the SoundFont), so wadgen should be
-  patched to write both and rebuilt. Not tested yet (the prebuilt `WadGen.exe` may differ).
-- Document the exact requirements: needs a matching Doom 64 ROM (checked against a list of MD5
-  sums; the US version is reported to work), and the `Content` folder must lie next to the exe.
-- Fix `wadgen/CMakeLists.txt` (lists `Png.c`, which does not exist) or remove it from the README.
-- Then rewrite the "Data" section of the README with the verified steps.
+
+## Title screen
+- Demo playback (attract mode) is in the code (`D_DoomLoop`, `G_PlayDemo`). It needs the `DEMO1LMP` to
+  `DEMO3LMP` lumps, which the new WadGen writes into the WAD. Not tested yet.
+- The credits screen is missing (`Credits_Start`/`Credits_Drawer` are commented out). The lumps
+  (`IDCRED1`, `IDCRED2`, `WMSCRED1`, `WMSCRED2`) are in the WAD.

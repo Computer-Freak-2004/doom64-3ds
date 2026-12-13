@@ -1,11 +1,7 @@
 #ifndef _WADGEN_H_
 #define _WADGEN_H_
 
-#ifdef _WIN32
-#include "SDL_config.h"
-#else
 #include <stdint.h>
-#endif
 
 //#define PLATFORM_PC
 #define PLATFORM_DS
@@ -13,7 +9,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <commctrl.h>
-#include <resource.h>
+#include "resource.h"      // wadgen/msvc6
 #include <rpcdce.h>
 #include <io.h>
 #else
@@ -28,9 +24,17 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 
+#ifdef _WIN32
+#define PATH_SEP "\\"
+#else
+#define PATH_SEP "/"
+#endif
+
 #include "Mem.h"
 
-//#define USE_SOUNDFONTS
+// The SoundFont (DOOMSND.SF2) is written next to DOOM64.WAD. The sound effects are still
+// written into the WAD as SFX_xxx lumps, the port needs both.
+#define USE_SOUNDFONTS
 
 #pragma warning(disable:4996)
 
@@ -79,7 +83,8 @@ void WGen_ConvertN64Pal(dPalette_t* palette, word* data, int indexes);
 void WGen_AddDigest(char* name, int lump, int size);
 int WGen_GetSizeDS(int size);
 
-#define TOTALSTEPS	3500
+// number of progress steps of a run (lines in WadGen.log without the final message)
+#define TOTALSTEPS	3542
 
 #ifndef _WIN32
 static inline char* strupr(char* in)

@@ -64,6 +64,7 @@ bool File_Dialog(wgenfile_t *wgenfile, const char *type, const char *title, HWND
 	ZeroMemory(wgenfile->fileNoExt, MAX_PATH);
 	ZeroMemory(wgenfile->fileName, MAX_PATH);
 	ZeroMemory(wgenfile->basePath, MAX_PATH);
+	ZeroMemory(wgenfile->outPath, MAX_PATH);
 
 	sprintf(wgenfile->basePath, "%s", File_GetExePath());
 
@@ -84,6 +85,7 @@ bool File_Dialog(wgenfile_t *wgenfile, const char *type, const char *title, HWND
 		File_StripExt(wgenfile->fileName);
 
 		File_StripPath(wgenfile->fileName);
+		File_SetOutPath(wgenfile);
 
 		return TRUE;
     }
@@ -97,6 +99,7 @@ bool File_Prepare(wgenfile_t *wgenfile, const char *filename)
 	ZeroMemory(wgenfile->fileNoExt, MAX_PATH);
 	ZeroMemory(wgenfile->fileName, MAX_PATH);
 	ZeroMemory(wgenfile->basePath, MAX_PATH);
+	ZeroMemory(wgenfile->outPath, MAX_PATH);
 
 	sprintf(wgenfile->basePath, "%s", File_GetExePath());
 
@@ -108,6 +111,7 @@ bool File_Prepare(wgenfile_t *wgenfile, const char *filename)
 	File_StripExt(wgenfile->fileName);
 
 	File_StripPath(wgenfile->fileName);
+	File_SetOutPath(wgenfile);
 
 	return true;
 }
@@ -267,6 +271,21 @@ char* File_GetExePath(void)
 	}
   
 	return base;
+}
+
+//**************************************************************
+//**************************************************************
+//	File_SetOutPath
+//
+//	The output files go into the folder of the program,
+//	next to the Content folder.
+//**************************************************************
+//**************************************************************
+
+void File_SetOutPath(wgenfile_t *wgenfile)
+{
+	memset(wgenfile->outPath, 0, MAX_PATH);
+	strncpy(wgenfile->outPath, wgenfile->basePath, MAX_PATH - 1);
 }
 
 //**************************************************************

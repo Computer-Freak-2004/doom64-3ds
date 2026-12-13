@@ -42,6 +42,7 @@ extern wadFile_t romWadFile;
 extern wadFile_t outWadFile;
 
 void Wad_GetIwad(void);
+int Wad_CheckLump(const char* name);
 int Wad_GetLumpNum(const char* name);
 void* Wad_GetLump(char* name, bool dcmpType);
 void Wad_CreateOutput(void);

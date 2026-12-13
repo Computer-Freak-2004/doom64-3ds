@@ -251,6 +251,8 @@ void SF_AddSample(sfsample_t* sample, char* name, size_t size, size_t offset, in
 //**************************************************************
 //**************************************************************
 
+#define SF_SAMPLEPAD    92
+
 static uint offset = 0;
 void SF_AddSampleData(soundfont_t* sf, cache in, size_t insize,
                    char* newname, int loopid)
@@ -258,10 +260,11 @@ void SF_AddSampleData(soundfont_t* sf, cache in, size_t insize,
     sfdata_t* data;
 
     data = &sf->data;
-    data->size += (insize + 64);
+    // each sample is followed by 46 zero samples (92 bytes), as the SF2 specification wants
+    data->size += (insize + SF_SAMPLEPAD);
     data->listsize = data->size + 12;
     data->wavdata = (byte*)realloc((byte*)data->wavdata, data->size);
-    memset(data->wavdata + (data->size - 64), 0, 64);
+    memset(data->wavdata + (data->size - SF_SAMPLEPAD), 0, SF_SAMPLEPAD);
     memcpy(data->wavdata + offset, in, insize);
     SF_AddSample(&sf->samples, newname, insize, offset, loopid);
 
@@ -463,7 +466,7 @@ void SF_WriteSoundFont(void)
     int i;
     path outFile;
 
-    sprintf(outFile, "%s/DOOMSND.SF2", wgenfile.basePath);
+    sprintf(outFile, "%s" PATH_SEP "DOOMSND.SF2", wgenfile.outPath);
 	handle = File_Open(outFile);
 
     File_Write(handle, soundfont.RIFF, 4);
@@ -557,7 +560,6 @@ void SF_WriteSoundFont(void)
     Mem_Free((void**)&inst->bag.instbags);
     Mem_Free((void**)&inst->gen.info);
 
-    WGen_Printf("Sucessfully created %s", outFile);
 }
 
 //**************************************************************
