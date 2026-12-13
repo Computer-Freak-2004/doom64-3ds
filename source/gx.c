@@ -1559,27 +1559,35 @@ void GX_Init(void)
 //
 // GX_CaptureTop
 //
-// The screen buffers are 240 x 400 pixels, BGR8, column by column: the pixel (x, y) of
-// the picture (y from the top) is at ((x * 240) + (239 - y)) * 3. The buffer that the last
-// display transfer wrote is read; the GPU writes it from the finished frame, never a
-// half-drawn one.
+// The picture of the last frame (the left eye) as 400 x 240 pixels, 0x00RRGGBB.
+//
+// The screen buffer itself is not read: the display transfers of citro3d happen at
+// the vblank and, without VSync, can lag behind or be skipped, so the buffer may still
+// hold an older frame. Instead the render target of the last frame is copied into an own
+// buffer with a synchronous display transfer. It is queued behind the drawing of the frame
+// and returns when the copy is done. The buffer has the same layout as the screen:
+// 240 x 400 pixels, BGR8, column by column; the pixel (x, y) of the picture (y from the
+// top) is at ((x * 240) + (239 - y)) * 3.
 //
 int GX_CaptureTop(uint32* rgb)
 {
-    u16 fw = 0;
-    u16 fh = 0;
-    const u8* fb;
+    u32 dim;
+    u8* fb;
     int x, y;
+    size_t size = (size_t)GX_TOP_W * GX_TOP_H * 3;
 
-    if(!rgb)
+    if(!rgb || !tgt_top)
         return 0;
 
-    fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &fw, &fh);
+    fb = (u8*)linearAlloc(size);
 
-    if(!fb || fw != GX_TOP_H || fh != GX_TOP_W)
+    if(!fb)
         return 0;
 
-    GSPGPU_InvalidateDataCache((void*)fb, (u32)fw * (u32)fh * 3);
+    dim = GX_BUFFER_DIM(GX_TOP_H, GX_TOP_W);
+
+    C3D_SyncDisplayTransfer((u32*)tgt_top->frameBuf.colorBuf, dim, (u32*)fb, dim, DISPLAY_TRANSFER_FLAGS);
+    GSPGPU_InvalidateDataCache(fb, (u32)size);
 
     for(x = 0; x < GX_TOP_W; x++)
     {
@@ -1593,6 +1601,7 @@ int GX_CaptureTop(uint32* rgb)
         }
     }
 
+    linearFree(fb);
     return 1;
 }
 

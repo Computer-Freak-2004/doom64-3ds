@@ -11,6 +11,7 @@
   - Bottom Screen: Doors are coloured on the automap
   - Bottom Screen: Unmaker Upgrades (Artifacts) are now displayed
   - Melt transition at the end of a level
+  - Level start fades in from black
   - Refine the screen flashes (Berserk, Damage, BFG, Rad Suit...) -> weaker, 256 alpha steps
 - Menu
   - Menu refinements
@@ -27,6 +28,7 @@
   - Fixed lasers missing when shooting into the open sky
   - Old 3DS: Keep the 3D mode enabled so the 3D LED stays on
   - Old 3DS: 2 MB more heap space
+  - Fix wrong picture at the start of the level transition without VSync
 - Debug
   - All Weapons cheat now includes the Unmaker upgrades
 

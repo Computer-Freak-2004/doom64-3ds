@@ -229,6 +229,11 @@ static uint32 endfade_rgba[ENDFADE_W * ENDFADE_H];  // 0xRRGGBBAA, for the textu
 
 int p_noendfade = 0;    // set when a save is loaded: no transition for this level change
 
+// fade in of the next level from black (like the original, about 1.7 s)
+#define ENDFADE_IN_MS       1700
+static int p_fadein = 0;        // 1 = the next level fades in
+static int p_fadein_start = 0;  // time of the first drawn frame (ms)
+
 // one step of the melt: the picture is mixed with a copy of itself shifted down by 'shift' lines
 static void P_EndFadeStep(int step)
 {
@@ -402,7 +407,13 @@ void P_Stop(void)
     // end-of-level transition (not when a savegame is loaded)
     if(gamestate == GS_LEVEL && leveltime && gameaction != ga_loadgame &&
        gameaction != ga_warplevel && !p_noendfade)
+    {
         P_EndLevelFade(gameaction == ga_warpquick);
+
+        // only now: the frames of the transition itself must not be faded
+        p_fadein = 1;
+        p_fadein_start = 0;
+    }
 
     p_noendfade = 0;
 
@@ -483,6 +494,23 @@ void P_Drawer(void)
 
         ST_Drawer();
         acc_hud += I_GetSysTick() - t0;
+    }
+
+    // fade in from black after the transition at the end of a level
+    if(p_fadein)
+    {
+        int now = I_GetTimeMS();
+        int t;
+
+        if(!p_fadein_start)
+            p_fadein_start = now;
+
+        t = now - p_fadein_start;
+
+        if(t >= ENDFADE_IN_MS)
+            p_fadein = 0;
+        else
+            ST_DrawScreenFade(RGB15(0, 0, 0), 1 + (((ENDFADE_IN_MS - t) * 30) / ENDFADE_IN_MS));
     }
 
     if(am_bottom)
