@@ -1,10 +1,9 @@
 # TODO list
 
 ## Plan
-- 0.9 (feature complete): wadgen fix + data
-  docs, README (what Doom 64 is, own data needed). Then play the whole game once and look for bugs.
+- 0.9 (feature complete): README (what Doom 64 is, own data needed)
 - 1.0 (target 24.12.): bugfixes only, code cleanup, version number, and as the very last step
-  icon/banner and the CIA build.
+  icon/banner and the CIA build. Then play the whole game once and look for bugs.
 - Not planned for 0.9: more options (circle pad sensitivity/deadzone) unless they come for free.
 
 ## Rendering
@@ -63,22 +62,10 @@ better/updated comments.
 - Version numbers: the current state is 0.8, the release is 1.0. Show the version in the log and on
   the title/menu screen; keep it in one place (Makefile/header) so the 3DSX, CIA and README agree.
 - README for release: data instructions (WAD, SoundFont), what Doom 64 is and that your own data is
-  needed, AI disclosure, GPL note, changelog (the data part belongs to 0.9, see wadgen).
+  needed, AI disclosure, GPL note, changelog.
 - Set the FPS counter to off by default (`m_showfps` in `m_main.c`).
 - No absolute paths in the binary: `CFLAGS += -ffile-prefix-map=$(CURDIR)=.` in the Makefile
   (check with `strings doom64.3dsx | grep /home`).
 - Credits for `tsf.h` and `tml.h` (TinySoundFont, TinyMidiLoader, MIT) in the README license part.
 - Last step of 1.0: icon (SMDH) and banner, provided by the project owner, and the CIA build
   (`bannertool`/`makerom` steps in the Makefile; 3DSX stays the main test target).
-
-## wadgen (data extraction, 0.9)
-- The samples of presets 12 and 18 of the generated SoundFont have a negative DC offset (found in
-  level 14: 8-12 voices add up to more than full scale). The music code removes it with a high-pass
-  filter, so this is optional: remove the offset from the samples in wadgen, which also avoids the
-  small low-frequency thump at every note on/off.
-
-## Title screen
-- Demo playback (attract mode) is in the code (`D_DoomLoop`, `G_PlayDemo`). It needs the `DEMO1LMP` to
-  `DEMO3LMP` lumps, which the new WadGen writes into the WAD. Not tested yet.
-- The credits screen is missing (`Credits_Start`/`Credits_Drawer` are commented out). The lumps
-  (`IDCRED1`, `IDCRED2`, `WMSCRED1`, `WMSCRED2`) are in the WAD.

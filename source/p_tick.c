@@ -338,13 +338,18 @@ static void P_EndLevelFade(dboolean quick)
         return;
     }
 
-    // two normal frames: both screen buffers then hold the last picture
-    for(i = 0; i < 2; i++)
+    // two normal frames: both screen buffers then hold the last picture.
+    // Not in the title map: its camera is already gone in the last tic (the view would be
+    // drawn from the player, black), the pictures shown before are taken as they are.
+    if(!(demoplayback && gamemap == 33))
     {
-        r_newtic = 0;
-        I_StartFrame();
-        P_Drawer();
-        I_FinishFrame();
+        for(i = 0; i < 2; i++)
+        {
+            r_newtic = 0;
+            I_StartFrame();
+            P_Drawer();
+            I_FinishFrame();
+        }
     }
 
     tex = GXTex_CreateRGBA(GX_KEY(GXK_MISC, 7, 0), 512, 256);

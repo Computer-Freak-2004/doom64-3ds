@@ -13,6 +13,7 @@
   - Melt transition at the end of a level
   - Level start fades in from black
   - Refine the screen flashes (Berserk, Damage, BFG, Rad Suit...) -> weaker, 256 alpha steps
+  - Show credits after idle title screen
 - Menu
   - Menu refinements
 - Build

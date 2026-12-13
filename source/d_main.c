@@ -54,6 +54,12 @@ static int      splashstage;
 static int      screenalpha;
 static dboolean splashwait;
 
+static int      cred_step;      // credits screen (after the title screen was idle)
+static int      cred_next;
+static int      cred_alpha1;
+static int      cred_alpha2;
+static int      cred_tic;
+
 //
 // D_Printf
 //
@@ -1013,6 +1019,136 @@ static void Title_Stop(void)
 }
 
 //
+// Credits_Start
+//
+
+static void Credits_Start(void)
+{
+    cred_step = 0;
+    cred_next = 0;
+    cred_alpha1 = 0;
+    cred_alpha2 = 0;
+    cred_tic = 0;
+    menuactive = false;
+    gamestate = GS_SKIPPABLE;
+    gameaction = ga_nothing;
+}
+
+//
+// Credits_Stop
+//
+
+static void Credits_Stop(void)
+{
+    gamestate = GS_NONE;
+    gameaction = ga_nothing;
+    menuactive = false;
+}
+
+//
+// Credits_Image
+// alpha: 0..255, like in the N64 game
+//
+
+static void Credits_Image(const char* name, int x, int y, int alpha)
+{
+    int a = (alpha * 31) / 255;
+
+    if(a < 1)
+        return;
+
+    R_SlamBackground(name, x, y, (1 << 20) | (a << 15) | 0x7FFF);   // palette index 0 transparent
+}
+
+//
+// Credits_Drawer
+//
+
+static void Credits_Drawer(void)
+{
+    int c;
+
+    I_CheckGFX();
+
+    GX_Begin2DCenter();
+
+    if(cred_next == 0)
+    {
+        // dark blue background
+        c = (((cred_alpha1 * 16) / 255) * 31) / 255;
+        GX_SetClearColor(c << 10);
+
+        // moved from the N64 values (68,21) and (32,41) so that the page is centered on the screen
+        Credits_Image("IDCRED1", 27, 0, cred_alpha1);
+        Credits_Image("IDCRED2", -9, 20, cred_alpha2);
+    }
+    else
+    {
+        // dark grey background
+        c = (((cred_alpha1 * 30) / 255) * 31) / 255;
+        GX_SetClearColor((c << 10) | (c << 5) | c);
+
+        // moved from the N64 values (22,82) and (29,28): centered, and the last line must not be cut off
+        Credits_Image("WMSCRED1", -6, 46, cred_alpha1);
+        Credits_Image("WMSCRED2", 1, -8, cred_alpha2);
+    }
+}
+
+//
+// Credits_Ticker
+// Same timing as the N64 game: fade in both images, hold for 6 seconds, fade out,
+// first the id logo, then the Williams logo. A button press ends it (GS_SKIPPABLE).
+//
+
+static int Credits_Ticker(void)
+{
+    if(cred_next >= 2)
+        return 1;
+
+    if(cred_step == 0)
+    {
+        cred_alpha1 += 8;
+
+        if(cred_alpha1 >= 255)
+        {
+            cred_alpha1 = 255;
+            cred_step = 1;
+        }
+    }
+    else if(cred_step == 1)
+    {
+        cred_alpha2 += 8;
+
+        if(cred_alpha2 >= 255)
+        {
+            cred_alpha2 = 255;
+            cred_tic = gametic;
+            cred_step = 2;
+        }
+    }
+    else if(cred_step == 2)
+    {
+        if((gametic - cred_tic) >= (TICRATE * 6))
+            cred_step = 3;
+    }
+    else
+    {
+        cred_alpha1 -= 8;
+        cred_alpha2 -= 8;
+
+        if(cred_alpha1 < 0)
+        {
+            cred_next++;
+            cred_alpha1 = 0;
+            cred_alpha2 = 0;
+            cred_step = 0;
+        }
+    }
+
+    return 0;
+}
+
+//
 // D_DoomLoop
 // Main game loop
 //
@@ -1034,12 +1170,15 @@ static void D_DoomLoop(void)
             G_RunGame();
         else
         {
-            //D_MiniLoop(Credits_Start, NULL, Credits_Drawer, Credits_Ticker);
-
             if(gameaction == ga_title)
                 continue;
 
+            // title screen idle: credits, then the title map
+            if(D_MiniLoop(Credits_Start, Credits_Stop, Credits_Drawer, Credits_Ticker) == ga_title)
+                continue;
+
             G_RunTitleMap();
+
             continue;
         }
     }

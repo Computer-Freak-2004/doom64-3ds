@@ -16,6 +16,7 @@ source/gx_shbin.h
 *.wad
 *.WAD
 *.sf2
+*.SF2
 *.sav
 settings.cfg
 log.txt

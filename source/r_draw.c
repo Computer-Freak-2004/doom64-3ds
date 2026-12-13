@@ -1703,6 +1703,7 @@ void R_DrawSky(void)
 // R_SlamBackground
 //
 
+// color: bits 0-14 BGR555, bits 15-19 alpha (1..31), bit 20: palette index 0 is transparent
 void R_SlamBackground(const char* name, int x, int y, rcolor color)
 {
     int width;
@@ -1717,7 +1718,7 @@ void R_SlamBackground(const char* name, int x, int y, rcolor color)
 
     lump = W_GetNumForName(name);
 
-    if(!(tex = R_ImageTexture(lump, 0)))
+    if(!(tex = R_ImageTexture(lump, (color >> 20) & 1)))
         return;
 
     lumpdata = (short*)lumpinfo[lump].cache;
@@ -1736,7 +1737,7 @@ void R_SlamBackground(const char* name, int x, int y, rcolor color)
     }
 
     GX_Begin2DCenter();
-    GX_PolyFormat(POLY_ALPHA(color >> 15) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
+    GX_PolyFormat(POLY_ALPHA((color >> 15) & 31) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
     GX_Texture(tex, GXT_CLAMP_S | GXT_CLAMP_T);
     GX_Color15(color & 0x7FFF);
     GX_Begin(GX_QUADS);
