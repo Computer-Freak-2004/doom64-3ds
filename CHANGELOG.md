@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.9 - Stereoscopic 3D, gyro aim, WadGen
 
 - Controls
   - Gyro aiming (*Options > Controls > Gyro Aim*: On/Off with a strength slider), only while a button is held (default B)
@@ -13,7 +13,8 @@
   - Melt transition at the end of a level
   - Level start fades in from black
   - Refine the screen flashes (Berserk, Damage, BFG, Rad Suit...) -> weaker, 256 alpha steps
-  - Show credits after idle title screen
+  - Show credits (id and Midway) with title music after idle title screen
+  - Title map: the horned demon fades in after the camera sequence
 - Menu
   - Menu refinements
 - Build
@@ -32,8 +33,8 @@
   - Fix wrong picture at the start of the level transition without VSync
 - Debug
   - All Weapons cheat now includes the Unmaker upgrades
-- WadGen 
-  - now writes `DOOMSND.SF2` (5 MB) and the demos besides `DOOM64.WAD` with a log file
+- WadGen
+  - now writes `DOOMSND.SF2` (5 MB) besides `DOOM64.WAD` with a log file
   - builds with CMake on Linux and Windows (MinGW-w64)
   - removed the old VS6 project and the prebuilt exe
 

@@ -978,6 +978,8 @@ static void Title_Drawer(void)
     R_SlamBackground("TITLE", 23, 40, 0xFFFFF);
 }
 
+static dboolean titlemusic = false;    // title music runs through title screen and credits
+
 //
 // Title_Ticker
 //
@@ -988,6 +990,19 @@ static int Title_Ticker(void)
         return 1;
 
     return 0;
+}
+
+//
+// Title_StopMusic
+//
+
+static void Title_StopMusic(void)
+{
+    if(titlemusic)
+    {
+        S_StopMusic();
+        titlemusic = false;
+    }
 }
 
 //
@@ -1002,7 +1017,12 @@ static void Title_Start(void)
     paused = false;
     gamestate = GS_NONE;
 
-    S_StartMusic(mus_title);
+    if(!titlemusic)
+    {
+        S_StartMusic(mus_title);
+        titlemusic = true;
+    }
+
     M_SetMainMenu();
 }
 
@@ -1015,7 +1035,7 @@ static void Title_Stop(void)
     menuactive = false;
 
     //WIPE_FadeScreen(8);
-    S_StopMusic();
+    // the music keeps playing: it continues in the credits (see Title_StopMusic)
 }
 
 //
@@ -1079,14 +1099,23 @@ static void Credits_Drawer(void)
         GX_SetClearColor(c << 10);
 
         // moved from the N64 values (68,21) and (32,41) so that the page is centered on the screen
-        Credits_Image("IDCRED1", 27, 0, cred_alpha1);
-        Credits_Image("IDCRED2", -9, 20, cred_alpha2);
+        Credits_Image("IDCRED1", 42, 0, cred_alpha1);
+        Credits_Image("IDCRED2", 6, 20, cred_alpha2);
     }
     else
     {
         // dark grey background
-        c = (((cred_alpha1 * 30) / 255) * 31) / 255;
-        GX_SetClearColor((c << 10) | (c << 5) | c);
+        // 8 bit grey (0..30 like the N64) as a screen rectangle: the 5 bit clear color only has 4 steps
+        c = (cred_alpha1 * 30) / 255;
+        GX_SetClearColor(0);
+
+        if(c > 0)
+        {
+            GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(63) | POLY_CULL_NONE | POLY_MODULATION);
+            GX_NoTexture();
+            GX_ColorRGB(c, c, c);
+            GX_ScreenRect();
+        }
 
         // moved from the N64 values (22,82) and (29,28): centered, and the last line must not be cut off
         Credits_Image("WMSCRED1", -6, 46, cred_alpha1);
@@ -1097,7 +1126,7 @@ static void Credits_Drawer(void)
 //
 // Credits_Ticker
 // Same timing as the N64 game: fade in both images, hold for 6 seconds, fade out,
-// first the id logo, then the Williams logo. A button press ends it (GS_SKIPPABLE).
+// first the id logo, then the Midway logo. A button press ends it (GS_SKIPPABLE).
 //
 
 static int Credits_Ticker(void)
@@ -1167,7 +1196,10 @@ static void D_DoomLoop(void)
         exit = D_MiniLoop(Title_Start, Title_Stop, Title_Drawer, Title_Ticker);
 
         if(exit == ga_newgame || exit == ga_loadgame)
+        {
+            Title_StopMusic();
             G_RunGame();
+        }
         else
         {
             if(gameaction == ga_title)
@@ -1177,6 +1209,7 @@ static void D_DoomLoop(void)
             if(D_MiniLoop(Credits_Start, Credits_Stop, Credits_Drawer, Credits_Ticker) == ga_title)
                 continue;
 
+            Title_StopMusic();
             G_RunTitleMap();
 
             continue;

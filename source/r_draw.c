@@ -1675,6 +1675,40 @@ static void R_DrawFire(void)
 }
 
 //
+// R_DrawSkyFadeBack
+//
+// Title map (line special 254): the horned demon fades in over the sky.
+// Like the N64: +4 per tic up to 255, alpha is capped at 128 of 255.
+//
+
+static void R_DrawSkyFadeBack(void)
+{
+    static int fade = 0;
+    int a;
+
+    if(!skyfadeback)
+    {
+        fade = 0;
+        return;
+    }
+
+    if(r_newtic)
+    {
+        fade += 4;
+
+        if(fade > 255)
+            fade = 255;
+    }
+
+    a = ((fade > 128) ? 128 : fade) * 31 / 255;
+
+    if(a < 1)
+        return;
+
+    R_SlamBackground("EVIL", 31, 1, 0x7FFF | (a << 15));
+}
+
+//
 // R_DrawSky
 //
 
@@ -1697,6 +1731,8 @@ void R_DrawSky(void)
 
     if(sky->flags & SKF_BACKGROUND && !(sky->flags & SKF_FADEBACK))
         R_DrawSkyPic(skybackdropnum, 80, true);
+
+    R_DrawSkyFadeBack();
 }
 
 //
