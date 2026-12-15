@@ -23,6 +23,18 @@
 
 #define DATA_DIR    "sdmc:/3ds/doom64"
 
+// Circle Pad and C-Stick: values from about -155 to 155
+#define PAD_DEADZONE        15      // smaller values count as 0
+#define PAD_FULL            150     // this value and more is full speed (1.0)
+#define PAD_MENU_THRESHOLD  60      // in the menu the Circle Pad works as D-Pad from here
+
+// Menu key repeat: first repeat after 350 ms, then every 70 ms
+#define REPEAT_DELAY_MS     350
+#define REPEAT_RATE_MS      70
+
+// Gyro settings of the Controls menu (m_main.c)
+extern int m_gyro, m_gyrostrength, m_gyroaxis, m_gyroinvert;
+
 analog_t    i_analog;
 
 static char     strbuffer[512];
@@ -103,11 +115,11 @@ void I_Error(const char* s, ...)
     WaitStartAndExit();
 }
 
-static const char* notices[2];
+static const char* notices[NUM_NOTICES];
 
 void I_SetNotice(int which, const char* text)
 {
-    if(which < 0 || which > 1)
+    if(which < 0 || which >= NUM_NOTICES)
         return;
 
     notices[which] = text;      // a string constant
@@ -116,21 +128,10 @@ void I_SetNotice(int which, const char* text)
 
 const char* I_GetNotice(int which)
 {
-    return (which >= 0 && which <= 1) ? notices[which] : NULL;
+    return (which >= 0 && which < NUM_NOTICES) ? notices[which] : NULL;
 }
 
 void I_Printf(const char* s, ...)
-{
-    va_list v;
-
-    va_start(v, s);
-    vsnprintf(strbuffer, sizeof(strbuffer), s, v);
-    va_end(v);
-
-    I_Log("%s", strbuffer);
-}
-
-void I_PrintWait(const char* s, ...)
 {
     va_list v;
 
@@ -319,8 +320,6 @@ void I_StartFrame(void)
     GX_BeginFrame();
 }
 
-extern u32 gx_frame;    // gx.c
-
 unsigned I_FrameNumber(void)
 {
     return (unsigned)gx_frame;
@@ -341,37 +340,36 @@ void I_FinishFrame(void)
 // analog values in i_analog.
 // ----------------------------------------------------------------------
 
-static u32 ConvertKeys(u32 k)
+static u32 ConvertKeys(u32 keys)
 {
-    u32 d = 0;
+    u32 buttons = 0;
 
-    if(k & KEY_A)       d |= DKEY_A;
-    if(k & KEY_B)       d |= DKEY_B;
-    if(k & KEY_X)       d |= DKEY_X;
-    if(k & KEY_Y)       d |= DKEY_Y;
-    if(k & KEY_L)       d |= DKEY_L;
-    if(k & KEY_R)       d |= DKEY_R;
-    if(k & KEY_ZL)      d |= DKEY_ZL;
-    if(k & KEY_ZR)      d |= DKEY_ZR;
-    if(k & KEY_SELECT)  d |= DKEY_SELECT;
-    if(k & KEY_START)   d |= DKEY_START;
-    if(k & KEY_DRIGHT)  d |= DKEY_RIGHT;
-    if(k & KEY_DLEFT)   d |= DKEY_LEFT;
-    if(k & KEY_DUP)     d |= DKEY_UP;
-    if(k & KEY_DDOWN)   d |= DKEY_DOWN;
+    if(keys & KEY_A)       buttons |= DKEY_A;
+    if(keys & KEY_B)       buttons |= DKEY_B;
+    if(keys & KEY_X)       buttons |= DKEY_X;
+    if(keys & KEY_Y)       buttons |= DKEY_Y;
+    if(keys & KEY_L)       buttons |= DKEY_L;
+    if(keys & KEY_R)       buttons |= DKEY_R;
+    if(keys & KEY_ZL)      buttons |= DKEY_ZL;
+    if(keys & KEY_ZR)      buttons |= DKEY_ZR;
+    if(keys & KEY_SELECT)  buttons |= DKEY_SELECT;
+    if(keys & KEY_START)   buttons |= DKEY_START;
+    if(keys & KEY_DRIGHT)  buttons |= DKEY_RIGHT;
+    if(keys & KEY_DLEFT)   buttons |= DKEY_LEFT;
+    if(keys & KEY_DUP)     buttons |= DKEY_UP;
+    if(keys & KEY_DDOWN)   buttons |= DKEY_DOWN;
 
-    return d;
+    return buttons;
 }
 
 static float PadAxis(int v)
 {
-    const int dead = 15;
     float f;
 
-    if(v > -dead && v < dead)
+    if(v > -PAD_DEADZONE && v < PAD_DEADZONE)
         return 0.0f;
 
-    f = (float)v / 150.0f;
+    f = (float)v / (float)PAD_FULL;
 
     if(f > 1.0f)
         f = 1.0f;
@@ -389,8 +387,6 @@ static float PadAxis(int v)
 // The gyro button is assigned in Options > Controls > Remap Buttons.
 static void UpdateGyro(void)
 {
-    extern int m_gyro, m_gyrostrength, m_gyroaxis, m_gyroinvert;
-    extern dboolean menuactive;
     // The strength slider (Controls menu), 0..32: turning speed from low to high
     static const float gain_low = 4.5f;
     static const float gain_high = 12.0f;
@@ -470,116 +466,158 @@ static void UpdateGyro(void)
         i_analog.gyro_x += dps * dt * (gain_low + (gain_high - gain_low) * (float)m_gyrostrength / 32.0f);
 }
 
+static void PostButtons(evtype_t type, u32 bits)
+{
+    event_t ev;
+
+    if(!bits)
+        return;
+
+    ev.type = type;
+    ev.data = bits;
+    D_PostEvent(&ev);
+}
+
+// In the menu the Circle Pad works as D-Pad: posts the directions that were pushed or
+// let go since the last call. Returns the directions held now (for the key repeat).
+static u32 MenuPadDirections(const circlePosition* cp)
+{
+    static u32 pad_prev = 0;
+    u32 pad_now = 0;
+
+    if(menuactive)
+    {
+        if(cp->dy > PAD_MENU_THRESHOLD)     pad_now |= DKEY_UP;
+        if(cp->dy < -PAD_MENU_THRESHOLD)    pad_now |= DKEY_DOWN;
+        if(cp->dx < -PAD_MENU_THRESHOLD)    pad_now |= DKEY_LEFT;
+        if(cp->dx > PAD_MENU_THRESHOLD)     pad_now |= DKEY_RIGHT;
+    }
+
+    PostButtons(ev_btndown, pad_now & ~pad_prev);
+    PostButtons(ev_btnup, pad_prev & ~pad_now);
+    pad_prev = pad_now;
+
+    return pad_now;
+}
+
+// Key repeat in the menu: a direction that is held (D-Pad or Circle Pad) repeats after a short delay
+static void MenuKeyRepeat(u32 pad_held)
+{
+    static const u32 rep_bits[4] = { DKEY_LEFT, DKEY_RIGHT, DKEY_UP, DKEY_DOWN };
+    static u32 rep_prev = 0;
+    static s64 rep_next[4];
+    u32 rep_now = 0;
+    s64 now = (s64)osGetTime();
+    int i;
+
+    if(menuactive)
+    {
+        rep_now = (ConvertKeys(hidKeysHeld()) | pad_held) &
+            (DKEY_LEFT | DKEY_RIGHT | DKEY_UP | DKEY_DOWN);
+
+        // opposite directions at the same time cancel each other
+        if((rep_now & (DKEY_LEFT | DKEY_RIGHT)) == (DKEY_LEFT | DKEY_RIGHT))
+            rep_now &= ~(DKEY_LEFT | DKEY_RIGHT);
+
+        if((rep_now & (DKEY_UP | DKEY_DOWN)) == (DKEY_UP | DKEY_DOWN))
+            rep_now &= ~(DKEY_UP | DKEY_DOWN);
+    }
+
+    for(i = 0; i < 4; i++)
+    {
+        u32 bit = rep_bits[i];
+
+        if(!(rep_now & bit))
+            continue;
+
+        if(!(rep_prev & bit))
+            rep_next[i] = now + REPEAT_DELAY_MS;
+        else if(now >= rep_next[i])
+        {
+            rep_next[i] = now + REPEAT_RATE_MS;
+            PostButtons(ev_btndown, bit);
+        }
+    }
+
+    rep_prev = rep_now;
+}
+
+// Touch screen, only while playing (not in the menu): a touch that starts on a
+// button holds that button (weapons 1-8, map on/off), a touch that starts anywhere
+// else turns by the distance dragged. The decision is made when the finger goes
+// down, so sliding over a button does not press it.
+static void UpdateTouch(void)
+{
+    static u32 touch_prev = 0;      // button bits held by the touch in the last call
+    static u32 touch_mode = 0;      // button bits of the current touch, 0 = turning
+    static int touch_lastx = 0;
+    static int touch_active = 0;    // a touch that began while playing is going on
+    u32 touch_now = 0;
+
+    i_analog.touch_x = 0.0f;
+
+    if(!menuactive && gamestate == GS_LEVEL && (hidKeysHeld() & KEY_TOUCH))
+    {
+        touchPosition tp;
+
+        hidTouchRead(&tp);
+
+        // A finger that is already down when the game starts looking at it (e.g. it
+        // came from the menu) is treated as a new touch, so there is no stale position
+        // that would cause a jump.
+        if(!touch_active || (hidKeysDown() & KEY_TOUCH))
+        {
+            touch_active = 1;
+            touch_mode = 0;
+            touch_lastx = tp.px;
+
+            if(tp.py >= TOUCH_BTN_Y0 && tp.px >= TOUCH_BTN_X0)
+            {
+                int n = (tp.px - TOUCH_BTN_X0) / TOUCH_BTN_W;
+
+                if(n < TOUCH_BTN_COUNT - 1)
+                    touch_mode = DKEY_SLOT1 << n;
+                else if(n == TOUCH_BTN_COUNT - 1)
+                    touch_mode = DKEY_MAPTOGGLE;
+            }
+        }
+
+        if(touch_mode)
+            touch_now = touch_mode;
+        else
+        {
+            i_analog.touch_x = (float)(tp.px - touch_lastx);
+            touch_lastx = tp.px;
+        }
+    }
+    else
+    {
+        touch_active = 0;
+    }
+
+    PostButtons(ev_btndown, touch_now & ~touch_prev);
+    PostButtons(ev_btnup, touch_prev & ~touch_now);
+    touch_prev = touch_now;
+}
+
+// Once per tic: buttons as events, analog values into i_analog
 void I_StartTic(void)
 {
-    u32 keys;
-    event_t ev;
     circlePosition cp;
     circlePosition cs;
+    u32 pad_held;
 
     hidScanInput();
 
-    if((keys = ConvertKeys(hidKeysDown())))
-    {
-        ev.type = ev_btndown;
-        ev.data = keys;
-        D_PostEvent(&ev);
-    }
-
-    if((keys = ConvertKeys(hidKeysUp())))
-    {
-        ev.type = ev_btnup;
-        ev.data = keys;
-        D_PostEvent(&ev);
-    }
-
-    if((keys = ConvertKeys(hidKeysHeld())))
-    {
-        ev.type = ev_btnheld;
-        ev.data = keys;
-        D_PostEvent(&ev);
-    }
+    PostButtons(ev_btndown, ConvertKeys(hidKeysDown()));
+    PostButtons(ev_btnup, ConvertKeys(hidKeysUp()));
+    PostButtons(ev_btnheld, ConvertKeys(hidKeysHeld()));
 
     hidCircleRead(&cp);
     hidCstickRead(&cs);
 
-    // Circle Pad as digital directions in the menu (edge detection)
-    u32 pad_cur = 0;
-    {
-        static u32 pad_prev = 0;
-        u32 pad_dn, pad_up;
-        u32 pad_now = 0;
-        extern dboolean menuactive;
-
-        if(menuactive)
-        {
-            if(cp.dy > 60)  pad_now |= DKEY_UP;
-            if(cp.dy < -60) pad_now |= DKEY_DOWN;
-            if(cp.dx < -60) pad_now |= DKEY_LEFT;
-            if(cp.dx > 60)  pad_now |= DKEY_RIGHT;
-        }
-
-        pad_cur = pad_now;
-        pad_dn = pad_now & ~pad_prev;
-        pad_up = pad_prev & ~pad_now;
-        pad_prev = pad_now;
-
-        if(pad_dn)
-        {
-            ev.type = ev_btndown;
-            ev.data = pad_dn;
-            D_PostEvent(&ev);
-        }
-        if(pad_up)
-        {
-            ev.type = ev_btnup;
-            ev.data = pad_up;
-            D_PostEvent(&ev);
-        }
-    }
-
-    // Key repeat in the menu: a direction that is held repeats after a short delay
-    {
-        static const u32 rep_bits[4] = { DKEY_LEFT, DKEY_RIGHT, DKEY_UP, DKEY_DOWN };
-        static u32 rep_prev = 0;
-        static s64 rep_next[4];
-        u32 rep_now = 0;
-        s64 now = (s64)osGetTime();
-        int i;
-
-        if(menuactive)
-        {
-            rep_now = (ConvertKeys(hidKeysHeld()) | pad_cur) &
-                (DKEY_LEFT | DKEY_RIGHT | DKEY_UP | DKEY_DOWN);
-
-            // opposite directions at the same time cancel each other
-            if((rep_now & (DKEY_LEFT | DKEY_RIGHT)) == (DKEY_LEFT | DKEY_RIGHT))
-                rep_now &= ~(DKEY_LEFT | DKEY_RIGHT);
-
-            if((rep_now & (DKEY_UP | DKEY_DOWN)) == (DKEY_UP | DKEY_DOWN))
-                rep_now &= ~(DKEY_UP | DKEY_DOWN);
-        }
-
-        for(i = 0; i < 4; i++)
-        {
-            u32 bit = rep_bits[i];
-
-            if(!(rep_now & bit))
-                continue;
-
-            if(!(rep_prev & bit))
-                rep_next[i] = now + 350;
-            else if(now >= rep_next[i])
-            {
-                rep_next[i] = now + 70;
-                ev.type = ev_btndown;
-                ev.data = bit;
-                D_PostEvent(&ev);
-            }
-        }
-
-        rep_prev = rep_now;
-    }
+    pad_held = MenuPadDirections(&cp);
+    MenuKeyRepeat(pad_held);
 
     i_analog.move_x = PadAxis(cp.dx);
     i_analog.move_y = PadAxis(cp.dy);
@@ -587,78 +625,7 @@ void I_StartTic(void)
     i_analog.look_y = PadAxis(cs.dy);
 
     UpdateGyro();
-
-    // Touch screen, only while playing (not in the menu): a touch that starts on a
-    // button holds that button (weapons 1-8, map on/off), a touch that starts anywhere
-    // else turns by the distance dragged. The decision is made when the finger goes
-    // down, so sliding over a button does not press it.
-    {
-        static u32 touch_prev = 0;      // button bits held by the touch in the last call
-        static u32 touch_mode = 0;      // button bits of the current touch, 0 = turning
-        static int touch_lastx = 0;
-        static int touch_active = 0;    // a touch that began while playing is going on
-        extern dboolean menuactive;
-        u32 touch_now = 0;
-        u32 touch_dn, touch_up;
-
-        i_analog.touch_x = 0.0f;
-
-        if(!menuactive && gamestate == GS_LEVEL && (hidKeysHeld() & KEY_TOUCH))
-        {
-            touchPosition tp;
-
-            hidTouchRead(&tp);
-
-            // A finger that is already down when the game starts looking at it (e.g. it
-            // came from the menu) is treated as a new touch, so there is no stale position
-            // that would cause a jump.
-            if(!touch_active || (hidKeysDown() & KEY_TOUCH))
-            {
-                touch_active = 1;
-                touch_mode = 0;
-                touch_lastx = tp.px;
-
-                if(tp.py >= TOUCH_BTN_Y0 && tp.px >= TOUCH_BTN_X0)
-                {
-                    int n = (tp.px - TOUCH_BTN_X0) / TOUCH_BTN_W;
-
-                    if(n < TOUCH_BTN_COUNT - 1)
-                        touch_mode = DKEY_SLOT1 << n;
-                    else if(n == TOUCH_BTN_COUNT - 1)
-                        touch_mode = DKEY_MAPTOGGLE;
-                }
-            }
-
-            if(touch_mode)
-                touch_now = touch_mode;
-            else
-            {
-                i_analog.touch_x = (float)(tp.px - touch_lastx);
-                touch_lastx = tp.px;
-            }
-        }
-        else
-        {
-            touch_active = 0;
-        }
-
-        touch_dn = touch_now & ~touch_prev;
-        touch_up = touch_prev & ~touch_now;
-        touch_prev = touch_now;
-
-        if(touch_dn)
-        {
-            ev.type = ev_btndown;
-            ev.data = touch_dn;
-            D_PostEvent(&ev);
-        }
-        if(touch_up)
-        {
-            ev.type = ev_btnup;
-            ev.data = touch_up;
-            D_PostEvent(&ev);
-        }
-    }
+    UpdateTouch();
 }
 
 // ----------------------------------------------------------------------
@@ -667,7 +634,7 @@ void I_StartTic(void)
 
 int I_GetTimeTicks(void)
 {
-    return (int)(osGetTime() - time_base);
+    return I_GetTimeMS();
 }
 
 int I_GetTime(void)
@@ -683,11 +650,6 @@ unsigned long long I_GetSysTick(void)
 int I_GetTimeMS(void)
 {
     return (int)(osGetTime() - time_base);
-}
-
-void I_Sleep(uint32 ms)
-{
-    svcSleepThread((s64)ms * 1000000LL);
 }
 
 // The system functions for the application memory (osGetMemRegionUsed/Size)
@@ -802,8 +764,6 @@ void I_ShowLoading(const byte* indexed, int w, int h, const uint16* pal, int x, 
 // ----------------------------------------------------------------------
 // Program start
 // ----------------------------------------------------------------------
-
-extern void D_DoomMain(void);
 
 int main(int argc, char** argv)
 {

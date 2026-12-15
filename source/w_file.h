@@ -53,14 +53,13 @@ void W_CloseFile(wad_file_t *wad);
 // data is read from the specified offset from the start of the file.
 // Returns the number of bytes read.
 
-// Frees the RAM copy of the WAD (if there is one), see w_file.c
-void W_DropRamCache(void);
-
 size_t W_Read(wad_file_t *wad, unsigned int offset,
               void *buffer, size_t buffer_len);
 
-char *W_FindWADByName(char *filename);
-char *W_TryFindWADByName(char *filename);
+// Frees the RAM copy of the WAD (if there is one), see w_file.c
+void W_DropRamCache(void);
+
+// Name of DOOM64.WAD in the data folder, NULL if it is missing
 char *W_FindIWAD(void);
 
 #endif /*__W_FILE__*/

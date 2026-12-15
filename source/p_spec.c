@@ -64,7 +64,7 @@ static void P_InitAnimdef(void)
             memset(&anim, 0, sizeof(animdef_t));
 
             SC_Find(false);
-            strncpy(anim.name, sc_parser.token, strlen(sc_parser.token));
+            memcpy(anim.name, sc_parser.token, strlen(sc_parser.token));
 
             SC_Compare("{");  // must expect open bracket
 
@@ -466,8 +466,8 @@ fixed_t P_FindNextHighestFloor(sector_t* sec, int currentheight)
     for (i = 1;i < h;i++)
         if (heightlist[i] < min)
             min = heightlist[i];
-        
-        return min;
+
+    return min;
 }
 
 

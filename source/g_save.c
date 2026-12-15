@@ -76,6 +76,8 @@ static unsigned char* pend_data = NULL;     // data behind the header
 static unsigned     pend_size = 0;
 static int          pend_counts[4];         // sectors, lines, sides, lights of the saved level
 
+// A short checksum of the player state, the random number state and the level time
+// (FNV-1a over 12 words): written into the header and compared after loading (log.txt)
 static unsigned G_StateChecksum(void)
 {
     player_t* p = &players[0];
@@ -108,17 +110,18 @@ static unsigned G_StateChecksum(void)
     return h;
 }
 
-static unsigned Fnv(const unsigned char* d, unsigned n)
+// FNV-1a over a block of bytes (checksum of the data behind the header)
+static unsigned Fnv(const unsigned char* data, unsigned n)
 {
-    unsigned h = 2166136261u;
+    unsigned hash = 2166136261u;
 
     while(n--)
     {
-        h ^= *d++;
-        h *= 16777619u;
+        hash ^= *data++;
+        hash *= 16777619u;
     }
 
-    return h;
+    return hash;
 }
 
 //
@@ -134,48 +137,48 @@ static unsigned         wlen = 0;
 static unsigned         wcap = 0;
 static int              wfail = 0;
 
-static void WBytes(const void* d, unsigned n)
+static void WBytes(const void* data, unsigned n)
 {
     if(wfail)
         return;
 
     if(wlen + n > wcap)
     {
-        unsigned ncap = wcap ? wcap : 65536;
-        unsigned char* nb;
+        unsigned newcap = wcap ? wcap : 65536;
+        unsigned char* newbuf;
 
-        while(ncap < wlen + n)
-            ncap *= 2;
+        while(newcap < wlen + n)
+            newcap *= 2;
 
-        nb = (unsigned char*)realloc(wbuf, ncap);
+        newbuf = (unsigned char*)realloc(wbuf, newcap);
 
-        if(!nb)
+        if(!newbuf)
         {
             wfail = 1;
             return;
         }
 
-        wbuf = nb;
-        wcap = ncap;
+        wbuf = newbuf;
+        wcap = newcap;
     }
 
-    memcpy(wbuf + wlen, d, n);
+    memcpy(wbuf + wlen, data, n);
     wlen += n;
 }
 
 static void W32(int v)      { WBytes(&v, 4); }
 static void W16(int v)      { short s = (short)v; WBytes(&s, 2); }
 
-static const unsigned char* rp;
-static const unsigned char* rend;
+static const unsigned char* read_pos;     // next byte to read from the save data
+static const unsigned char* read_end;     // end of the save data
 
-static void RBytes(void* d, unsigned n)
+static void RBytes(void* dest, unsigned n)
 {
-    if(rp + n > rend)
+    if(read_pos + n > read_end)
         I_Error("Save game is damaged (unexpected end)");
 
-    memcpy(d, rp, n);
-    rp += n;
+    memcpy(dest, read_pos, n);
+    read_pos += n;
 }
 
 static int R32(void)        { int v; RBytes(&v, 4); return v; }
@@ -207,10 +210,10 @@ static int          mnumsn = 0;
 
 static int CompareMobjNum(const void* a, const void* b)
 {
-    uintptr_t pa = (uintptr_t)((const mobjnum_t*)a)->mo;
-    uintptr_t pb = (uintptr_t)((const mobjnum_t*)b)->mo;
+    uintptr_t mo_a = (uintptr_t)((const mobjnum_t*)a)->mo;
+    uintptr_t mo_b = (uintptr_t)((const mobjnum_t*)b)->mo;
 
-    return (pa > pb) - (pa < pb);
+    return (mo_a > mo_b) - (mo_a < mo_b);
 }
 
 static uintptr_t MobjNum(const mobj_t* m)
@@ -370,12 +373,12 @@ static int DefByFunc(actionf_p1 func)
 // stopped has no function but is still in the active lists: it is saved as paused.
 static int SaveType(const thinker_t* th)
 {
-    int i, d;
+    int i, def_index;
 
-    d = DefByFunc(th->function.acp1);
+    def_index = DefByFunc(th->function.acp1);
 
-    if(d >= 0)
-        return d;
+    if(def_index >= 0)
+        return def_index;
 
     if(th->function.acp1 != NULL)
         return -1;
@@ -432,6 +435,19 @@ static const char* G_SlotName(int slot)
     return I_FilePath(name);
 }
 
+// Frees the number tables of SaveState
+static void FreeSaveTables(void)
+{
+    free(ttab);
+    free(ttype);
+    free(mnums);
+    ttab = NULL;
+    ttype = NULL;
+    mnums = NULL;
+    ttabn = 0;
+    mnumsn = 0;
+}
+
 //
 // Writing the state
 //
@@ -478,13 +494,7 @@ static void SaveState(void)
 
     if(!ttab || !ttype)
     {
-        free(ttab);
-        free(ttype);
-        free(mnums);
-        ttab = NULL;
-        ttype = NULL;
-        mnums = NULL;
-        mnumsn = 0;
+        FreeSaveTables();
         wfail = 1;
         return;
     }
@@ -515,12 +525,9 @@ static void SaveState(void)
     WBytes(&pl, sizeof(pl));
 
     //
-    // Objects
+    // Objects (the same ones, in the same order as numbered above)
     //
-    for(n = 0, mo = mobjhead.next; mo != &mobjhead; mo = mo->next)
-        n += MobjSaved(mo);
-
-    W32(n);
+    W32(mnumsn);
 
     for(mo = mobjhead.next; mo != &mobjhead; mo = mo->next)
     {
@@ -551,8 +558,8 @@ static void SaveState(void)
     for(i = 0; i < ttabn; i++)
     {
         unsigned char buf[MAXTHINKSIZE];
-        int d = ttype[i] & 0xff;
-        const thinkdef_t* def = &thinkdefs[d];
+        int def_index = ttype[i] & 0xff;
+        const thinkdef_t* def = &thinkdefs[def_index];
         int p;
 
         memcpy(buf, ttab[i], def->size);
@@ -688,14 +695,7 @@ static void SaveState(void)
     W32(scrollfrac);
     W32(rndindex);
 
-    free(ttab);
-    free(ttype);
-    free(mnums);
-    ttab = NULL;
-    ttype = NULL;
-    mnums = NULL;
-    ttabn = 0;
-    mnumsn = 0;
+    FreeSaveTables();
 }
 
 int G_SaveToSlot(int slot)
@@ -941,8 +941,8 @@ static void RestoreState(void)
     int nmobjs;
     mobj_t** mlist;
 
-    rp = pend_data;
-    rend = pend_data + pend_size;
+    read_pos = pend_data;
+    read_end = pend_data + pend_size;
 
     ClearState();
 
@@ -984,7 +984,7 @@ static void RestoreState(void)
         int isplayer = mo->player ? 1 : 0;
         int respawn = (uintptr_t)mo->mobjfunc ? 1 : 0;
 
-        if(state > NUMSTATES || (int)mo->type < 0 || (int)mo->type >= NUMMOBJTYPES)
+        if(state > NUMSTATES || (unsigned)mo->type >= NUMMOBJTYPES)
             I_Error("Save game is damaged (object)");
 
         mo->info = &mobjinfo[mo->type];
@@ -1070,17 +1070,16 @@ static void RestoreState(void)
 
         for(i = 0; i < n; i++)
         {
-            int d = R16();
-            int paused = d & SAVE_PAUSED;
+            int type = R16();
+            int paused = type & SAVE_PAUSED;
+            int def_index = type & 0xff;
             const thinkdef_t* def;
             thinker_t* th;
 
-            d &= 0xff;
-
-            if(d >= NUMTHINKDEFS)
+            if(def_index >= NUMTHINKDEFS)
                 I_Error("Save game is damaged (thinker type)");
 
-            def = &thinkdefs[d];
+            def = &thinkdefs[def_index];
             th = (thinker_t*)Z_Malloc(def->size, PU_LEVSPEC, 0);
             memset(th, 0, def->size);
             RBytes((unsigned char*)th + sizeof(thinker_t), def->size - sizeof(thinker_t));
@@ -1088,7 +1087,7 @@ static void RestoreState(void)
             P_AddThinker(th);
 
             ttab[i] = th;
-            defs[i] = d;
+            defs[i] = def_index;
         }
 
         // pointers inside the thinkers (they can refer to each other)

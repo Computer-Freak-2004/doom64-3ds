@@ -110,7 +110,6 @@ void W_Init(void)
     int             startlump;
     filelump_t*     fileinfo;
     filelump_t*     filerover;
-    //int             p;
     
     // open the file and add to directory
     iwad = W_FindIWAD();
@@ -133,12 +132,10 @@ void W_Init(void)
         I_Error("DOOM64.WAD is damaged or incomplete.\n\nCopy it again to:\nsdmc:/3ds/doom64/DOOM64.WAD");
     
     numlumps = 0;
-    lumpinfo = malloc(1); // Will be realloced as lumps are added
+    lumpinfo = malloc(sizeof(lumpinfo_t)); // Will be realloced as lumps are added
     
     startlump = numlumps;
     
-    header.numlumps = header.numlumps;
-    header.infotableofs = header.infotableofs;
     length = header.numlumps*sizeof(filelump_t);
     fileinfo = Z_Malloc(length, PU_STATIC, 0);
     
@@ -179,19 +176,6 @@ void W_Init(void)
     lumpinfo = realloc(lumpinfo, numlumps*sizeof(lumpinfo_t));
 
     Z_Free(fileinfo);
-
-    /*p = M_CheckParm("-file");
-    if(p)
-    {
-        // the parms after p are wadfile/lump names,
-        // until end of parms or another - preceded parm
-        while(++p != myargc && myargv[p][0] != '-')
-        {
-            char *filename;
-            filename = W_TryFindWADByName(myargv[p]);
-            W_MergeFile(filename);
-        }
-    }*/
 
     W_HashLumps();
 

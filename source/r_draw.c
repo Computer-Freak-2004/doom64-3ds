@@ -796,7 +796,6 @@ static void R_DrawSubsector(subsector_t* ss, fixed_t height,
 
 static void R_DrawGlowPlane(subsector_t* ss, fixed_t height, uint32 cull, const light_t* light)
 {
-    int i;
     int level = frontsector->lightlevel * GLOW_PERCENT / 100;
     int r, g, b;
 

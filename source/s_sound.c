@@ -296,7 +296,7 @@ void S_StartSound(mobj_t* origin, int sfx_id)
     // Assigns the handle to one of the channels in the mix/output buffer.
     
     {
-        char name[9];
+        char name[16];      // "SFX_" and the number (12 would be enough for any int)
         int lump;
         sfxchannel_t* sfxchan;
 

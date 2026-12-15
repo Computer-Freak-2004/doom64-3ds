@@ -633,7 +633,7 @@ int ST_DrawBigFont(int x, int y, rcolor color, const char* string)
             POLY_CULL_NONE          |
             POLY_MODULATION;
 
-    for(i = 0; i < strlen(string); i++)
+    for(i = 0; i < (int)strlen(string); i++)
     {
         int pw;
         int ph;

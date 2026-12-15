@@ -376,7 +376,7 @@ dboolean P_CheckPosition(mobj_t* thing, fixed_t x, fixed_t y)
     
     // Check things first, possibly picking things up.
     // [d64] MAXRADIUS is not used
-	P_BlockMapBox(bbox, x, y, tmthing);
+    P_BlockMapBox(bbox, x, y, tmthing);
     
     for(bx = bbox[BOXLEFT]; bx <= bbox[BOXRIGHT]; bx++)
     {
@@ -1612,8 +1612,8 @@ dboolean P_ChangeSector(sector_t* sector, dboolean crunch)
     for(x = sector->blockbox[BOXLEFT]; x <= sector->blockbox[BOXRIGHT]; x++)
         for(y = sector->blockbox[BOXBOTTOM]; y <= sector->blockbox[BOXTOP]; y++)
             P_BlockThingsIterator (x, y, PIT_ChangeSector);
-        
-        return nofit;
+
+    return nofit;
 }
 
 //

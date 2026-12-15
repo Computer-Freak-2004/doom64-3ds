@@ -1187,7 +1187,7 @@ static void P_InitMapInfo(void)
 
             // read level name
             SC_Find(false);
-            strncpy(mapdef.mapname, sc_parser.token, strlen(sc_parser.token));
+            memcpy(mapdef.mapname, sc_parser.token, strlen(sc_parser.token));
 
             SC_Compare("{");  // must expect open bracket
 
@@ -1316,12 +1316,12 @@ static void P_InitMapInfo(void)
                     {
                         cluster.enteronly = true;
                         text = SC_GetString();
-                        strncpy(cluster.text, text, strlen(text));
+                        memcpy(cluster.text, text, strlen(text));
                     }
                     else if(!stricmp(sc_parser.token, "EXITTEXT"))
                     {
                         text = SC_GetString();
-                        strncpy(cluster.text, text, strlen(text));
+                        memcpy(cluster.text, text, strlen(text));
                     }
                     else
                         SC_Error("P_InitMapInfo");
@@ -1416,7 +1416,7 @@ static void P_InitSkyDef(void)
             memset(&sky, 0, sizeof(skydef_t));
 
             SC_Find(false);
-            strncpy(sky.flat, sc_parser.token, strlen(sc_parser.token));
+            memcpy(sky.flat, sc_parser.token, strlen(sc_parser.token));
 
             SC_Compare("{");  // must expect open bracket
 

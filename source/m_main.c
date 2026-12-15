@@ -190,9 +190,7 @@ static void M_ApplySettings(void)
 // Saving/loading settings (sdmc:/3ds/doom64/settings.cfg)
 //
 
-#define M_NUMSETTINGS 31
-
-static const struct { const char* name; int* var; int def; int max; } m_settings[M_NUMSETTINGS] =
+static const struct { const char* name; int* var; int def; int max; } m_settings[] =
 {
     { "brightness",  &m_brightness,   16, M_SLIDERMAX },
     { "gamma",       &m_gamma,        16, M_SLIDERMAX },
@@ -227,6 +225,8 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "gyrobtn1",    &m_bind[ACT_GYRO][0],     2, M_NUMBUTTONS - 1 },
     { "gyrobtn2",    &m_bind[ACT_GYRO][1],     0, M_NUMBUTTONS - 1 },
 };
+
+#define M_NUMSETTINGS   (int)(sizeof(m_settings) / sizeof(m_settings[0]))
 
 static int m_saved[M_NUMSETTINGS];
 static int m_savedvalid = 0;

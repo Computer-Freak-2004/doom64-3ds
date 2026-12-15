@@ -7,7 +7,6 @@
 
 const uint16**          gfx_imgpal = NULL;      // 256 colors per image (G_START..G_END)
 
-static int              gfx_texpal_stride = 0;
 static uint16**         gfx_texpal;             // per texture: gfx[2] palettes of 16 colors
 static uint16**         gfx_sprpal;             // per sprite: 16 colors (4 bit)
 static uint16*          gfx_extpal[NUMSPRITES][8];  // 256-color palettes (8 bit)
@@ -402,7 +401,7 @@ static void R_InitSprites(void)
                     if (sprtemp[frame].lump[rotation] == -1)
                         I_Error ("R_InitSprites: Sprite %s frame %c is missing rotations",
                         sprnames[i], frame+'A');
-                    break;
+                break;
             }
         }
         
@@ -562,7 +561,6 @@ dboolean R_LoadSprite(int sprite, int frame, int rotation, int palindex,
     int height;
     dboolean ext;
     byte* data;
-    int size;
     lumpinfo_t* lump;
 
     if(sprite == SPR_SPOT)
@@ -581,15 +579,11 @@ dboolean R_LoadSprite(int sprite, int frame, int rotation, int palindex,
     width   = gfx[0];
     height  = gfx[1];
     ext     = gfx[4];
-    size    = (width * height);
 
     if(ext)
         data = (byte*)(gfx + 6 + ((sizeof(short) * spritetiles[spritenum]) >> 1));
     else
         data = (byte*)(gfx + 5);
-
-    if(!ext)
-        size >>= 1;
 
     if(palindex >= 8 || palindex < 0)
         palindex = 0;

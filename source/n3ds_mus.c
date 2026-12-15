@@ -33,7 +33,9 @@
 // volume slider at 100%), so the gain is above 1; MusLimit keeps the loud parts from clipping.
 #define MUS_GAIN        1.6f
 
-extern int SoundReady(void);        // n3ds_snd.c
+// System ticks (268.11 MHz) per millisecond and per microsecond, for the time measurements
+#define TICKS_PER_MS    (SYSCLOCK_ARM11 / 1000)
+#define TICKS_PER_US    (SYSCLOCK_ARM11 / 1000000)
 
 static tsf*             sf = NULL;
 static ndspWaveBuf      wbuf[MUS_NBUF];
@@ -49,14 +51,11 @@ static tml_message*     pending = NULL;         // new piece, from the main thre
 static volatile int     pending_set = 0;
 static volatile float   music_volume = 0.62f;
 static volatile int     volume_dirty = 1;
-static volatile int     dbg_submitted = 0;
-static volatile int     dbg_peak = 0;
-static volatile int     dbg_songs = 0;
-static volatile int     dbg_restarts = 0;
-static volatile int     dbg_dcmax = 0;      // largest DC offset of a buffer in the last second (x1000)
-static volatile unsigned long long dbg_render_tk = 0;
-static volatile int     dbg_render_n = 0;
-static volatile int     dbg_render_max = 0;
+
+// Render time of the current second, see MusUpdateStats
+static volatile unsigned long long render_ticks = 0;
+static volatile int     render_count = 0;
+static volatile int     render_max_us = 0;
 
 // Values of the last second for the developer stats (see I_MusicStats)
 static volatile int     mus_avg_us = 0;     // render time per buffer, average
@@ -114,15 +113,20 @@ static void MusApply(tml_message* m)
 static float mixbuf[MUS_STEP * 2];
 static float dc_x[2];                   // high-pass state per channel: last input, last output
 static float dc_y[2];
-static double dc_sum = 0.0;             // sum of the mix before the filter, per buffer
 static int runaway = 0;                 // a sample was outside the sane range
 
+static void MusResetFilter(void)
+{
+    dc_x[0] = dc_x[1] = dc_y[0] = dc_y[1] = 0.0f;
+}
+
+// Starts a new piece (m = NULL: silence). Called by the music thread only.
 static void MusStartSong(tml_message* m)
 {
     int ch;
 
     tsf_reset(sf);
-    dc_x[0] = dc_x[1] = dc_y[0] = dc_y[1] = 0.0f;
+    MusResetFilter();
 
     for(ch = 0; ch < 16; ch++)
         tsf_channel_set_presetnumber(sf, ch, 0, 0);
@@ -130,7 +134,6 @@ static void MusStartSong(tml_message* m)
     if(song_first)
         tml_free(song_first);
 
-    dbg_songs++;
     song_first = m;
     song_next = m;
     song_msec = 0.0;
@@ -168,8 +171,6 @@ static void MusMix(s16* out, int n)
             x = 0.0f;
         }
 
-        dc_sum += x;
-
         y = x - dc_x[c] + 0.998f * dc_y[c];
         dc_x[c] = x;
         dc_y[c] = y;
@@ -181,11 +182,6 @@ static void MusMix(s16* out, int n)
 
 static void MusRender(s16* out, int frames)
 {
-    const int total = frames;
-    float dc;
-
-    dc_sum = 0.0;
-
     while(frames > 0)
     {
         int n = frames > MUS_STEP ? MUS_STEP : frames;
@@ -213,12 +209,6 @@ static void MusRender(s16* out, int frames)
         frames -= n;
     }
 
-    // Offset of this buffer (largest value of the last second goes to the log)
-    dc = (float)(dc_sum / (total * 2));
-
-    if(fabsf(dc) * 1000.0f > (float)dbg_dcmax)
-        dbg_dcmax = (int)(fabsf(dc) * 1000.0f);
-
     // Stop everything if a sample was out of range
     if(runaway)
     {
@@ -229,7 +219,7 @@ static void MusRender(s16* out, int frames)
         for(i = 0; i < sf->voiceNum; i++)
             sf->voices[i].playingPreset = -1;
 
-        dc_x[0] = dc_x[1] = dc_y[0] = dc_y[1] = 0.0f;
+        MusResetFilter();
         runaway = 0;
     }
 }
@@ -275,9 +265,51 @@ static void MusAptHook(APT_HookType hook, void* param)
     }
 }
 
+// Once per second: takes over the render statistics for the developer stats
+// (I_MusicStats) and starts a new measuring window
+static void MusUpdateStats(void)
+{
+    static unsigned long long last_tick = 0;
+
+    if(I_GetSysTick() - last_tick <= TICKS_PER_MS * 1000ULL)
+        return;
+
+    last_tick = I_GetSysTick();
+    mus_avg_us = render_count ? (int)(render_ticks / TICKS_PER_US / render_count) : 0;
+    mus_max_us = render_max_us;
+    mus_voices = tsf_active_voice_count(sf);
+    render_ticks = 0;
+    render_count = 0;
+    render_max_us = 0;
+}
+
+// Renders one buffer into the slot (silence if no piece is playing) and measures the time
+static void MusFillSlot(int slot)
+{
+    s16* out = pcm + slot * MUS_BLOCK * 2;
+    unsigned long long start = I_GetSysTick();
+    unsigned long long ticks;
+    int us;
+
+    if(song_first)
+        MusRender(out, MUS_BLOCK);
+    else
+        memset(out, 0, MUS_BLOCK * 4);
+
+    ticks = I_GetSysTick() - start;
+    render_ticks += ticks;
+    render_count++;
+    us = (int)(ticks / TICKS_PER_US);
+
+    if(us > render_max_us)
+        render_max_us = us;
+
+    __sync_synchronize();
+    slot_state[slot] = SLOT_READY;
+}
+
 static void MusThread(void* arg)
 {
-    unsigned long long hb = 0;
     int render_idx = 0;
 
     (void)arg;
@@ -293,26 +325,9 @@ static void MusThread(void* arg)
             continue;
         }
 
-        // Once per second: take over the render statistics for the developer
-        // stats and start a new measuring window. Every 5th second also a log line.
-        if(I_GetSysTick() - hb > 268111ULL * 1000)
-        {
-            static int seconds = 0;
+        MusUpdateStats();
 
-            hb = I_GetSysTick();
-            mus_avg_us = dbg_render_n ? (int)(dbg_render_tk / 268ULL / dbg_render_n) : 0;
-            mus_max_us = dbg_render_max;
-            mus_voices = tsf_active_voice_count(sf);
-            dbg_render_tk = 0; dbg_render_n = 0; dbg_render_max = 0;
-
-            if(++seconds % 5 == 0)
-                I_Log("Music: buffers %i, peak %i, dc %i, voices %i, songs %i, restarts %i | render per buffer %i us (max %i us, budget 31000)",
-                    dbg_submitted, dbg_peak, dbg_dcmax, mus_voices, dbg_songs, dbg_restarts, mus_avg_us, mus_max_us);
-
-            dbg_peak = 0;
-            dbg_dcmax = 0;
-        }
-
+        // a new piece (or the stop) from the main thread
         if(pending_set)
         {
             LightLock_Lock(&lock);
@@ -322,37 +337,10 @@ static void MusThread(void* arg)
             LightLock_Unlock(&lock);
         }
 
-        tsf_set_volume(sf, MUS_GAIN);
-
+        // fill all free slots in order; I_MusicPump hands them to ndsp
         while(slot_state[render_idx] == SLOT_EMPTY)
         {
-            s16* out = pcm + render_idx * MUS_BLOCK * 2;
-            int k;
-
-            {
-                unsigned long long r0 = I_GetSysTick();
-                int us;
-
-                if(song_first)
-                    MusRender(out, MUS_BLOCK);
-                else
-                    memset(out, 0, MUS_BLOCK * 4);
-
-                r0 = I_GetSysTick() - r0;
-                dbg_render_tk += r0;
-                dbg_render_n++;
-                us = (int)(r0 / 268ULL);
-                if(us > dbg_render_max) dbg_render_max = us;
-            }
-
-            for(k = 0; k < MUS_BLOCK * 2; k += 16)
-            {
-                int v = out[k] < 0 ? -out[k] : out[k];
-                if(v > dbg_peak) dbg_peak = v;
-            }
-
-            __sync_synchronize();
-            slot_state[render_idx] = SLOT_READY;
+            MusFillSlot(render_idx);
             render_idx = (render_idx + 1) % MUS_NBUF;
             filled++;
         }
@@ -398,9 +386,6 @@ void I_MusicPump(void)
     if(inflight == 0 && slot_state[submit_idx] == SLOT_READY)
     {
         // nothing left in the queue (start or underrun): set up the channel afresh
-        if(dbg_submitted > 0)
-            dbg_restarts++;
-
         MusSetupChannel();
         memset(wbuf, 0, sizeof(wbuf));
     }
@@ -432,7 +417,6 @@ void I_MusicPump(void)
         ndspChnWaveBufAdd(MUS_CHANNEL, &wbuf[idx]);
         slot_state[idx] = SLOT_QUEUED;
         submit_idx = (submit_idx + 1) % MUS_NBUF;
-        dbg_submitted++;
     }
 }
 
@@ -445,7 +429,7 @@ void I_MusicInit(void)
 
     LightLock_Init(&lock);
 
-    if(!SoundReady())
+    if(!I_SoundReady())
         return;
 
     ss.f = fopen(I_FilePath("doomsnd.sf2"), "rb");
@@ -497,9 +481,10 @@ void I_MusicInit(void)
     }
 
     I_Log("Music: SoundFont loaded (%i presets, %i ms)", tsf_get_presetcount(sf),
-        (int)((I_GetSysTick() - t0) / 268111ULL));
+        (int)((I_GetSysTick() - t0) / TICKS_PER_MS));
 
     tsf_set_output(sf, TSF_STEREO_INTERLEAVED, MUS_RATE, 0.0f);
+    tsf_set_volume(sf, MUS_GAIN);
     tsf_set_max_voices(sf, 32);
 
     pcm = (s16*)linearAlloc(MUS_NBUF * MUS_BLOCK * 4);

@@ -113,7 +113,6 @@ static mpoint_t f_oldloc;
 static player_t *plr = NULL;    // the player represented by an arrow
 static dboolean stopped = true;
 
-static byte     am_flags = 0;   // action flags for automap. Mostly for controls
 
 //
 // AM_ActivateNewScale()
@@ -131,32 +130,6 @@ static void AM_ActivateNewScale(void)
     m_y -= m_h/2;
     m_x2 = m_x + m_w;
     m_y2 = m_y + m_h;
-}
-
-//
-// AM_MinOutWindowScale()
-//
-// Set the window scale to the maximum size
-//
-
-static void AM_MinOutWindowScale()
-{
-    scale_mtof = min_scale_mtof;
-    scale_ftom = FixedDiv(FRACUNIT, scale_mtof);
-    AM_ActivateNewScale();
-}
-
-//
-// AM_MaxOutWindowScale(void)
-//
-// Set the window scale to the minimum size
-//
-
-static void AM_MaxOutWindowScale(void)
-{
-    scale_mtof = max_scale_mtof;
-    scale_ftom = FixedDiv(FRACUNIT, scale_mtof);
-    AM_ActivateNewScale();
 }
 
 //
@@ -257,57 +230,6 @@ static void AM_ComputeZoomSteps(void)
     am_steps[0] = far_s;
     am_steps[1] = med_s;
     am_steps[2] = near_s;
-}
-
-//
-// AM_ChangeWindowLoc()
-//
-// Moves the map window by the global variables m_paninc.x, m_paninc.y
-//
-
-static void AM_ChangeWindowLoc(void)
-{
-    if(m_paninc.x || m_paninc.y)
-    {
-        f_oldloc.x = INT_MAX;
-    }
-
-    m_x += m_paninc.x;
-    m_y += m_paninc.y;
-
-    if(m_x + m_w/2 > max_x)
-        m_x = max_x - m_w/2;
-    else if (m_x + m_w/2 < min_x)
-        m_x = min_x - m_w/2;
-
-    if(m_y + m_h/2 > max_y)
-        m_y = max_y - m_h/2;
-    else if(m_y + m_h/2 < min_y)
-        m_y = min_y - m_h/2;
-
-    m_x2 = m_x + m_w;
-    m_y2 = m_y + m_h;
-}
-
-//
-// AM_changeWindowScale()
-//
-// Automap zooming
-//
-// Passed nothing, returns nothing
-//
-static void AM_ChangeWindowScale(void)
-{
-    // Change the scaling multipliers
-    scale_mtof = FixedMul(scale_mtof, mtof_zoommul);
-    scale_ftom = FixedDiv(FRACUNIT, scale_mtof);
-
-    if(scale_mtof < min_scale_mtof)
-        AM_MinOutWindowScale();
-    else if(scale_mtof > max_scale_mtof)
-        AM_MaxOutWindowScale();
-    else
-        AM_ActivateNewScale();
 }
 
 //

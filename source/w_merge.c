@@ -170,7 +170,11 @@ static sprite_frame_t *FindSpriteFrame(char *name, int frame)
     // Add to end of list
     
     result = &sprite_frames[num_sprite_frames];
-    strncpy(result->sprname, name, 4);
+    // like strncpy: up to 4 characters, the rest filled with 0 (no terminating 0)
+    for(i = 0; i < 4 && name[i]; i++)
+        result->sprname[i] = name[i];
+    for(; i < 4; i++)
+        result->sprname[i] = 0;
     result->frame = frame;
 
     for(i = 0; i < 8; ++i)

@@ -26,7 +26,6 @@
 // ----------------------------------------------------------------------
 // DS relics that have no meaning on the 3DS
 // ----------------------------------------------------------------------
-#define ARM9_MAIN       main
 #define ITCM_CODE
 #define DTCM_DATA
 #define I_CheckGFX()    ((void)0)
@@ -93,24 +92,23 @@ void        I_Shutdown(void);
 void        I_Error(const char *s, ...);
 void        I_Quit(void);
 void        I_Printf(const char *s, ...);
-void        I_PrintWait(const char *s, ...);
 void        I_Log(const char *s, ...);
 // Short notices for the player about missing sound or music, shown in the Volume
 // menu at the slider. One line is at most 32 characters.
 #define NOTICE_SOUND    0
 #define NOTICE_MUSIC    1
+#define NUM_NOTICES     2
 void        I_SetNotice(int which, const char *text);
 const char* I_GetNotice(int which);     // NULL if there is nothing to report
 int         I_IsNew3DS(void);   // 1 = New 3DS (also a simulated Old 3DS), 0 = Old 3DS
 void        I_StartTic(void);
-int         I_GetTime(void);
-int         I_GetTimeMS(void);
+int         I_GetTime(void);            // tics (30 Hz) since the start
+int         I_GetTimeMS(void);          // milliseconds since the start
+int         I_GetTimeTicks(void);       // the same as I_GetTimeMS (used by the old DS timing code)
 unsigned long long I_GetSysTick(void);   // 268.11 MHz
 // RAM use for the developer stats (all in KB): C heap used and total,
 // linear memory used and total
 void        I_RamStats(int* heap_used_kb, int* heap_total_kb, int* linear_used_kb, int* linear_total_kb);
-void        I_Sleep(uint32 ms);
-int         I_GetTimeTicks(void);
 dboolean    I_MainLoopRunning(void);
 
 void        I_StartFrame(void);
@@ -160,10 +158,15 @@ void        I_ClearSubBG(void);
 void        I_ShowLoading(const byte* indexed, int w, int h, const uint16* pal,
                           int x, int y);
 
-// Audio (n3ds_snd.c)
+// Sound effects (n3ds_snd.c)
 void        I_SoundInit(void);
 void        I_SoundShutdown(void);
-int         SoundReady(void);
+int         I_SoundReady(void);
+int         I_SoundPlay(int sfx_id, const void* pcm16, int bytes, int rate,
+                        int volume, int pan, dboolean loop);
+void        I_SoundKill(int handle);
+
+// Music (n3ds_mus.c)
 void        I_MusicInit(void);
 void        I_MusicPlay(const void* midi, int length);
 void        I_MusicStop(void);
@@ -171,13 +174,9 @@ void        I_MusicPump(void);
 void        I_MusicSetVolume(float percent);
 void        I_MusicShutdown(void);
 void        I_MusicStats(int* avg_us, int* max_us, int* voices, int* sf2_kb);
-int         I_SoundPlay(int sfx_id, const void* pcm16, int bytes, int rate,
-                        int volume, int pan, dboolean loop);
-void        I_SoundKill(int handle);
 
 // libnds helper functions used by the engine
-#define SCREEN_WIDTH    256
-#define SCREEN_HEIGHT   192
+#define SCREEN_HEIGHT   192     // DS screen height, still used by the finale text
 
 #define stricmp         strcasecmp
 #define strnicmp        strncasecmp
@@ -196,16 +195,6 @@ static inline unsigned sqrt32(unsigned a)
 static inline int divf32(int num, int den)
 {
     return (int)((((int64_t)num) << 12) / den);
-}
-
-static inline uint16_t I_Swap16(uint16_t x)
-{
-    return (uint16_t)((x << 8) | (x >> 8));
-}
-
-static inline uint32_t I_Swap32(uint32_t x)
-{
-    return ((x << 24) | ((x << 8) & 0x00FF0000) | ((x >> 8) & 0x0000FF00) | (x >> 24));
 }
 
 #endif // __N3DS_H__

@@ -1,11 +1,9 @@
 //
 // n3ds_snd.c - sound effects via ndsp (DSP of the 3DS)
 //
-// The SFX lumps are 16-bit PCM (mono). The DSP needs the data in
-// linear memory, so each effect is copied into a
-// channel-owned linear buffer.
-//
-// Note: real hardware needs sdmc:/3ds/dspfirm.cdc (dump DSP1).
+// The effects are 16-bit mono PCM. The DSP can only read linear memory, so every
+// effect is copied into a linear buffer that belongs to its channel (16 channels).
+// Real hardware needs sdmc:/3ds/dspfirm.cdc (dumped with DSP1), otherwise there is no sound.
 //
 
 #include <3ds.h>
@@ -18,11 +16,10 @@
 typedef struct
 {
     ndspWaveBuf wb;
-    void*       buf;
-    int         cap;
-    int         used;
-    int         started;
-    u32         serial;
+    void*       buf;        // linear copy of the effect
+    int         cap;        // size of buf in bytes
+    int         started;    // the channel has played something (or still plays it)
+    u32         serial;     // start order: the oldest effect is replaced first
 } sndchan_t;
 
 static sndchan_t    chans[SND_CHANNELS];
@@ -56,7 +53,8 @@ void I_SoundInit(void)
     I_Log("Sound: ndsp ready, %i channels", SND_CHANNELS);
 }
 
-int SoundReady(void)
+// 1 if ndsp is running (the music needs it too)
+int I_SoundReady(void)
 {
     return snd_ok;
 }
@@ -82,6 +80,7 @@ void I_SoundShutdown(void)
     snd_ok = 0;
 }
 
+// A free channel, or the one with the oldest effect
 static int FindChannel(void)
 {
     int i;
@@ -112,7 +111,7 @@ int I_SoundPlay(int sfx_id, const void* pcm16, int bytes, int rate,
     float l, r;
     int ch;
 
-    (void)sfx_id;
+    (void)sfx_id;       // part of the engine interface, not needed here
 
     if(!snd_ok || !pcm16 || bytes < 2)
         return -1;
@@ -163,7 +162,6 @@ int I_SoundPlay(int sfx_id, const void* pcm16, int bytes, int rate,
     ndspChnWaveBufAdd(ch, &c->wb);
 
     c->started = 1;
-    c->used = bytes;
     c->serial = ++snd_serial;
 
     return ch;

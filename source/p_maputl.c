@@ -397,8 +397,8 @@ P_BlockLinesIterator
     {
 	ld = &lines[*list];
 
-    if((ld - lines) >= numlines)
-        I_Error("P_BlockLinesIterator: Linedef out of range");
+	if((ld - lines) >= numlines)
+	    I_Error("P_BlockLinesIterator: Linedef out of range");
 
 	if (ld->validcount == validcount)
 	    continue; 	// line has already been checked

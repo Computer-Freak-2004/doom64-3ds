@@ -146,16 +146,18 @@ static dboolean P_SightTraverseIntercepts(void)
     {
         dist = MAXINT;
         for(scan = intercepts; scan < intercept_p; scan++)
+        {
             if (scan->frac < dist)
             {
                 dist = scan->frac;
                 in = scan;
             }
+        }
 
-            if(!PTR_SightTraverse(in))
-                return false;   // don't bother going farther
+        if(!PTR_SightTraverse(in))
+            return false;   // don't bother going farther
 
-            in->frac = MAXINT;
+        in->frac = MAXINT;
     }
     
     return true;    // everything was traversed

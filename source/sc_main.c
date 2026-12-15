@@ -126,12 +126,12 @@ int SC_SetData(byte* data, const scdatatable_t* table)
             {
             case 's':
                 name = SC_GetString();
-                strncpy((char*)pointer, name, strlen(name));
+                memcpy((char*)pointer, name, strlen(name));
                 break;
             case 'S':
                 name = SC_GetString();
                 strupr(name);
-                strncpy((char*)pointer, name, strlen(name));
+                memcpy((char*)pointer, name, strlen(name));
                 break;
             case 'i':
                 *(int*)pointer = SC_GetInteger();

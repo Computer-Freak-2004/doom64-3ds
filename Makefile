@@ -26,17 +26,16 @@ APP_ICON        := $(DEVKITPRO)/libctru/default_icon.png
 
 ARCH    := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 
-# The DS code is old (implicit int, K&R leftovers): deliberately -std=gnu11 and
-# relax strict errors so that gcc 16 accepts it.
-CFLAGS  := -g -Wall -O2 -mword-relocations -ffunction-sections -fcommon \
-           -std=gnu11 -Wno-unused-function -Wno-unused-variable \
-           -Wno-format -Wno-pointer-sign -Wno-int-conversion \
-           -Wno-implicit-int -Wno-implicit-function-declaration \
-           -Wno-incompatible-pointer-types -Wno-return-mismatch \
-           -Wno-old-style-definition \
-           $(ARCH)
+# All warnings are on, with two exceptions:
+# - unused parameters: many functions share a fixed signature (e.g. the weapon actions)
+# - a case without break that falls through into the next case (used on purpose)
+CFLAGS  := -g -Wall -Wextra -Wno-unused-parameter -Wno-implicit-fallthrough -O2 -mword-relocations \
+           -ffunction-sections -fcommon -std=gnu11 $(ARCH)
 
 CFLAGS  += $(INCLUDE) -D__3DS__ -DDOOM64_3DS -DPORT_VERSION=\"$(APP_VERSION)\" $(EXTRA_CFLAGS)
+
+# No absolute paths of the build machine in the binary (file names in asserts and debug info)
+CFLAGS  += -ffile-prefix-map=$(TOPDIR)=.
 
 CXXFLAGS := $(CFLAGS) -fno-rtti -fno-exceptions -std=gnu++17
 ASFLAGS  := -g $(ARCH)
