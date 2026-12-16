@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Display
+  - Flashing option (*Options > Display*): blinking lights pulse slowly, softer lightning
 - Code cleanup
   - Platform, sound and save game code tidied up, clearer variable names
   - Graphics code tidied up (merged duplicate code, clearer names)

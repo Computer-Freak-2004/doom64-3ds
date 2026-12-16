@@ -19,7 +19,7 @@
 // How the glow is laid over the surface: 1 = same depth (POLY_DEPTHTEST_EQUAL), 0 = moved
 // GLOW_OFFSET toward the viewer, normal depth test without writing depth.
 #define GLOW_EQUAL      0
-#define GLOW_OFFSET     (FRACUNIT / 16)   // fixed point (was 1/2: the glow stood visibly in front of the wall)
+#define GLOW_OFFSET     (FRACUNIT / 16)  // fixed point; from FRACUNIT / 64 on the glow goes missing or shows errors on real hardware
 
 #if GLOW_EQUAL
 #define GLOW_DEPTH      POLY_DEPTHTEST_EQUAL
@@ -41,8 +41,116 @@ fixed_t         scrollfrac;
 static int      cloud_offsetx = 0;
 static int      cloud_offsety = 0;
 
+extern int m_reduceflash;   // Display menu (m_main.c)
+
 static int spr_polyid = 0;
 static subsector_t* spr_prevssect = NULL;
+
+//
+// Reduced flashing (Display menu)
+// The light level of a sector (flickering, strobing, pulsing lights) is drawn as a glow and
+// added to switches and sprites. With "Flashing: Reduced" a sector whose light jumps
+// (strobes, alarms, flickering) is drawn with a slow, soft pulse instead: from dark up to
+// FLASH_STRENGTH percent of the brightest level of the blinking and back, once every
+// FLASH_PERIOD tics. A sector pulses as long as its light jumps. Lights that
+// change slowly (glowing, running lights: 2 per tic) are drawn as they are. Only the drawing
+// changes; the game logic and the saved values are not touched.
+//
+
+#define FLASH_JUMP      4       // a change of more than this per tic counts as blinking
+#define FLASH_PERIOD    90      // length of one pulse in tics (3 seconds)
+#define FLASH_STRENGTH  35      // percent of the brightest level of the blinking
+
+typedef struct
+{
+    byte    level;      // drawn light level
+    byte    last;       // real light level of the last tic
+    byte    peak;       // brightest level while blinking
+    byte    tic;        // position in the pulse (0 = not pulsing)
+    byte    jumped;     // the light jumped during the current pulse
+} flashlight_t;
+
+static flashlight_t*    flash_lights = NULL;    // one per sector
+static sector_t*        flash_sectors = NULL;   // the sectors they belong to
+static int              flash_numsectors = 0;
+
+static int R_ClampLight(int level)
+{
+    return MIN(MAX(level, 0), 255);
+}
+
+// Once per tic: works out the drawn light level of every sector
+void R_UpdateSectorLights(void)
+{
+    int i;
+
+    if(!m_reduceflash || !sectors || numsectors <= 0)
+        return;
+
+    // new level (or the option was just switched on): start at the real levels
+    if(flash_sectors != sectors || flash_numsectors != numsectors || !flash_lights)
+    {
+        free(flash_lights);
+        flash_lights = (flashlight_t*)calloc((size_t)numsectors, sizeof(flashlight_t));
+
+        if(!flash_lights)
+            return;
+
+        for(i = 0; i < numsectors; i++)
+            flash_lights[i].level = flash_lights[i].last = (byte)R_ClampLight(sectors[i].lightlevel);
+
+        flash_sectors = sectors;
+        flash_numsectors = numsectors;
+        return;
+    }
+
+    for(i = 0; i < numsectors; i++)
+    {
+        flashlight_t* light = &flash_lights[i];
+        int real = R_ClampLight(sectors[i].lightlevel);
+        int jump = abs(real - light->last) > FLASH_JUMP;
+        int pulse;
+
+        light->last = (byte)real;
+
+        // a calm sector is drawn as it is, until its light jumps: then a pulse starts
+        if(!light->tic)
+        {
+            if(!jump)
+            {
+                light->level = (byte)real;
+                continue;
+            }
+
+            light->peak = 0;
+        }
+
+        if(jump)
+            light->jumped = 1;
+
+        light->peak = (byte)MAX(light->peak, real);
+
+        // 0..256, soft at both ends (0 at the start and end of the pulse)
+        pulse = (int)((1.0f - cosf((float)light->tic * (6.2831853f / FLASH_PERIOD))) * 128.0f);
+        light->level = (byte)(light->peak * pulse / 256 * FLASH_STRENGTH / 100);
+
+        // end of a pulse: another one if the light jumped during this one
+        if(++light->tic >= FLASH_PERIOD)
+        {
+            light->tic = light->jumped ? 1 : 0;
+            light->jumped = 0;
+        }
+    }
+}
+
+// The light level of a sector as it is drawn
+static int R_SectorLight(const sector_t* sector)
+{
+    if(m_reduceflash && flash_lights && flash_sectors == sectors && flash_numsectors == numsectors)
+        return flash_lights[sector - sectors].level;
+
+    return sector->lightlevel;
+}
 
 //
 // The glow passes are collected while the scene is built and drawn together afterwards
@@ -111,15 +219,14 @@ static void R_DrawSwitch(seg_t* seg, dtexture texture, fixed_t top, fixed_t bott
     b = light->active_b;
 
     //
-    // sequenced lighting is too expensive on the DS
-    // instead of creating a glowing plane, just amplify the
-    // RGB values
+    // Switches get no glow of their own (walls and flats do, see R_DrawLine and
+    // R_DrawGlowPlane): like on the DS, the light level is added to their color.
     //
-    if(frontsector->lightlevel)
+    if(R_SectorLight(frontsector))
     {
-        r = MIN(r + frontsector->lightlevel, 255);
-        g = MIN(g + frontsector->lightlevel, 255);
-        b = MIN(b + frontsector->lightlevel, 255);
+        r = MIN(r + R_SectorLight(frontsector), 255);
+        g = MIN(g + R_SectorLight(frontsector), 255);
+        b = MIN(b + R_SectorLight(frontsector), 255);
     }
 
     if(nolights)
@@ -208,7 +315,7 @@ static void R_DrawLine(seg_t* seg, fixed_t top, fixed_t bottom,
     side = seg->sidedef;
 
     // The light effects of the sector are drawn as a glow on top (below)
-    level = frontsector->lightlevel * GLOW_PERCENT / 100;
+    level = R_SectorLight(frontsector) * GLOW_PERCENT / 100;
 
     if(level > 255)
         level = 255;
@@ -804,7 +911,7 @@ static void R_DrawSubsector(subsector_t* ss, fixed_t height,
 
 static void R_DrawGlowPlane(subsector_t* ss, fixed_t height, uint32 cull, const light_t* light)
 {
-    int level = frontsector->lightlevel * GLOW_PERCENT / 100;
+    int level = R_SectorLight(frontsector) * GLOW_PERCENT / 100;
     int r, g, b;
 
     if(level <= 0 || nolights)
@@ -1083,11 +1190,11 @@ static void R_DrawSprite(mobj_t* thing)
         g = light->active_g;
         b = light->active_b;
 
-        if(thing->subsector->sector->lightlevel)
+        if(R_SectorLight(thing->subsector->sector))
         {
-            r = MIN(r + frontsector->lightlevel, 255);
-            g = MIN(g + frontsector->lightlevel, 255);
-            b = MIN(b + frontsector->lightlevel, 255);
+            r = MIN(r + R_SectorLight(frontsector), 255);
+            g = MIN(g + R_SectorLight(frontsector), 255);
+            b = MIN(b + R_SectorLight(frontsector), 255);
         }
 
         color = RGB8(r, g, b);
@@ -1269,11 +1376,11 @@ void R_DrawPSprite(pspdef_t *psp, sector_t* sector, player_t *player)
         g = light->active_g;
         b = light->active_b;
 
-        if(sector->lightlevel)
+        if(R_SectorLight(sector))
         {
-            r = MIN(r + sector->lightlevel, 255);
-            g = MIN(g + sector->lightlevel, 255);
-            b = MIN(b + sector->lightlevel, 255);
+            r = MIN(r + R_SectorLight(sector), 255);
+            g = MIN(g + R_SectorLight(sector), 255);
+            b = MIN(b + R_SectorLight(sector), 255);
         }
 
         color = RGB8(r, g, b);
@@ -1411,9 +1518,56 @@ static void R_DrawSkyPic(int lump, int yoffset)
 //
 // R_CloudThunder
 //
+// With reduced flashing the sky does not flicker 6 times; instead it brightens softly once
+// per lightning (lightning_soft counts the tics down, see R_LightningAmount).
+//
+
+#define LIGHTNING_TICS      20      // length of the soft brightening
+#define LIGHTNING_RISE      5       // tics up to the brightest point
+#define LIGHTNING_PEAK      0x11    // brightest point (8 bit), like one flicker of the original
+
+static int lightning_soft = 0;
+
+// How much the sky is brightened now (8 bit, 0 = not at all)
+static int R_LightningAmount(void)
+{
+    int elapsed = LIGHTNING_TICS - lightning_soft;
+
+    if(lightning_soft <= 0)
+        return 0;
+
+    if(elapsed < LIGHTNING_RISE)
+        return LIGHTNING_PEAK * elapsed / LIGHTNING_RISE;
+
+    return LIGHTNING_PEAK * lightning_soft / (LIGHTNING_TICS - LIGHTNING_RISE);
+}
+
+// Sets a sky color (BGR555) brightened by the soft lightning (red and green, like the original)
+static void R_SkyColor(rcolor color, int amount)
+{
+    int r = (int)(color & 31);
+    int g = (int)((color >> 5) & 31);
+    int b = (int)((color >> 10) & 31);
+
+    if(amount <= 0)
+    {
+        GX_Color15(color);
+        return;
+    }
+
+    // 5 -> 8 bit like GX_Color15
+    r = (r << 3) | (r >> 2);
+    g = (g << 3) | (g >> 2);
+    b = (b << 3) | (b >> 2);
+
+    GX_ColorRGB(MIN(r + amount, 255), MIN(g + amount, 255), b);
+}
 
 static void R_CloudThunder(void)
 {
+    if(r_newtic && lightning_soft > 0)
+        lightning_soft--;
+
     if(!r_newtic || !(frametic & ((thunderCounter & 1) ? 1 : 3)))
         return;
     
@@ -1427,6 +1581,9 @@ static void R_CloudThunder(void)
     {
         S_StartSound(NULL, sfx_thndrlow + (M_Random() & 1));
         thundertic = (1 + (M_Random() & 1));
+
+        if(m_reduceflash)
+            lightning_soft = LIGHTNING_TICS;
     }
     
     if(!(lightningCounter < 6))	// Reset loop after 6 lightning flickers
@@ -1437,15 +1594,19 @@ static void R_CloudThunder(void)
         return;
     }
     
-    if((lightningCounter & 1) == 0)
+    // the lightning flickers the sky (with reduced flashing it brightens softly instead)
+    if(!m_reduceflash)
     {
-        sky->skycolor[0] += RGB8(0x11, 0x11, 0);
-        sky->skycolor[2] += RGB8(0x11, 0x11, 0);
-    }
-    else
-    {
-        sky->skycolor[0] -= RGB8(0x11, 0x11, 0);
-        sky->skycolor[2] -= RGB8(0x11, 0x11, 0);
+        if((lightningCounter & 1) == 0)
+        {
+            sky->skycolor[0] += RGB8(0x11, 0x11, 0);
+            sky->skycolor[2] += RGB8(0x11, 0x11, 0);
+        }
+        else
+        {
+            sky->skycolor[0] -= RGB8(0x11, 0x11, 0);
+            sky->skycolor[2] -= RGB8(0x11, 0x11, 0);
+        }
     }
     
     thunderCounter = (M_Random() & 7) + 1;	// Do short delay loops for lightning flickers
@@ -1512,13 +1673,13 @@ static void R_DrawCloud(int lump)
     GX_PolyFormat(POLY_ALPHA(18) | POLY_ID(0x3F) | POLY_CULL_NONE | POLY_MODULATION);
     GX_Texture(tex, 0);
     GX_Begin(GX_QUADS);
-    GX_Color15(topcolor);
+    R_SkyColor(topcolor, R_LightningAmount());
     // widened by 1024 units on each side (widescreen), texture accordingly
     GX_TexCoord(offx - 23.27f, 16.0f + offy);
     GX_Vertex3f(-7168.0f, 1920.0f, -512.0f);
     GX_TexCoord(256.0f + offx + 23.27f, 16.0f + offy);
     GX_Vertex3f(6144.0f, 1920.0f, -512.0f);
-    GX_Color15(sky->skycolor[2]);
+    R_SkyColor(sky->skycolor[2], R_LightningAmount());
     GX_TexCoord(256.0f + offx + 23.27f, 256.0f + offy);
     GX_Vertex3f(6144.0f, 0.0f, -8192.0f);
     GX_TexCoord(offx - 23.27f, 256.0f + offy);

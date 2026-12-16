@@ -319,6 +319,9 @@ void R_DrawFrame(void)
     lastfxtic = gametic;
     frametic = gametic;
 
+    if(r_newtic)
+        R_UpdateSectorLights();
+
     // vertical 73.7 degrees: at 400x240 exactly 1.25 half-width (widescreen frustum)
     GX_SetFov(73.7f);
 

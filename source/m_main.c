@@ -64,6 +64,7 @@ int m_gyroinvert = 0;           // only in the settings file: 1 = turn the other
 int m_showfps = 0;
 int m_vsync = 0;                // 0 = On, 1 = Off (see GX_EndFrame)
 int m_fpslimit = 3;             // 0..4 = 30, 40, 50, 60 fps, no limit (see GX_EndFrame)
+int m_reduceflash = 0;          // 1 = blinking sector lights and lightning are softened (r_draw.c)
 
 //
 // Button assignment
@@ -209,6 +210,7 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "gyroinvert",  &m_gyroinvert,    0, 1 },
     { "vsync",       &m_vsync,         0, 1 },
     { "fpslimit",    &m_fpslimit,      3, 4 },
+    { "reduceflash", &m_reduceflash,   0, 1 },
     { "map",         &am_visible,      1, 1 },
     { "fire1",       &m_bind[ACT_FIRE][0],     6, M_NUMBUTTONS - 1 },
     { "fire2",       &m_bind[ACT_FIRE][1],     8, M_NUMBUTTONS - 1 },
@@ -343,6 +345,7 @@ enum
     menu_gamma,
     menu_messages,
     menu_statusbar,
+    menu_flashing,
     menu_vsync,
     menu_fpslimit,
     menu_displaydefault,
@@ -439,10 +442,11 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "Gamma", 40, 52 },
     { "Messages:", 40, 88 },
     { "Status Bar:", 40, 104 },
-    { "VSync:", 40, 120 },
-    { "FPS Limit:", 40, 136 },
-    { "Default", 40, 152 },
-    { "/r Return", 40, 170 },
+    { "Flashing:", 40, 120 },
+    { "VSync:", 40, 136 },
+    { "FPS Limit:", 40, 152 },
+    { "Default", 40, 168 },
+    { "/r Return", 40, 186 },
     { "Music Volume", 64, 52 },
     { "Sound Volume", 64, 88 },
     { "Default", 64, 124 },
@@ -874,13 +878,13 @@ static void M_VolumeDrawer(void)
 
 static void M_DisplayDrawer(void)
 {
-    static const int rowy[] = { 0, 36, 72, 90, 108, 126, 144, 162 };
+    static const int rowy[] = { 0, 36, 72, 90, 108, 126, 144, 162, 180 };
     int i;
     int top;
 
     // lines 18 apart like in the Options menu (the two sliders need a bit more room), the
-    // block centered vertically like the Controls menu
-    top = (192 - (28 + rowy[m_menuitems - 1] + 16)) / 2 - 6;
+    // block centered vertically
+    top = (192 - (28 + rowy[m_menuitems - 1] + 16)) / 2;
 
     for(i = 0; i < m_menuitems; i++)
         menu[i].y = top + 28 + rowy[i];
@@ -899,6 +903,7 @@ static void M_DisplayDrawer(void)
     M_DRAWDYNAMICITEM1(menu_vsync, 160, MENUFONTRED, m_vsync ? "Off" : "On");
     M_DRAWDYNAMICITEM1(menu_fpslimit, 160, MENUFONTRED, m_fpslimit == 0 ? "30" :
         (m_fpslimit == 1 ? "40" : (m_fpslimit == 2 ? "50" : (m_fpslimit == 3 ? "60" : "Off"))));
+    M_DRAWDYNAMICITEM1(menu_flashing, 160, MENUFONTRED, m_reduceflash ? "Reduced" : "Normal");
     M_DRAWSKULL();
 }
 
@@ -1003,6 +1008,7 @@ void M_Ticker(void)
         case menu_fps:         m_showfps ^= 1; break;
         case menu_vsync:       m_vsync ^= 1; M_FixFpsLimit(); break;
         case menu_fpslimit:    M_StepFpsLimit(dir); break;
+        case menu_flashing:    m_reduceflash ^= 1; break;
         case menu_turnspeed:   m_turnspeed = M_Slide(m_turnspeed, dir); break;
         case menu_runmode:     m_runtoggle ^= 1; break;
         case menu_padmode:     m_padturn ^= 1; break;
@@ -1177,7 +1183,7 @@ void M_Ticker(void)
             break;
         case menu_display:
             S_StartSound(NULL, sfx_pistol);
-            M_AdvanceMenu(MENU_DISPLAY, 8, M_DisplayDrawer);
+            M_AdvanceMenu(MENU_DISPLAY, 9, M_DisplayDrawer);
             break;
         case menu_returnpaused:
         case menu_returnpaused2:
@@ -1238,6 +1244,10 @@ void M_Ticker(void)
             M_StepFpsLimit(1);
             S_StartSound(NULL, sfx_switch2);
             break;
+        case menu_flashing:
+            m_reduceflash ^= 1;
+            S_StartSound(NULL, sfx_switch2);
+            break;
         case menu_controls:
             S_StartSound(NULL, sfx_pistol);
             M_AdvanceMenu(MENU_CONTROLS, NUM_CONTROLS_ITEMS, M_ControlsDrawer);
@@ -1278,7 +1288,7 @@ void M_Ticker(void)
             M_AdvanceMenu(MENU_GAMEOPTIONS, 4, M_GenericDrawer);
             break;
         case menu_displaydefault:
-            m_brightness = 16; m_gamma = 16; m_showmessages = 1; m_showstatusbar = 1; m_vsync = 0; m_fpslimit = 3;
+            m_brightness = 16; m_gamma = 16; m_showmessages = 1; m_showstatusbar = 1; m_vsync = 0; m_fpslimit = 3; m_reduceflash = 0;
             S_StartSound(NULL, sfx_switch2);
             M_ApplySettings();
             break;
