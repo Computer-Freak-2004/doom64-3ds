@@ -22,6 +22,15 @@ static uint16* R_CopyPalette(const uint16* src, int count)
     return dst;
 }
 
+// The palette (256 colors) behind the pixels of an image lump
+static uint16* R_ImagePalette(uint16* lump)
+{
+    int width = lump[0];
+    int height = lump[1];
+
+    return lump + 4 + ((width * height) >> 1);
+}
+
 //
 // R_CachePalette
 // Returns the palette (256 colors) for generic texture lumps
@@ -29,19 +38,9 @@ static uint16* R_CopyPalette(const uint16* src, int count)
 
 const uint16* R_CachePalette(const char* name)
 {
-    uint16* lump;
-    uint16* pal;
-    uint16* copy;
-    int width;
-    int height;
+    uint16* lump = (uint16*)W_CacheLumpName(name, PU_AUTO);
 
-    lump = (uint16*)W_CacheLumpName(name, PU_AUTO);
-    width = lump[0];
-    height = lump[1];
-    pal = lump + 4 + ((width * height) >> 1);
-
-    copy = R_CopyPalette(pal, 256);
-    return copy;
+    return R_CopyPalette(R_ImagePalette(lump), 256);
 }
 
 //
@@ -96,17 +95,9 @@ static void R_CacheTexturePalette(int index)
 
 static void R_CacheImgPalette(int index)
 {
-    uint16* lump;
-    uint16* pal;
-    int width;
-    int height;
+    uint16* lump = (uint16*)W_CacheLumpNum(g_start + index, PU_STATIC);
 
-    lump = (uint16*)W_CacheLumpNum(g_start + index, PU_STATIC);
-    width = lump[0];
-    height = lump[1];
-    pal = lump + 4 + ((width * height) >> 1);
-
-    gfx_imgpal[index] = R_CopyPalette(pal, 256);
+    gfx_imgpal[index] = R_CopyPalette(R_ImagePalette(lump), 256);
 
     Z_Free(lump);
 }
@@ -265,7 +256,7 @@ static void R_InstallSpriteLump(int lump, unsigned frame, unsigned rotation, dbo
     if(rotation == 0)
     {
         // the lump should be used for all rotations
-        if((sprtemp[frame].rotate == false))
+        if(sprtemp[frame].rotate == false)
             I_Error("R_InitSprites: Sprite %s frame %c has multiple rot=0 lump", spritename, 'A'+frame);
         
         if(sprtemp[frame].rotate == true)
@@ -460,6 +451,17 @@ int R_PadTextureDims(int n)
     return n;
 }
 
+// The data of a wall or flat texture lump (loaded if needed): size, palette count, pixels
+static byte* R_TextureLump(int texture)
+{
+    lumpinfo_t* lump = &lumpinfo[t_start + texture];
+
+    if(lump->cache == NULL)
+        W_CacheLumpNum(t_start + texture, PU_CACHE);
+
+    return (byte*)lump->cache;
+}
+
 //
 // R_LoadTexture
 //
@@ -474,15 +476,12 @@ static gxtex_t* last_tex = NULL;
 void R_LoadTexture(dtexture texture, dboolean flip_s, dboolean flip_t, dboolean masked)
 {
     byte* gfx;
-    int w, dw;
-    int h, dh;
-    byte* data;
+    int w;
+    int h;
     uint16* pal;
-    int size;
     int palframe;
-    int texflags;
+    int texflags = (flip_s ? GXT_FLIP_S : 0) | (flip_t ? GXT_FLIP_T : 0);
     gxtex_t* tex;
-    lumpinfo_t* lump;
 
     texture = texturetranslation[texture];
 
@@ -490,40 +489,21 @@ void R_LoadTexture(dtexture texture, dboolean flip_s, dboolean flip_t, dboolean 
     if(texture == last_texture && palettetranslation[texture] == last_pal &&
         (int)masked == last_masked && gxtex_gen == last_gen && last_tex)
     {
-        GX_Texture(last_tex, (flip_s ? GXT_FLIP_S : 0) | (flip_t ? GXT_FLIP_T : 0));
+        GX_Texture(last_tex, texflags);
         return;
     }
 
-    lump = &lumpinfo[t_start + texture];
-
-    if(lump->cache == NULL)
-        W_CacheLumpNum(t_start + texture, PU_CACHE);
-
-    gfx = (byte*)lump->cache;
-
-    dw = gfx[0];
-    dh = gfx[1];
-    w = (8 << dw);
-    h = (8 << dh);
-    data = gfx + 4;
-    size = ((w * h) >> 1);
-    (void)size;
+    gfx = R_TextureLump(texture);
+    w = (8 << gfx[0]);
+    h = (8 << gfx[1]);
 
     palframe = palettetranslation[texture];
     pal = &gfx_texpal[texture][palframe * 16];
 
     tex = GXTex_Create4(
         GX_KEY(GXK_WORLD, texture, (palframe & 0x3F) | (masked ? 0x40 : 0)),
-        w, h, data, h, pal,
+        w, h, gfx + 4, h, pal,
         masked ? GXT_TRANS0_IFBLACK : GXT_TRANS0_NEVER);
-
-    texflags = 0;
-
-    if(flip_s)
-        texflags |= GXT_FLIP_S;
-
-    if(flip_t)
-        texflags |= GXT_FLIP_T;
 
     GX_Texture(tex, texflags);
 
@@ -562,6 +542,7 @@ dboolean R_LoadSprite(int sprite, int frame, int rotation, int palindex,
     dboolean ext;
     byte* data;
     lumpinfo_t* lump;
+    gxtex_t* tex;
 
     if(sprite == SPR_SPOT)
         return false;
@@ -588,35 +569,30 @@ dboolean R_LoadSprite(int sprite, int frame, int rotation, int palindex,
     if(palindex >= 8 || palindex < 0)
         palindex = 0;
 
+    // ext: 8 bit with a palette of its own (palindex picks one of 8), else 4 bit
+    if(ext)
     {
-        int tw = R_PadTextureDims(width);
-        int th = R_PadTextureDims(height);
-        gxtex_t* tex;
-
-        if(ext)
-        {
-            tex = GXTex_Create8(
-                GX_KEY(GXK_SPRITE, spritenum, palindex),
-                tw, th, data, width, height, width,
-                gfx_extpal[sprite][palindex] ? gfx_extpal[sprite][palindex] : gfx_extpal[sprite][0],
-                GXT_TRANS0_ALWAYS);
-        }
-        else
-        {
-            tex = GXTex_Create4(
-                GX_KEY(GXK_SPRITE, spritenum, 0),
-                tw, th, data, height, gfx_sprpal[spritenum],
-                GXT_TRANS0_ALWAYS);
-        }
-
-        if(!tex)
-        {
-            GX_NoTexture();
-            return false;
-        }
-
-        GX_Texture(tex, GXT_CLAMP_S | GXT_CLAMP_T);
+        tex = GXTex_Create8(
+            GX_KEY(GXK_SPRITE, spritenum, palindex),
+            R_PadTextureDims(width), R_PadTextureDims(height), data, width, height, width,
+            gfx_extpal[sprite][palindex] ? gfx_extpal[sprite][palindex] : gfx_extpal[sprite][0],
+            GXT_TRANS0_ALWAYS);
     }
+    else
+    {
+        tex = GXTex_Create4(
+            GX_KEY(GXK_SPRITE, spritenum, 0),
+            R_PadTextureDims(width), R_PadTextureDims(height), data, height, gfx_sprpal[spritenum],
+            GXT_TRANS0_ALWAYS);
+    }
+
+    if(!tex)
+    {
+        GX_NoTexture();
+        return false;
+    }
+
+    GX_Texture(tex, GXT_CLAMP_S | GXT_CLAMP_T);
 
     if(x) *x = spriteoffset[spritenum];
     if(y) *y = spritetopoffset[spritenum];
@@ -638,7 +614,6 @@ static void R_PrecacheTexture(int texture)
 {
     byte* gfx;
     int w, h, palframe;
-    lumpinfo_t* lump;
 
     if(texture <= 1 || texture >= numtextures)
         return;
@@ -647,12 +622,7 @@ static void R_PrecacheTexture(int texture)
         return;
 
     texture = texturetranslation[texture];
-    lump = &lumpinfo[t_start + texture];
-
-    if(lump->cache == NULL)
-        W_CacheLumpNum(t_start + texture, PU_CACHE);
-
-    gfx = (byte*)lump->cache;
+    gfx = R_TextureLump(texture);
     w = (8 << gfx[0]);
     h = (8 << gfx[1]);
     palframe = palettetranslation[texture];

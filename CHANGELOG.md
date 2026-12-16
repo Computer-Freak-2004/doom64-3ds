@@ -4,11 +4,13 @@
 
 - Code cleanup
   - Platform, sound and save game code tidied up, clearer variable names
+  - Graphics code tidied up (merged duplicate code, clearer names)
   - All compiler warnings fixed (`-Wall -Wextra`)
   - Removed the periodic music log line
   - No absolute paths in the binary (`-ffile-prefix-map`)
 - Bugfixes
   - The second gyro button was not saved to `settings.cfg`
+  - Light glow is closer to surfaces
 
 ## v0.9 - Stereoscopic 3D, gyro aim, WadGen
 

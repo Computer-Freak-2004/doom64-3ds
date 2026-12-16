@@ -275,7 +275,6 @@ static void R_RenderView(player_t* player)
 
     if(devparm)
         bsptic = timerTicks2msec(cpuEndTiming());
-
 }
 
 //
@@ -307,6 +306,7 @@ void R_Init(void)
 
 void R_DrawFrame(void)
 {
+    static int lastfxtic = -1;
     angle_t pitch;
     angle_t angle;
     fixed_t cam_z;
@@ -314,14 +314,10 @@ void R_DrawFrame(void)
     player_t* player;
     pspdef_t* psp;
 
-    {
-        static int lastfxtic = -1;
-
-        // Effects that must run per logic tic (30 Hz), not per frame
-        r_newtic = (gametic != lastfxtic);
-        lastfxtic = gametic;
-        frametic = gametic;
-    }
+    // Effects that must run per logic tic (30 Hz), not per frame
+    r_newtic = (gametic != lastfxtic);
+    lastfxtic = gametic;
+    frametic = gametic;
 
     // vertical 73.7 degrees: at 400x240 exactly 1.25 half-width (widescreen frustum)
     GX_SetFov(73.7f);

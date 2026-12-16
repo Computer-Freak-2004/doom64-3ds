@@ -4,6 +4,9 @@
 #include "p_local.h"
 #include "d_main.h"
 
+extern int m_gamma;         // Display menu (m_main.c)
+extern int m_brightness;
+
 //
 // R_LightGetHSV
 // Set HSV values based on given RGB
@@ -155,25 +158,27 @@ void R_LightGetRGB(int h, int s, int v, int *r, int *g, int *b)
 // R_SetLightFactor
 //
 
+// Gamma: slider 16 = unchanged. Towards 0 the mid-tones get darker (exponent up to 2),
+// towards 32 they get brighter (exponent down to 0.7: more would flatten the picture,
+// since the dark areas lose their contrast). Black and full white stay as they are.
+static void R_BuildGammaTable(byte* gammalut)
+{
+    float slider = (float)(16 - m_gamma) / 16.0f;
+    float exponent = (slider >= 0.0f) ? powf(2.0f, slider) : powf(0.7f, -slider);
+    int i;
+
+    for(i = 0; i < 256; i++)
+        gammalut[i] = (byte)(255.0f * powf((float)i / 255.0f, exponent) + 0.5f);
+}
+
 void R_SetLightFactor(float lightfactor)
 {
     int l;
     light_t* light;
     float f;
-    extern int m_gamma;
     byte gammalut[256];
 
-    // Gamma: slider 16 = unchanged. Towards 0 the mid-tones get darker (exponent up to 2),
-    // towards 32 they get brighter (exponent down to 0.7: more would flatten the picture,
-    // since the dark areas lose their contrast). Black and full white stay as they are.
-    {
-        float t = (float)(16 - m_gamma) / 16.0f;
-        float e = (t >= 0.0f) ? powf(2.0f, t) : powf(0.7f, -t);
-        int i;
-
-        for(i = 0; i < 256; i++)
-            gammalut[i] = (byte)(255.0f * powf((float)i / 255.0f, e) + 0.5f);
-    }
+    R_BuildGammaTable(gammalut);
 
     f = lightfactor / 100.0f;
     
@@ -216,7 +221,6 @@ void R_SetLightFactor(float lightfactor)
 void R_RefreshBrightness(void)
 {
     float factor;
-    extern int m_brightness;
     float brightness;
 
     // Slider 0..16 as before (20..100, default 16 = 100). Above 16 the steps

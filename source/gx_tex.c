@@ -94,16 +94,17 @@ static void LruPushFront(gxtex_t* t)
 
 static void HashRemove(gxtex_t* t)
 {
-    gxtex_t** pp = &tex_hash[TexHash(t->key)];
+    gxtex_t** link = &tex_hash[TexHash(t->key)];
 
-    while(*pp)
+    while(*link)
     {
-        if(*pp == t)
+        if(*link == t)
         {
-            *pp = t->hnext;
+            *link = t->hnext;
             return;
         }
-        pp = &(*pp)->hnext;
+
+        link = &(*link)->hnext;
     }
 }
 
@@ -127,19 +128,19 @@ static void DestroyTex(gxtex_t* t)
 // so only after 3 frames (or with force).
 static void ReapZombies(int force)
 {
-    gxtex_t** pp = &zombies;
+    gxtex_t** link = &zombies;
 
-    while(*pp)
+    while(*link)
     {
-        gxtex_t* t = *pp;
+        gxtex_t* t = *link;
 
         if(force || (gx_frame - t->zframe) >= 3)
         {
-            *pp = t->znext;
+            *link = t->znext;
             DestroyTex(t);
         }
         else
-            pp = &t->znext;
+            link = &t->znext;
     }
 }
 
@@ -185,6 +186,7 @@ static gxtex_t* AllocTex(uint32 key, int w, int h, GPU_TEXCOLOR fmt, int bpp)
 {
     gxtex_t* t;
     u32 bytes = (u32)w * (u32)h * (u32)bpp;
+    u32 kind = key >> 28;
     u32 slot;
 
     if(w < 8 || h < 8 || w > TEX_MAX_DIM || h > TEX_MAX_DIM ||
@@ -202,29 +204,24 @@ static gxtex_t* AllocTex(uint32 key, int w, int h, GPU_TEXCOLOR fmt, int bpp)
         return NULL;
 
     // Textures that are written once (world, sprites) go to VRAM while there
-    // is room.
+    // is room (some VRAM stays free for render targets and fragmentation).
+    if((kind == GXK_WORLD || kind == GXK_SPRITE) && vramSpaceFree() >= bytes + VRAM_RESERVE)
     {
-        u32 kind = key >> 28;
-
-        // keeps some VRAM free (render targets, fragmentation)
-        if((kind == GXK_WORLD || kind == GXK_SPRITE) && vramSpaceFree() >= bytes + VRAM_RESERVE)
+        if(C3D_TexInitVRAM(&t->tex, (u16)w, (u16)h, fmt))
         {
-            if(C3D_TexInitVRAM(&t->tex, (u16)w, (u16)h, fmt))
-            {
-                u32 addr = (u32)t->tex.data;
+            u32 addr = (u32)t->tex.data;
 
-                // VRAM: 6 MB on Old 3DS, 10 MB on New 3DS
-                if(addr >= 0x1F000000 && addr < 0x1FA00000)
-                {
-                    t->vram = 1;
-                    vram_bytes += bytes;
-                }
-                else
-                {
-                    // not really in VRAM: use it as a normal texture
-                    I_Log("GXTex: VRAM texture at %08x is outside of VRAM", addr);
-                    C3D_TexDelete(&t->tex);
-                }
+            // VRAM: 6 MB on Old 3DS, 10 MB on New 3DS
+            if(addr >= 0x1F000000 && addr < 0x1FA00000)
+            {
+                t->vram = 1;
+                vram_bytes += bytes;
+            }
+            else
+            {
+                // not really in VRAM: use it as a normal texture
+                I_Log("GXTex: VRAM texture at %08x is outside of VRAM", addr);
+                C3D_TexDelete(&t->tex);
             }
         }
     }
@@ -373,10 +370,6 @@ int GXTex_VramFreeKB(void)
     return (int)(vramSpaceFree() >> 10);
 }
 
-void GXTex_NewFrame(void)
-{
-}
-
 void GXTex_Touch(gxtex_t* t)
 {
     t->frame = gx_frame;
@@ -494,34 +487,34 @@ typedef struct
 static vramjob_t    vjobs[MAX_VRAMJOBS];
 static int          vjob_count = 0;
 
-static void RunVramJob(const vramjob_t* j)
+static void RunVramJob(const vramjob_t* job)
 {
-    GSPGPU_FlushDataCache(j->src, j->size);
-    C3D_SyncTextureCopy(j->src, 0, (u32*)j->t->tex.data, 0, j->size, 8);
-    deferred[deferred_count++] = j->src;
-    j->t->pending = 0;
+    GSPGPU_FlushDataCache(job->src, job->size);
+    C3D_SyncTextureCopy(job->src, 0, (u32*)job->t->tex.data, 0, job->size, 8);
+    deferred[deferred_count++] = job->src;
+    job->t->pending = 0;
 }
 
 static void QueueVramCopy(gxtex_t* t, C3D_Tex* c3d)
 {
-    vramjob_t j;
+    vramjob_t job;
 
-    j.t = t;
-    j.size = c3d->size;
-    j.src = (vjob_count < MAX_VRAMJOBS) ? (u32*)linearAlloc(j.size) : NULL;
+    job.t = t;
+    job.size = c3d->size;
+    job.src = (vjob_count < MAX_VRAMJOBS) ? (u32*)linearAlloc(job.size) : NULL;
 
-    if(!j.src)
+    if(!job.src)
     {
         // no room for a queued copy: copy at once
-        j.src = tex_work;
-        GSPGPU_FlushDataCache(j.src, j.size);
-        C3D_SyncTextureCopy(j.src, 0, (u32*)c3d->data, 0, j.size, 8);
+        job.src = tex_work;
+        GSPGPU_FlushDataCache(job.src, job.size);
+        C3D_SyncTextureCopy(job.src, 0, (u32*)c3d->data, 0, job.size, 8);
         return;
     }
 
-    memcpy(j.src, tex_work, j.size);
+    memcpy(job.src, tex_work, job.size);
     t->pending = 1;
-    vjobs[vjob_count++] = j;
+    vjobs[vjob_count++] = job;
 }
 
 // Many copies at once (level load): runs them at once and waits for each.
@@ -588,20 +581,18 @@ static void CancelVramJob(gxtex_t* t)
     t->pending = 0;
 }
 
-static void UploadWork(gxtex_t* t, int bpp)
+// Uploads the converted image in tex_work into the texture
+static void UploadWork(gxtex_t* t)
 {
-    (void)bpp;
+    C3D_Tex* c3d;
 
     SwitchUploadBuffer(t);
+    c3d = GXTex_C3D(t);
 
-    {
-        C3D_Tex* c3d = GXTex_C3D(t);
-
-        if(c3d == &t->tex && t->vram)
-            QueueVramCopy(t, c3d);
-        else
-            C3D_TexUpload(c3d, tex_work);
-    }
+    if(c3d == &t->tex && t->vram)
+        QueueVramCopy(t, c3d);
+    else
+        C3D_TexUpload(c3d, tex_work);
 }
 
 //
@@ -615,7 +606,7 @@ gxtex_t* GXTex_Create4(uint32 key, int w, int h, const byte* data, int srch,
     gxtex_t* t;
     u16 lut[16];
     u16* dst;
-    int x, y;
+    int tx, ty, m;
     int clear0;
 
     if((t = GXTex_Find(key)) != NULL)
@@ -626,37 +617,32 @@ gxtex_t* GXTex_Create4(uint32 key, int w, int h, const byte* data, int srch,
 
     clear0 = TransparentIndex0(trans0, pal16);
 
-    for(x = 0; x < 16; x++)
-        lut[x] = ConvColor(pal16[x], !(clear0 && x == 0));
+    for(m = 0; m < 16; m++)
+        lut[m] = ConvColor(pal16[m], !(clear0 && m == 0));
 
     // Write tile by tile in memory order (sequential accesses)
     dst = (u16*)tex_work;
 
+    for(ty = 0; ty < (h >> 3); ty++)
     {
-        int tx, ty, m;
-
-        for(ty = 0; ty < (h >> 3); ty++)
+        for(tx = 0; tx < (w >> 3); tx++)
         {
-            for(tx = 0; tx < (w >> 3); tx++)
+            int bx = tx << 3;
+            int by = ty << 3;
+
+            for(m = 0; m < 64; m++)
             {
-                int bx = tx << 3;
-                int by = ty << 3;
+                int px = bx + tile_x[m];
+                int py = by + tile_y[m];
+                int i = (py * w) + px;
 
-                for(m = 0; m < 64; m++)
-                {
-                    int px = bx + tile_x[m];
-                    int py = by + tile_y[m];
-                    int i = (py * w) + px;
-
-                    *dst++ = (py < srch) ?
-                        lut[(data[i >> 1] >> ((i & 1) << 2)) & 15] : lut[0];
-                }
+                *dst++ = (py < srch) ?
+                    lut[(data[i >> 1] >> ((i & 1) << 2)) & 15] : lut[0];
             }
         }
     }
 
-    (void)x; (void)y;
-    UploadWork(t, 2);
+    UploadWork(t);
     return t;
 }
 
@@ -669,59 +655,56 @@ static void Convert8(gxtex_t* t, const byte* data, int srcw, int srch,
 {
     u16 lut[256];
     u16* dst;
-    int x, y;
+    int tx, ty, m;
     int w = t->w;
     int h = t->h;
     int clear0 = TransparentIndex0(trans0, pal256);
 
-    for(x = 0; x < 256; x++)
-        lut[x] = ConvColor(pal256[x], !(clear0 && x == 0));
+    for(m = 0; m < 256; m++)
+        lut[m] = ConvColor(pal256[m], !(clear0 && m == 0));
 
+    // Write tile by tile in memory order (sequential accesses)
     dst = (u16*)tex_work;
 
+    for(ty = 0; ty < (h >> 3); ty++)
     {
-        int tx, ty, m;
-
-        for(ty = 0; ty < (h >> 3); ty++)
+        for(tx = 0; tx < (w >> 3); tx++)
         {
-            for(tx = 0; tx < (w >> 3); tx++)
+            int bx = tx << 3;
+            int by = ty << 3;
+
+            if(bx >= srcw || by >= srch)
             {
-                int bx = tx << 3;
-                int by = ty << 3;
+                // Tile entirely outside the source
+                for(m = 0; m < 64; m++)
+                    *dst++ = lut[0];
 
-                if(bx >= srcw || by >= srch)
-                {
-                    // Tile entirely outside the source
-                    for(m = 0; m < 64; m++)
-                        *dst++ = lut[0];
+                continue;
+            }
 
-                    continue;
-                }
-
-                if(bx + 8 <= srcw && by + 8 <= srch)
-                {
-                    const byte* sp = data + (by * srcpitch) + bx;
-
-                    for(m = 0; m < 64; m++)
-                        *dst++ = lut[sp[(tile_y[m] * srcpitch) + tile_x[m]]];
-
-                    continue;
-                }
+            if(bx + 8 <= srcw && by + 8 <= srch)
+            {
+                // Tile entirely inside the source: no bounds checks
+                const byte* src = data + (by * srcpitch) + bx;
 
                 for(m = 0; m < 64; m++)
-                {
-                    int px = bx + tile_x[m];
-                    int py = by + tile_y[m];
+                    *dst++ = lut[src[(tile_y[m] * srcpitch) + tile_x[m]]];
 
-                    *dst++ = (px < srcw && py < srch) ?
-                        lut[data[(py * srcpitch) + px]] : lut[0];
-                }
+                continue;
+            }
+
+            for(m = 0; m < 64; m++)
+            {
+                int px = bx + tile_x[m];
+                int py = by + tile_y[m];
+
+                *dst++ = (px < srcw && py < srch) ?
+                    lut[data[(py * srcpitch) + px]] : lut[0];
             }
         }
     }
 
-    (void)x; (void)y;
-    UploadWork(t, 2);
+    UploadWork(t);
 }
 
 gxtex_t* GXTex_Create8(uint32 key, int w, int h, const byte* data,
@@ -792,5 +775,5 @@ void GXTex_UpdateRGBA(gxtex_t* t, const uint32* rgba, int srcw, int srch)
         }
     }
 
-    UploadWork(t, 4);
+    UploadWork(t);
 }

@@ -19,7 +19,7 @@
 // How the glow is laid over the surface: 1 = same depth (POLY_DEPTHTEST_EQUAL), 0 = moved
 // GLOW_OFFSET toward the viewer, normal depth test without writing depth.
 #define GLOW_EQUAL      0
-#define GLOW_OFFSET     (FRACUNIT / 4)   // fixed point (was 1/2: the glow stood visibly in front of the wall)
+#define GLOW_OFFSET     (FRACUNIT / 16)   // fixed point (was 1/2: the glow stood visibly in front of the wall)
 
 #if GLOW_EQUAL
 #define GLOW_DEPTH      POLY_DEPTHTEST_EQUAL
@@ -71,7 +71,7 @@ typedef struct
 } glowplane_t;
 
 static glowwall_t   glowwalls[GLOW_MAXWALLS];
-static uint16          glowsort[GLOW_MAXWALLS];
+static uint16       glowsort[GLOW_MAXWALLS];
 static int          numglowwalls = 0;
 static glowplane_t  glowplanes[GLOW_MAXPLANES];
 static int          numglowplanes = 0;
@@ -154,6 +154,28 @@ static void R_DrawSwitch(seg_t* seg, dtexture texture, fixed_t top, fixed_t bott
     GX_Vertex3x(x1, y1, z2);
     GX_End();
 }
+
+#if !GLOW_EQUAL
+// Moves the glow of a wall GLOW_OFFSET toward the viewer (the front is right of v1 -> v2)
+static void R_GlowWallOffset(const side_t* side, fixed_t* x1, fixed_t* y1, fixed_t* x2, fixed_t* y2)
+{
+    float dx = (float)(side->v2->x - side->v1->x);
+    float dy = (float)(side->v2->y - side->v1->y);
+    float len = sqrtf(dx * dx + dy * dy);
+    fixed_t ox, oy;
+
+    if(len <= 0)
+        return;
+
+    ox = (fixed_t)(dy / len * GLOW_OFFSET);
+    oy = (fixed_t)(-dx / len * GLOW_OFFSET);
+
+    *x1 += ox;
+    *x2 += ox;
+    *y1 += oy;
+    *y2 += oy;
+}
+#endif
 
 //
 // R_DrawLine
@@ -302,21 +324,7 @@ static void R_DrawLine(seg_t* seg, fixed_t top, fixed_t bottom,
     if(level > 0 && !nolights)
     {
 #if !GLOW_EQUAL
-        // toward the viewer (the front is right of v1 -> v2)
-        {
-            float dx = (float)(side->v2->x - side->v1->x);
-            float dy = (float)(side->v2->y - side->v1->y);
-            float len = sqrtf(dx * dx + dy * dy);
-
-            if(len > 0)
-            {
-                fixed_t ox = (fixed_t)(dy / len * GLOW_OFFSET);
-                fixed_t oy = (fixed_t)(-dx / len * GLOW_OFFSET);
-
-                x1 += ox; x2 += ox;
-                y1 += oy; y2 += oy;
-            }
-        }
+        R_GlowWallOffset(side, &x1, &y1, &x2, &y2);
 #endif
         if(numglowwalls < GLOW_MAXWALLS)
         {
@@ -827,13 +835,17 @@ static void R_DrawGlowPlane(subsector_t* ss, fixed_t height, uint32 cull, const 
     }
 }
 
+// Texture and texture flags of a glow wall as one number (equal = same texture state)
+static int GlowWallKey(const glowwall_t* w)
+{
+    return (w->texture << 3) | (w->mirror_h << 2) | (w->mirror_v << 1) | w->drawmid;
+}
+
 // walls with the same texture next to each other: one batch, and the texture is set once
 static int GlowWallCompare(const void* a, const void* b)
 {
-    const glowwall_t* x = &glowwalls[*(const uint16*)a];
-    const glowwall_t* y = &glowwalls[*(const uint16*)b];
-    int kx = (x->texture << 3) | (x->mirror_h << 2) | (x->mirror_v << 1) | x->drawmid;
-    int ky = (y->texture << 3) | (y->mirror_h << 2) | (y->mirror_v << 1) | y->drawmid;
+    int kx = GlowWallKey(&glowwalls[*(const uint16*)a]);
+    int ky = GlowWallKey(&glowwalls[*(const uint16*)b]);
 
     if(kx != ky)
         return (kx < ky) ? -1 : 1;
@@ -850,6 +862,7 @@ static int GlowWallCompare(const void* a, const void* b)
 static void R_FlushGlow(void)
 {
     int n, i;
+    int last = -1;      // key of the texture state that is set
 
     if(numglowwalls == 0 && numglowplanes == 0)
         return;
@@ -889,34 +902,30 @@ static void R_FlushGlow(void)
 
     qsort(glowsort, (size_t)numglowwalls, sizeof(uint16), GlowWallCompare);
 
+    for(n = 0; n < numglowwalls; n++)
     {
-        int last = -1;
+        const glowwall_t* w = &glowwalls[glowsort[n]];
+        int key = GlowWallKey(w);
 
-        for(n = 0; n < numglowwalls; n++)
+        if(key != last)
         {
-            const glowwall_t* w = &glowwalls[glowsort[n]];
-            int key = (w->texture << 3) | (w->mirror_h << 2) | (w->mirror_v << 1) | w->drawmid;
-
-            if(key != last)
-            {
-                R_LoadTexture(w->texture, w->mirror_h, w->mirror_v, w->drawmid);
-                GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_BACK | POLY_MODULATION | POLY_ADDITIVE | GLOW_DEPTH);
-                last = key;
-            }
-
-            GX_Begin(GX_TRISTRIP);
-            GX_ColorRGB(w->r1, w->g1, w->b1);
-            GX_TexCoord(w->u1, w->v1);
-            GX_Vertex3x(w->x2, w->y2, w->z1);
-            GX_TexCoord(w->u2, w->v1);
-            GX_Vertex3x(w->x1, w->y1, w->z1);
-            GX_ColorRGB(w->r2, w->g2, w->b2);
-            GX_TexCoord(w->u1, w->v2);
-            GX_Vertex3x(w->x2, w->y2, w->z2);
-            GX_TexCoord(w->u2, w->v2);
-            GX_Vertex3x(w->x1, w->y1, w->z2);
-            GX_End();
+            R_LoadTexture(w->texture, w->mirror_h, w->mirror_v, w->drawmid);
+            GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_BACK | POLY_MODULATION | POLY_ADDITIVE | GLOW_DEPTH);
+            last = key;
         }
+
+        GX_Begin(GX_TRISTRIP);
+        GX_ColorRGB(w->r1, w->g1, w->b1);
+        GX_TexCoord(w->u1, w->v1);
+        GX_Vertex3x(w->x2, w->y2, w->z1);
+        GX_TexCoord(w->u2, w->v1);
+        GX_Vertex3x(w->x1, w->y1, w->z1);
+        GX_ColorRGB(w->r2, w->g2, w->b2);
+        GX_TexCoord(w->u1, w->v2);
+        GX_Vertex3x(w->x2, w->y2, w->z2);
+        GX_TexCoord(w->u2, w->v2);
+        GX_Vertex3x(w->x1, w->y1, w->z2);
+        GX_End();
     }
 
     numglowwalls = 0;
@@ -1275,9 +1284,8 @@ void R_DrawPSprite(pspdef_t *psp, sector_t* sector, player_t *player)
     polyflags = POLY_ALPHA(alpha) | POLY_ID(0x3F) | POLY_CULL_NONE | POLY_MODULATION;
 
     //
-    // hack for plasma gun sprite: on the DS the depth test is set to
-    // "equal" for it. Here the overlap is determined by the draw order
-    // instead (see README: known deviations).
+    // hack for the plasma gun flash: on the DS the depth test is set to "equal" for it.
+    // The 2D HUD pass has no depth test, so here only the draw order decides the overlap.
     //
     if(psp == &players->psprites[ps_flash] && psp->state->sprite == SPR_PLAS)
         polyflags |= POLY_DEPTHTEST_EQUAL;
@@ -1297,44 +1305,91 @@ void R_DrawPSprite(pspdef_t *psp, sector_t* sector, player_t *player)
 }
 
 //
-// R_DrawSkyPic
+// Sky images
 //
+
+// The data of an image lump (loaded if needed): width, height, 4 more shorts, then the pixels
+static short* R_ImageLump(int lump)
+{
+    lumpinfo_t* info = &lumpinfo[lump];
+
+    if(info->cache == NULL)
+        W_CacheLumpNum(lump, PU_CACHE);
+
+    return (short*)info->cache;
+}
 
 static gxtex_t* R_ImageTexture(int lump, int mode)
 {
-    short* lumpdata;
-    lumpinfo_t* l;
-    int width, height, pw, ph, index;
-    byte* data;
-
-    l = &lumpinfo[lump];
-
-    if(l->cache == NULL)
-        W_CacheLumpNum(lump, PU_CACHE);
-
-    lumpdata = (short*)l->cache;
-    width = lumpdata[0];
-    height = lumpdata[1];
-    data = (byte*)(lumpdata + 4);
-    pw = R_PadTextureDims(width);
-    ph = R_PadTextureDims(height);
-    index = lump - g_start;
+    short* lumpdata = R_ImageLump(lump);
+    int width = lumpdata[0];
+    int height = lumpdata[1];
+    byte* data = (byte*)(lumpdata + 4);
+    int index = lump - g_start;
 
     // mode 0: opaque, 1: palette index 0 transparent
-    return GXTex_Create8(GX_KEY(GXK_IMAGE, index, mode), pw, ph, data,
+    return GXTex_Create8(GX_KEY(GXK_IMAGE, index, mode),
+        R_PadTextureDims(width), R_PadTextureDims(height), data,
         width, height, width, gfx_imgpal[index],
         mode ? GXT_TRANS0_ALWAYS : GXT_TRANS0_NEVER);
 }
 
-static void R_DrawSkyPic(int lump, int yoffset, dboolean backdrop)
+//
+// R_DrawSkyStrip
+//
+// Draws a sky texture across the top screen (virtual 256x192, widened by 32 units on each
+// side because the top screen is 400 pixels wide), scrolled with the view angle. It is
+// drawn in pieces of at most one texture width (U always 0..texw), so that no texture
+// repeat is needed (it did not work reliably in 2D passes). The color goes from topcolor
+// to bottomcolor.
+//
+
+static void R_DrawSkyStrip(gxtex_t* tex, float texw, float texh, float top, float bottom,
+                           rcolor topcolor, rcolor bottomcolor)
+{
+    float x = -32.0f;
+    float u = (float)(-(int)((viewangle >> 22) & 0xff)) - 32.0f;
+
+    GX_Begin2D();
+    GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
+    GX_Texture(tex, GXT_CLAMP_S | GXT_CLAMP_T);
+
+    while(x < 288.0f)
+    {
+        float piece_u = u - texw * floorf(u / texw);    // 0..texw
+        float piece_w = texw - piece_u;
+
+        if(piece_w > 288.0f - x)
+            piece_w = 288.0f - x;
+
+        GX_Begin(GX_QUADS);
+        GX_Color15(topcolor);
+        GX_TexCoord(piece_u, 0);
+        GX_Vertex2(x, top);
+        GX_TexCoord(piece_u + piece_w, 0);
+        GX_Vertex2(x + piece_w, top);
+        GX_Color15(bottomcolor);
+        GX_TexCoord(piece_u + piece_w, texh);
+        GX_Vertex2(x + piece_w, bottom);
+        GX_TexCoord(piece_u, texh);
+        GX_Vertex2(x, bottom);
+        GX_End();
+
+        x += piece_w;
+        u += piece_w;
+    }
+}
+
+//
+// R_DrawSkyPic
+// A sky image (or the backdrop in front of it), yoffset pixels above the horizon
+//
+
+static void R_DrawSkyPic(int lump, int yoffset)
 {
     short* lumpdata;
-    int height;
-    int ph;
     gxtex_t* tex;
-    float top;
-    float bottom;
-    float offset;
+    int ph;
 
     if(lump == -1)
         return;
@@ -1345,53 +1400,12 @@ static void R_DrawSkyPic(int lump, int yoffset, dboolean backdrop)
         return;
 
     lumpdata = (short*)lumpinfo[lump].cache;
-    height = lumpdata[1];
-    ph = R_PadTextureDims(height);
+    ph = R_PadTextureDims(lumpdata[1]);
 
-    offset = (float)(-(int)((viewangle >> 22) & 0xff));
-
-    // Original: clip space (-1..1) = 256x192; here virtual 256x192, widened
-    // by 32 units on each side (the top screen is 400 pixels wide)
-    top = 96.0f - (0.75f * (float)(ph - yoffset));
-    bottom = 96.0f + (0.75f * (float)yoffset);
-
-    (void)backdrop;
-
-    // Draw in pieces of at most one texture width (U always 0..width),
-    // so that no texture repeat is needed.
-    GX_Begin2D();
-    GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
-    GX_Texture(tex, GXT_CLAMP_S | GXT_CLAMP_T);
-    GX_Color15(RGB15(31, 31, 31));
-
-    {
-        float tw = (float)R_PadTextureDims(lumpdata[0]);
-        float x = -32.0f;
-        float u = offset - 32.0f;
-
-        while(x < 288.0f)
-        {
-            float um = u - tw * floorf(u / tw);
-            float seg = tw - um;
-
-            if(seg > 288.0f - x)
-                seg = 288.0f - x;
-
-            GX_Begin(GX_QUADS);
-            GX_TexCoord(um, 0);
-            GX_Vertex2(x, top);
-            GX_TexCoord(um + seg, 0);
-            GX_Vertex2(x + seg, top);
-            GX_TexCoord(um + seg, (float)ph);
-            GX_Vertex2(x + seg, bottom);
-            GX_TexCoord(um, (float)ph);
-            GX_Vertex2(x, bottom);
-            GX_End();
-
-            x += seg;
-            u += seg;
-        }
-    }
+    // Original: clip space (-1..1) = 256x192
+    R_DrawSkyStrip(tex, (float)R_PadTextureDims(lumpdata[0]), (float)ph,
+        96.0f - (0.75f * (float)(ph - yoffset)), 96.0f + (0.75f * (float)yoffset),
+        RGB15(31, 31, 31), RGB15(31, 31, 31));
 }
 
 //
@@ -1454,7 +1468,6 @@ static rcolor R_BlendColor15(rcolor a, rcolor b, int num, int den)
 static void R_DrawCloud(int lump)
 {
     short* lumpdata;
-    lumpinfo_t* l;
     byte* data;
     int offset;
     int index;
@@ -1468,12 +1481,7 @@ static void R_DrawCloud(int lump)
 
     I_CheckGFX();
 
-    l = &lumpinfo[lump];
-
-    if(l->cache == NULL)
-        W_CacheLumpNum(lump, PU_CACHE);
-
-    lumpdata = (short*)l->cache;
+    lumpdata = R_ImageLump(lump);
     data = (byte*)(lumpdata + 4);
     index = lump - g_start;
 
@@ -1548,19 +1556,12 @@ static int      fire_lump = -1;
 
 static void R_DrawFire(void)
 {
-    lumpinfo_t* l;
     short* lumpdata;
     int index;
-    float offset;
     gxtex_t* tex;
     dboolean changed = false;
 
-    l = &lumpinfo[skypicnum];
-
-    if(l->cache == NULL)
-        W_CacheLumpNum(skypicnum, PU_CACHE);
-
-    lumpdata = (short*)l->cache;
+    lumpdata = R_ImageLump(skypicnum);
     index = skypicnum - g_start;
 
     // The fire texture is modified on the CPU: own copy of the pixels
@@ -1634,43 +1635,8 @@ static void R_DrawFire(void)
     if(changed)
         GXTex_Update8(tex, fire_data, 64, 64, 64, gfx_imgpal[index], GXT_TRANS0_NEVER);
 
-    offset = (float)(-(int)((viewangle >> 22) & 0xff));
-
-    // The texture is split into pieces so that
-    // each piece manages with U values of 0..64 (no repeat needed).
-    GX_Begin2D();
-    GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
-    GX_Texture(tex, GXT_CLAMP_S | GXT_CLAMP_T);
-
-    {
-        float x = -32.0f;
-        float u = offset - 32.0f;
-
-        while(x < 288.0f)
-        {
-            float um = u - 64.0f * floorf(u / 64.0f);   // 0..64
-            float seg = 64.0f - um;
-
-            if(seg > 288.0f - x)
-                seg = 288.0f - x;
-
-            GX_Begin(GX_QUADS);
-            GX_Color15(sky->skycolor[0]);
-            GX_TexCoord(um, 0);
-            GX_Vertex2(x, 0.0f);
-            GX_TexCoord(um + seg, 0);
-            GX_Vertex2(x + seg, 0.0f);
-            GX_Color15(sky->skycolor[1]);
-            GX_TexCoord(um + seg, 64);
-            GX_Vertex2(x + seg, 96.0f);
-            GX_TexCoord(um, 64);
-            GX_Vertex2(x, 96.0f);
-            GX_End();
-
-            x += seg;
-            u += seg;
-        }
-    }
+    // upper half of the virtual 256x192 screen, 64x64 texture
+    R_DrawSkyStrip(tex, 64.0f, 64.0f, 0.0f, 96.0f, sky->skycolor[0], sky->skycolor[1]);
 }
 
 //
@@ -1726,10 +1692,10 @@ void R_DrawSky(void)
     else if(sky->flags & SKF_FIRE)
         R_DrawFire();
     else
-        R_DrawSkyPic(skypicnum, 0, false);
+        R_DrawSkyPic(skypicnum, 0);
 
     if(sky->flags & SKF_BACKGROUND && !(sky->flags & SKF_FADEBACK))
-        R_DrawSkyPic(skybackdropnum, 80, true);
+        R_DrawSkyPic(skybackdropnum, 80);
 
     R_DrawSkyFadeBack();
 }

@@ -21,6 +21,9 @@
 
 #include "gx_shbin.h"
 
+extern int m_vsync;     // Display menu (m_main.c)
+extern int m_fpslimit;
+
 // ----------------------------------------------------------------------
 // Constants
 // ----------------------------------------------------------------------
@@ -61,12 +64,19 @@ typedef struct
     u8          defer;
 } gxrec_t;
 
+// Kinds of passes
+enum
+{
+    PASS_3D,            // the 3D scene (Doom coordinates, camera)
+    PASS_2D,            // 2D in screen pixels or the virtual 256x192
+    PASS_SKYPLANE       // perspective without camera (cloud sky)
+};
+
 typedef struct
 {
     u8          target;         // 0 = top, 1 = bottom
-    u8          is3d;
-    u8          hud;            // 1 = 2D pass without scaling (HUD, weapon)
-    u8          kind;           // 0 = 3D, 1 = 2D (virtual 256x192), 2 = sky plane
+    u8          kind;           // PASS_3D, PASS_2D or PASS_SKYPLANE
+    u8          hud;            // 2D layout: 0 = scaled, 1 = HUD, 2 = top left, 3 = centered (see Begin2DPass)
     C3D_Mtx     mtx;
     C3D_Mtx     view;           // 3D pass: view matrix and field of view (for the second eye)
     float       fovy;
@@ -212,7 +222,7 @@ static void BuildFogLut(int nearparam)
     FogLut_FromArray(&fog_lut, data);
 }
 
-static void NewPass(int target, int is3d)
+static void NewPass(int target, int kind)
 {
     gxpass_t* p;
 
@@ -234,8 +244,7 @@ static void NewPass(int target, int is3d)
 
     p = &passes[npasses];
     p->target = (u8)target;
-    p->is3d = (u8)is3d;
-    p->kind = (u8)(is3d ? 0 : 1);
+    p->kind = (u8)kind;
     p->hud = 0;
     p->ox = 0.0f;
     p->oy = 0.0f;
@@ -350,11 +359,6 @@ float GX_GpuMs(void)
     return C3D_GetDrawingTime();
 }
 
-float GX_CmdMs(void)
-{
-    return C3D_GetProcessingTime();
-}
-
 //
 // Passes
 //
@@ -366,7 +370,7 @@ void GX_Begin3D(fixed_t x, fixed_t y, fixed_t z, unsigned yaw, unsigned pitch)
     float px, py, pz;
     gxpass_t* pass;
 
-    NewPass(0, 1);
+    NewPass(0, PASS_3D);
 
     if(curpass < 0)
         return;
@@ -414,13 +418,12 @@ void GX_BeginSkyPlane(float fovy_degrees)
 {
     gxpass_t* pass;
 
-    NewPass(0, 0);
+    NewPass(0, PASS_SKYPLANE);
 
     if(curpass < 0)
         return;
 
     pass = &passes[curpass];
-    pass->kind = 2;
 
     Mtx_PerspTilt(&pass->mtx, C3D_AngleFromDegrees(fovy_degrees),
         (float)GX_TOP_W / (float)GX_TOP_H, GX_NEAR, GX_FAR, false);
@@ -441,14 +444,14 @@ static void Begin2DPass(int target, int hud)
     {
         pass = &passes[npasses - 1];
 
-        if(pass->kind == 1 && pass->target == (u8)target && pass->hud == (u8)hud)
+        if(pass->kind == PASS_2D && pass->target == (u8)target && pass->hud == (u8)hud)
         {
             curpass = npasses - 1;
             return;
         }
     }
 
-    NewPass(target, 0);
+    NewPass(target, PASS_2D);
 
     if(curpass < 0)
         return;
@@ -523,11 +526,6 @@ void GX_BeginBottom(void)
     Begin2DPass(1, 0);
 }
 
-void GX_Layer2D(int layer)
-{
-    (void)layer;    // call order determines the overlap
-}
-
 //
 // Vertex input
 //
@@ -576,12 +574,10 @@ static void PushVtx(const gxvtx_t* v)
     }
 }
 
-static void EmitVertex(float x, float y, float z)
+// A vertex at x/y/z with the current texture coordinates and color
+static gxvtx_t MakeVertex(float x, float y, float z)
 {
     gxvtx_t v;
-
-    if(curpass < 0)
-        return;
 
     v.x = x;
     v.y = y;
@@ -593,6 +589,18 @@ static void EmitVertex(float x, float y, float z)
     v.b = cur_b;
     v.a = cur_a;
 
+    return v;
+}
+
+static void EmitVertex(float x, float y, float z)
+{
+    gxvtx_t v;
+
+    if(curpass < 0)
+        return;
+
+    v = MakeVertex(x, y, z);
+
     switch(cur_prim)
     {
     case GX_TRIANGLES:
@@ -600,6 +608,7 @@ static void EmitVertex(float x, float y, float z)
         break;
 
     case GX_QUADS:     // handled in EmitVertexQ
+    default:
         break;
 
     case GX_TRISTRIP:
@@ -648,16 +657,7 @@ static void EmitVertexQ(float x, float y, float z)
     if(curpass < 0)
         return;
 
-    v.x = x;
-    v.y = y;
-    v.z = z;
-    v.u = cur_u;
-    v.v = cur_v;
-    v.r = cur_r;
-    v.g = cur_g;
-    v.b = cur_b;
-    v.a = cur_a;
-
+    v = MakeVertex(x, y, z);
     quad_v[quad_n++] = v;
 
     if(quad_n == 4)
@@ -715,23 +715,15 @@ void GX_Vertex2Raw(float x, float y)
 static void AddRecord(u32 first, u32 count)
 {
     gxrec_t* r;
-    gxpass_t* p;
-    u32 pf;
-    u8 blend;
-    u8 defer;
+    gxpass_t* p = &passes[curpass];
+    u32 flags = cur_poly & (PF_CULL_MASK | POLY_FOG | POLY_NEW_DEPTH | POLY_DEPTHTEST_EQUAL | POLY_ADDITIVE);
+    u32 alpha = (cur_poly >> 16) & 31;
+    u8 blend = (alpha > 0 && alpha < 31) || (cur_poly & POLY_ADDITIVE);
 
-    p = &passes[curpass];
-
-    pf = cur_poly & (PF_CULL_MASK | POLY_FOG | POLY_NEW_DEPTH | POLY_DEPTHTEST_EQUAL | POLY_ADDITIVE);
-
-    {
-        u32 a = (cur_poly >> 16) & 31;
-        blend = (a > 0 && a < 31) || (cur_poly & POLY_ADDITIVE);
-        // Sprites (the only 3D batches with a new depth) are drawn after all walls and
-        // flats, like the blended ones. Sorted among the walls, distant sprites flickered on the
-        // real hardware.
-        defer = ((blend || (cur_poly & POLY_NEW_DEPTH)) && p->is3d);
-    }
+    // Sprites (the only 3D batches with a new depth) are drawn after all walls and
+    // flats, like the blended ones. Sorted among the walls, distant sprites flickered on the
+    // real hardware.
+    u8 defer = ((blend || (cur_poly & POLY_NEW_DEPTH)) && p->kind == PASS_3D);
 
     // Merge with the last block if state is equal and contiguous
     if(nrecs > 0)
@@ -740,7 +732,7 @@ static void AddRecord(u32 first, u32 count)
 
         if(r->pass == (u8)curpass && r->blend == blend && r->defer == defer &&
             r->tex == cur_tex && r->texflags == (u16)cur_texflags &&
-            r->polyflags == pf && (r->first + r->count) == first)
+            r->polyflags == flags && (r->first + r->count) == first)
         {
             r->count += count;
             return;
@@ -758,7 +750,7 @@ static void AddRecord(u32 first, u32 count)
     r->count = count;
     r->tex = cur_tex;
     r->texflags = (u16)cur_texflags;
-    r->polyflags = pf;
+    r->polyflags = flags;
     r->pass = (u8)curpass;
     r->blend = blend;
     r->defer = defer;
@@ -941,6 +933,9 @@ static int      st_cull = -1;
 static int      st_depth = -1;
 static int      st_fog = -1;
 
+// cull, depth and fog value of the st_ variables in 2D passes
+#define STATE_2D        10
+
 static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
 {
     u32 rf = r->polyflags;
@@ -1039,8 +1034,9 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
         st_blend = key;
     }
 
-    if(p->is3d)
+    if(p->kind == PASS_3D)
     {
+        // DS flags: bit 6 = back faces are drawn, bit 7 = front faces are drawn
         int renderback = (rf & (1 << 6)) != 0;
         int renderfront = (rf & (1 << 7)) != 0;
 
@@ -1093,22 +1089,22 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
     }
     else
     {
-        if(st_cull != 10)
+        if(st_cull != STATE_2D)
         {
             C3D_CullFace(GPU_CULL_NONE);
-            st_cull = 10;
+            st_cull = STATE_2D;
         }
 
-        if(st_depth != 10)
+        if(st_depth != STATE_2D)
         {
             C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
-            st_depth = 10;
+            st_depth = STATE_2D;
         }
 
-        if(st_fog != 10)
+        if(st_fog != STATE_2D)
         {
             C3D_FogGasMode(GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
-            st_fog = 10;
+            st_fog = STATE_2D;
         }
     }
 }
@@ -1156,6 +1152,32 @@ static u64 SortKey(const gxrec_t* r)
     return ((u64)(u32)(uintptr_t)r->tex << 24) | ((u64)r->texflags << 8) | state;
 }
 
+//
+// Groups of equal state for SortRuns: a small hash table (open addressing) from the sort
+// key to the latest batch of the group. A stamp marks the entries of the current run, so
+// the table does not have to be cleared.
+//
+
+static u64  group_key[SORT_HASH];
+static u16  group_last[SORT_HASH];
+static u32  group_stamp[SORT_HASH];
+static u32  stamp = 0;
+
+// The slot of key in the table, or the free slot where it goes
+static u32 GroupSlot(u64 key)
+{
+    u32 h = (u32)((key * 0x9E3779B97F4A7C15ULL) >> 52) & (SORT_HASH - 1);
+    int tries;
+
+    for(tries = 0; tries < SORT_HASH; tries++, h = (h + 1) & (SORT_HASH - 1))
+    {
+        if(group_stamp[h] != stamp || group_key[h] == key)
+            break;
+    }
+
+    return h;
+}
+
 static void SortRuns(int n)
 {
     int i = 0;
@@ -1183,52 +1205,22 @@ static void SortRuns(int n)
             // (it changes with every load). The latest batch of a group is found with a small
             // hash table, so one sort is enough.
             //
-            static u64  hkey[SORT_HASH];
-            static u16  hlast[SORT_HASH];
-            static u32  hstamp[SORT_HASH];
-            static u32  stamp = 0;
-
             stamp++;
 
+            // the latest batch of every group (order is ascending)
             for(k = i; k < j; k++)
             {
                 u64 key = SortKey(&recs[order[k]]);
-                u32 h = (u32)((key * 0x9E3779B97F4A7C15ULL) >> 52) & (SORT_HASH - 1);
-                int n;
+                u32 h = GroupSlot(key);
 
-                for(n = 0; n < SORT_HASH; n++, h = (h + 1) & (SORT_HASH - 1))
-                {
-                    if(hstamp[h] != stamp)
-                    {
-                        hstamp[h] = stamp;
-                        hkey[h] = key;
-                        hlast[h] = order[k];
-                        break;
-                    }
-
-                    if(hkey[h] == key)
-                    {
-                        hlast[h] = order[k];    // order is ascending
-                        break;
-                    }
-                }
+                group_stamp[h] = stamp;
+                group_key[h] = key;
+                group_last[h] = order[k];
             }
 
             for(k = i; k < j; k++)
             {
-                u64 key = SortKey(&recs[order[k]]);
-                u32 h = (u32)((key * 0x9E3779B97F4A7C15ULL) >> 52) & (SORT_HASH - 1);
-                u16 last = order[k];
-                int n;
-
-                for(n = 0; n < SORT_HASH; n++, h = (h + 1) & (SORT_HASH - 1))
-                {
-                    if(hstamp[h] == stamp && hkey[h] == key)
-                    {
-                        last = hlast[h];
-                        break;
-                    }
-                }
+                u16 last = group_last[GroupSlot(SortKey(&recs[order[k]]))];
 
                 sortbuf[k - i].key = ((u64)(0xFFFF - last) << 16) | (u64)(0xFFFF - order[k]);
                 sortbuf[k - i].idx = order[k];
@@ -1282,7 +1274,7 @@ static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
         if(p->target != id)
             continue;
 
-        if(eye != 0 && p->is3d && p->kind == 0)
+        if(eye != 0 && p->kind == PASS_3D)
         {
             C3D_Mtx proj, eyemtx;
 
@@ -1306,7 +1298,7 @@ static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
                     order[n++] = (u16)ri;
             }
 
-            if(p->is3d)
+            if(p->kind == PASS_3D)
                 SortRuns(n);
 
             for(k = 0; k < n; k++)
@@ -1315,7 +1307,7 @@ static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
 
                 // sorted batches with the same state become one draw call: their
                 // vertices are copied behind the used ones (room is left in the buffer)
-                if(p->is3d && IsSortable(r))
+                if(p->kind == PASS_3D && IsSortable(r))
                 {
                     u64 key = SortKey(r);
                     int e, total = (int)r->count;
@@ -1343,7 +1335,7 @@ static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
                     }
                 }
 
-                // 2D: polygons with alpha 0 or no use -> draw anyway
+                // all other batches: one draw call each
                 SetupRecordState(r, p);
                 C3D_DrawArrays(GPU_TRIANGLES, (int)r->first, (int)r->count);
                 gx_stat_batches++;
@@ -1351,9 +1343,6 @@ static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
         }
     }
 }
-
-extern int m_vsync;     // m_main.c
-extern int m_fpslimit;  // m_main.c
 
 static u64 frame_start = 0;     // system tick at the start of the last frame
 
@@ -1431,7 +1420,8 @@ int GX_StereoEye(void)
 
 void GX_EndFrame(void)
 {
-    unsigned long long tk0, tk1, tk2, tk3, tk4;
+    unsigned long long tk0, tk1, tk2, tk3, tk4;     // system ticks between the steps, for gx_tk
+    C3D_BufInfo* bufinfo;
     int stereo;
 
     // from here on nothing is recorded any more (see NewPass)
@@ -1476,11 +1466,10 @@ void GX_EndFrame(void)
     GXTex_StartVram();
     tk2 = svcGetSystemTick();
 
-    {
-        C3D_BufInfo* bi = C3D_GetBufInfo();
-        BufInfo_Init(bi);
-        BufInfo_Add(bi, vbuf, sizeof(gxvtx_t), 3, 0x210);
-    }
+    // the vertex buffer of this frame (one of GX_NUM_VBUFS)
+    bufinfo = C3D_GetBufInfo();
+    BufInfo_Init(bufinfo);
+    BufInfo_Add(bufinfo, vbuf, sizeof(gxvtx_t), 3, 0x210);
 
     C3D_RenderTargetClear(tgt_top, C3D_CLEAR_ALL, clear_color, 0);
     C3D_RenderTargetClear(tgt_bot, C3D_CLEAR_ALL, 0x000000FF, 0);

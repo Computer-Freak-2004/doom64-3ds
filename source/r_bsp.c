@@ -13,21 +13,6 @@ subsector_t **nextssect = NULL;
 mobj_t *visspritelist[MAXSPRITES];
 mobj_t **vissprite = NULL;
 
-int	checkcoord[12][4] =
-{
-    {3,0,2,1},
-    {3,0,2,0},
-    {3,1,2,0},
-    {0},
-    {2,0,2,1},
-    {0,0,0,0},
-    {3,1,3,0},
-    {0},
-    {2,0,3,1},
-    {2,1,3,1},
-    {2,1,3,0}
-};
-
 fixed_t r_clipscale = FRACUNIT;
 
 //
@@ -65,6 +50,48 @@ static fixed_t R_EyeMargin(fixed_t eye_shift, fixed_t y)
     return FixedMul(eye_shift, d);
 }
 
+// Sideways shift of the eyes for the culling: with 3D two eyes (left, right), each with its
+// own occlusion table; without 3D one at the middle. Returns the number of eyes.
+static int R_EyeOffsets(fixed_t eye_shift, fixed_t eye_offset[2])
+{
+    eye_offset[0] = eye_shift ? -eye_shift : 0;
+    eye_offset[1] = eye_shift;
+
+    return eye_shift ? 2 : 1;
+}
+
+// Rotates a vertex into the view space (dx = sideways, dy = depth), once per frame
+static void R_ViewVertex(vertex_t* v, fixed_t sin, fixed_t cos)
+{
+    fixed_t x, y;
+
+    if(v->validcount == validcount)
+        return;
+
+    x = v->x - viewx;
+    y = v->y - viewy;
+
+    v->dx = FixedMul(FixedMul(sin, x) - FixedMul(cos, y), r_clipscale);
+    v->dy = FixedMul(sin, y) + FixedMul(cos, x);
+    v->validcount = validcount;
+}
+
+// Screen column (fixed point, clamped so that walls seen almost edge-on cannot overflow)
+// of the view space point x/y for an eye shifted by eye_offset
+static fixed_t R_ScreenColumn(fixed_t x, fixed_t y, fixed_t eye_offset)
+{
+    const int64_t limit = (int64_t)4096 * FRACUNIT;
+    int64_t column = (int64_t)R_EyeProject(x, y, eye_offset) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
+
+    if(column < -limit)
+        return (fixed_t)-limit;
+
+    if(column > limit)
+        return (fixed_t)limit;
+
+    return (fixed_t)column;
+}
+
 //
 // R_CheckBBox
 //
@@ -90,9 +117,7 @@ static dboolean NOINLINE R_CheckBBox(fixed_t* bspcoord)
     fixed_t     eye_shift = FixedMul(r_stereo_eye, r_clipscale);   // shift of each eye (3D), 0 = off
 
     // 3D: every eye has its own occlusion table, 2D only uses the first
-    num_eyes = eye_shift ? 2 : 1;
-    eye_offset[0] = eye_shift ? -eye_shift : 0;
-    eye_offset[1] = eye_shift;
+    num_eyes = R_EyeOffsets(eye_shift, eye_offset);
 
     // viewer inside the box
     if(viewx > bspcoord[BOXLEFT] && viewx < bspcoord[BOXRIGHT] &&
@@ -192,8 +217,6 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
 {
     vertex_t *v1;
     vertex_t *v2;
-    fixed_t x;
-    fixed_t y;
     fixed_t x1;
     fixed_t x2;
     fixed_t y1;
@@ -207,44 +230,22 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
     fixed_t cos;
     fixed_t sin;
     fixed_t eye_shift = FixedMul(r_stereo_eye, r_clipscale);   // shift of each eye (3D), 0 = off
-    
-    num_eyes = eye_shift ? 2 : 1;      // 3D: one occlusion table per eye
-    eye_offset[0] = eye_shift ? -eye_shift : 0;
-    eye_offset[1] = eye_shift;
+    int64_t depth_diff;
+
+    num_eyes = R_EyeOffsets(eye_shift, eye_offset);     // 3D: one occlusion table per eye
     occluded = true;
     v1 = seg->v1;
     v2 = seg->v2;
 
     cos = dcos(viewangle);
     sin = dsin(viewangle);
-    
-    // rotate v1 to relative viewpoint
-    if(v1->validcount != validcount)
-    {
-        x = v1->x - viewx;
-        y = v1->y - viewy;
-        
-        v1->dx = FixedMul(FixedMul(sin, x) - FixedMul(cos, y), r_clipscale);
-        v1->dy = FixedMul(sin, y) + FixedMul(cos, x);
-        
-        v1->validcount = validcount;
-    }
-    
+
+    // the two vertices relative to the viewer
+    R_ViewVertex(v1, sin, cos);
+    R_ViewVertex(v2, sin, cos);
+
     x1 = v1->dx;
     y1 = v1->dy;
-    
-    // rotate v2 to relative viewpoint
-    if(v2->validcount != validcount)
-    {
-        x = v2->x - viewx;
-        y = v2->y - viewy;
-        
-        v2->dx = FixedMul(FixedMul(sin, x) - FixedMul(cos, y), r_clipscale);
-        v2->dy = FixedMul(sin, y) + FixedMul(cos, x);
-        
-        v2->validcount = validcount;
-    }
-    
     x2 = v2->dx;
     y2 = v2->dy;
     
@@ -265,17 +266,14 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
     // of whole map units, which is more exact for walls seen almost edge-on.
     // With 3D, an almost edge-on face can be seen by one of the eyes: the cross product for
     // an eye shifted by eye_shift changes by eye_shift * (y1 - y2).
-    {
-        int64_t dy = (int64_t)y1 - y2;
+    depth_diff = (int64_t)y1 - y2;
 
-        if(dy < 0)
-            dy = -dy;
+    if(depth_diff < 0)
+        depth_diff = -depth_diff;
 
-        if(((int64_t)x2 * y1 - (int64_t)x1 * y2) + (int64_t)eye_shift * dy <= 0)
-            return false;
-    }
+    if(((int64_t)x2 * y1 - (int64_t)x1 * y2) + (int64_t)eye_shift * depth_diff <= 0)
+        return false;
 
-    
     if(y1 < CLIP_NEAR_Z)	// drag left side over if needed
     {
         fixed_t sdiv = FixedDiv(CLIP_NEAR_Z - y1, y2 - y1);
@@ -291,21 +289,14 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
         y2 = CLIP_NEAR_Z;
     }
     
-    // Project v1 and v2 to screen columns, keeping the fractional part (clamped, so that
-    // walls seen almost edge-on cannot overflow). With 3D every eye has its own table
-    // (the same wall seen from a point shifted to the side), so a wall only hides what it
-    // really hides for that eye. To test visibility the range is rounded outward.
+    // Project v1 and v2 to screen columns, keeping the fractional part. With 3D every eye
+    // has its own table (the same wall seen from a point shifted to the side), so a wall
+    // only hides what it really hides for that eye. To test visibility the range is
+    // rounded outward.
+    for(eye = 0; eye < num_eyes; eye++)
     {
-        int64_t lim = (int64_t)4096 * FRACUNIT;
-
-        for(eye = 0; eye < num_eyes; eye++)
-        {
-            int64_t lf = (int64_t)R_EyeProject(x1, y1, eye_offset[eye]) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
-            int64_t rf = (int64_t)R_EyeProject(x2, y2, eye_offset[eye]) * CLIPSPACE + (int64_t)CLIPSPACE * FRACUNIT;
-
-            left_frac[eye] = (fixed_t)(lf < -lim ? -lim : lf > lim ? lim : lf);
-            right_frac[eye] = (fixed_t)(rf < -lim ? -lim : rf > lim ? lim : rf);
-        }
+        left_frac[eye] = R_ScreenColumn(x1, y1, eye_offset[eye]);
+        right_frac[eye] = R_ScreenColumn(x2, y2, eye_offset[eye]);
     }
 
     for(eye = 0; eye < num_eyes; eye++)
@@ -433,6 +424,26 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
 }
 
 //
+// R_AddVisSprite
+// Adds a thing of the subsector to the sprites to draw. Returns false if the list is full.
+//
+
+static dboolean R_AddVisSprite(mobj_t* thing, subsector_t* sub)
+{
+    // don't add vissprite if it doesn't meet these requirements
+    if(thing->subsector != sub || thing->flags & MF_NOSECTOR ||
+        (thing->type == MT_PLAYER && thing == players[consoleplayer].cameratarget))
+        return true;
+
+    if(vissprite - visspritelist >= MAXSPRITES)
+        return false;
+
+    *vissprite = thing;
+    vissprite++;
+    return true;
+}
+
+//
 // R_Subsector
 //
 
@@ -477,16 +488,8 @@ static void NOINLINE R_Subsector(int num)
         if((-dir2 - 16) > dir1 || (dir2 - 16) > dir1)
             continue;
 
-        // don't add vissprite if it doesn't meet these requirements
-        if(thing->subsector != sub || thing->flags & MF_NOSECTOR ||
-            (thing->type == MT_PLAYER && thing == players[consoleplayer].cameratarget))
-            continue;
-        
-        if(vissprite - visspritelist >= MAXSPRITES)
+        if(!R_AddVisSprite(thing, sub))
             return;
-
-        *vissprite = thing;
-        vissprite++;
     }
 }
 
@@ -573,16 +576,8 @@ void R_RenderBSPNodeNoClip(int bspnum)
 
     for(thing = sub->sector->thinglist; thing; thing = thing->snext)
     {
-        // don't add vissprite if it doesn't meet these requirements
-        if(thing->subsector != sub || thing->flags & MF_NOSECTOR ||
-            (thing->type == MT_PLAYER && thing == players[consoleplayer].cameratarget))
-            continue;
-        
-        if(vissprite - visspritelist >= MAXSPRITES)
+        if(!R_AddVisSprite(thing, sub))
             return;
-
-        *vissprite = thing;
-        vissprite++;
     }
 }
 

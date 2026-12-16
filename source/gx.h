@@ -50,7 +50,6 @@ enum
 
 void        GXTex_Init(void);
 void        GXTex_Shutdown(void);
-void        GXTex_NewFrame(void);
 gxtex_t*    GXTex_Find(uint32 key);
 
 // 4 bits per pixel (DS: GL_RGB16), 16 colors. w/h = texture size (power of two),
@@ -95,7 +94,6 @@ enum
 // Texture flags for GX_Texture
 #define GXT_FLIP_S      0x1     // repeat mirrored
 #define GXT_FLIP_T      0x2
-#define GXT_MASKED      0x4     // discard texels with alpha 0
 #define GXT_CLAMP_S     0x8     // do not repeat
 #define GXT_CLAMP_T     0x10
 
@@ -118,20 +116,17 @@ void        GX_SetFogOff(void);
 void        GX_Begin3D(fixed_t x, fixed_t y, fixed_t z, unsigned yaw, unsigned pitch);
 void        GX_SetFov(float fovy_degrees);
 float       GX_GpuMs(void);         // GPU draw time of the last frame (ms)
-float       GX_CmdMs(void);         // CPU time for the command buffer (ms)
 void        GX_BeginSkyPlane(float fovy_degrees);   // perspective without camera (clouds)
 
-// 2D pass top (virtual 256x192) or bottom (native 320x240)
-// Copy of the last image of the top screen (400x240, 0x00RRGGBB per pixel, upright).
-// Reads the screen buffer of the last display transfer; 1 = ok.
+// Copy of the last image of the top screen (400x240, 0x00RRGGBB per pixel, upright); 1 = ok
 int         GX_CaptureTop(uint32* rgb);
 
-void        GX_Begin2D(void);
-void        GX_Begin2DTopLeft(void);  // 1:1, origin at the top left of the screen edge
-void        GX_Begin2DCenter(void);   // 256x192 unscaled, centered
-void        GX_Begin2DHud(void);     // 256x192 unscaled, bottom center
-void        GX_BeginBottom(void);
-void        GX_Layer2D(int layer);      // 1 = back (images), 2 = front (HUD)
+// 2D passes. Later calls are drawn over earlier ones.
+void        GX_Begin2D(void);           // top: virtual 256x192, scaled to 320x240 and centered
+void        GX_Begin2DTopLeft(void);    // top: 1:1, origin at the top left of the screen edge
+void        GX_Begin2DCenter(void);     // top: 256x192 unscaled, centered
+void        GX_Begin2DHud(void);        // top: 256x192 unscaled, bottom center
+void        GX_BeginBottom(void);       // bottom screen: native 320x240
 
 // State
 void        GX_PolyFormat(uint32 flags);

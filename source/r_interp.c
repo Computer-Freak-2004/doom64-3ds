@@ -9,9 +9,8 @@
 //
 
 #include <stdlib.h>
-#include <string.h>
-
 #include <stdint.h>
+
 #include "doomdef.h"
 #include "d_main.h"
 #include "p_local.h"
@@ -28,7 +27,7 @@ static fixed_t*     prev_floor = NULL;
 static fixed_t*     prev_ceil = NULL;
 static fixed_t*     save_floor = NULL;
 static fixed_t*     save_ceil = NULL;
-static int*         changed = NULL;
+static int*         changed = NULL;     // sectors that R_InterpBegin moved, restored by R_InterpEnd
 static int          nchanged = 0;
 static int          sectors_valid = 0;
 
@@ -251,10 +250,10 @@ void R_InterpEnd(void)
 
     for(i = 0; i < nchanged; i++)
     {
-        int s = changed[i];
+        int sector = changed[i];
 
-        sectors[s].floorheight = save_floor[s];
-        sectors[s].ceilingheight = save_ceil[s];
+        sectors[sector].floorheight = save_floor[sector];
+        sectors[sector].ceilingheight = save_ceil[sector];
     }
     nchanged = 0;
 
