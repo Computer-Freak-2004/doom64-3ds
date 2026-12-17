@@ -438,15 +438,15 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "Developer Mode", 32, 141 },
     { "FPS Counter", 32, 152 },
     { "Return", 32, 163 },
-    { "Brightness", 40, 16 },
-    { "Gamma", 40, 52 },
-    { "Messages:", 40, 88 },
-    { "Status Bar:", 40, 104 },
-    { "Flashing:", 40, 120 },
-    { "VSync:", 40, 136 },
-    { "FPS Limit:", 40, 152 },
-    { "Default", 40, 168 },
-    { "/r Return", 40, 186 },
+    { "Brightness", 28, 16 },
+    { "Gamma", 28, 52 },
+    { "Messages:", 28, 88 },
+    { "Status Bar:", 28, 104 },
+    { "Flashing:", 28, 120 },
+    { "VSync:", 28, 136 },
+    { "FPS Limit:", 28, 152 },
+    { "Default", 28, 168 },
+    { "/r Return", 28, 186 },
     { "Music Volume", 64, 52 },
     { "Sound Volume", 64, 88 },
     { "Default", 64, 124 },
@@ -883,7 +883,8 @@ static void M_DisplayDrawer(void)
     int top;
 
     // lines 18 apart like in the Options menu (the two sliders need a bit more room), the
-    // block centered vertically
+    // block centered vertically; names at x 28 and values at x 148, so that the widest line
+    // ("Flashing: Reduced") is centered horizontally
     top = (192 - (28 + rowy[m_menuitems - 1] + 16)) / 2;
 
     for(i = 0; i < m_menuitems; i++)
@@ -898,12 +899,12 @@ static void M_DisplayDrawer(void)
     for(i = 2; i < m_menuitems; i++)
         ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
 
-    M_DRAWDYNAMICITEM1(menu_messages, 160, MENUFONTRED, m_showmessages ? "On" : "Off");
-    M_DRAWDYNAMICITEM1(menu_statusbar, 160, MENUFONTRED, m_showstatusbar ? "On" : "Off");
-    M_DRAWDYNAMICITEM1(menu_vsync, 160, MENUFONTRED, m_vsync ? "Off" : "On");
-    M_DRAWDYNAMICITEM1(menu_fpslimit, 160, MENUFONTRED, m_fpslimit == 0 ? "30" :
+    M_DRAWDYNAMICITEM1(menu_messages, 148, MENUFONTRED, m_showmessages ? "On" : "Off");
+    M_DRAWDYNAMICITEM1(menu_statusbar, 148, MENUFONTRED, m_showstatusbar ? "On" : "Off");
+    M_DRAWDYNAMICITEM1(menu_vsync, 148, MENUFONTRED, m_vsync ? "Off" : "On");
+    M_DRAWDYNAMICITEM1(menu_fpslimit, 148, MENUFONTRED, m_fpslimit == 0 ? "30" :
         (m_fpslimit == 1 ? "40" : (m_fpslimit == 2 ? "50" : (m_fpslimit == 3 ? "60" : "Off"))));
-    M_DRAWDYNAMICITEM1(menu_flashing, 160, MENUFONTRED, m_reduceflash ? "Reduced" : "Normal");
+    M_DRAWDYNAMICITEM1(menu_flashing, 148, MENUFONTRED, m_reduceflash ? "Reduced" : "Normal");
     M_DRAWSKULL();
 }
 
