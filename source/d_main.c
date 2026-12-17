@@ -671,9 +671,11 @@ static void D_PrintDevStats(void)
     // memory used by the floor/ceiling vertex cache
     ST_DrawMessage(0, 128, c, "Flat cache: %ikb", r_cache_kb);
 
-    // music: rendering time per buffer (budget 31 ms), worst case of the last second, voices
-    ST_DrawMessage(0, 144, c, "Music: %i.%i max %i.%i of 31ms  V%i",
-        mus_avg / 1000, (mus_avg / 100) % 10, mus_max / 1000, (mus_max / 100) % 10, mus_voices);
+    // music: rendering time per buffer, worst case of the last second, voices. The budget is
+    // the length of one buffer: 31 ms, on the Old 3DS 38 ms (lower rate, see n3ds_mus.c)
+    ST_DrawMessage(0, 144, c, "Music: %i.%i max %i.%i of %ims  V%i",
+        mus_avg / 1000, (mus_avg / 100) % 10, mus_max / 1000, (mus_max / 100) % 10,
+        I_IsNew3DS() ? 31 : 38, mus_voices);
 
     // position of the player in map units (the coordinates the map tools show), at the right
     // edge in the line of the FPS (room for five digits each); the glyphs are 8 pixels wide
@@ -1119,7 +1121,7 @@ static void Credits_Drawer(void)
 
         // moved from the N64 values (22,82) and (29,28): centered, and the last line must not be cut off
         Credits_Image("WMSCRED1", -6, 46, cred_alpha1);
-        Credits_Image("WMSCRED2", 1, -8, cred_alpha2);
+        Credits_Image("WMSCRED2", 1, -4, cred_alpha2);
     }
 }
 

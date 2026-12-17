@@ -13,6 +13,8 @@
 - Bugfixes
   - The second gyro button was not saved to `settings.cfg`
   - Light glow is closer to surfaces
+  - Old 3DS: closing the Rosalina menu no longer freezes the console (music at 27 kHz, 40% of core 1)
+  - Images wider than 256 pixels (like the Midway credits) are no longer squeezed
 
 ## v0.9 - Stereoscopic 3D, gyro aim, WadGen
 

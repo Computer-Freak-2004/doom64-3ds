@@ -1871,8 +1871,6 @@ void R_SlamBackground(const char* name, int x, int y, rcolor color)
     int width;
     int height;
     int lump;
-    int tu;
-    int tv;
     short* lumpdata;
     gxtex_t* tex;
 
@@ -1887,16 +1885,8 @@ void R_SlamBackground(const char* name, int x, int y, rcolor color)
     width = lumpdata[0];
     height = lumpdata[1];
 
-    tu = width;
-    tv = height;
-
-    if(width > 256)
-    {
-        int frac = divf32(256, width);
-
-        tu = divf32(width, frac);
-        tv = divf32(height, frac);
-    }
+    // drawn 1:1 (the DS scaled images wider than its 256 pixels; here that squeezed the
+    // picture into a corner of the quad and smeared its edges)
 
     GX_Begin2DCenter();
     GX_PolyFormat(POLY_ALPHA((color >> 15) & 31) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
@@ -1905,11 +1895,11 @@ void R_SlamBackground(const char* name, int x, int y, rcolor color)
     GX_Begin(GX_QUADS);
     GX_TexCoord(0, 0);
     GX_Vertex2((float)x, (float)y);
-    GX_TexCoord((float)tu, 0);
+    GX_TexCoord((float)width, 0);
     GX_Vertex2((float)(width + x), (float)y);
-    GX_TexCoord((float)tu, (float)tv);
+    GX_TexCoord((float)width, (float)height);
     GX_Vertex2((float)(width + x), (float)(height + y));
-    GX_TexCoord(0, (float)tv);
+    GX_TexCoord(0, (float)height);
     GX_Vertex2((float)x, (float)(height + y));
     GX_End();
 }

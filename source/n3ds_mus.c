@@ -24,8 +24,11 @@
 #include "w_file.h"
 
 #define MUS_CHANNEL     20          // ndsp channel (effects use 0..15)
-#define MUS_RATE        32728       // native DSP rate, no resampling needed
-#define MUS_BLOCK       1024        // samples per ndsp buffer (~31 ms)
+#define MUS_RATE_NEW    32728       // New 3DS: native DSP rate, no resampling needed
+#define MUS_RATE_OLD    27273       // Old 3DS: 5/6 of the rate, see I_MusicInit
+#define MUS_BLOCK       1024        // samples per ndsp buffer (~31 ms, Old 3DS ~38 ms)
+
+static int mus_rate = MUS_RATE_NEW; // output rate of the music
 #define MUS_NBUF        12
 #define MUS_STEP        64          // time resolution of events (~2 ms)
 #define MUS_STACK       (64 * 1024)
@@ -203,7 +206,7 @@ static void MusRender(s16* out, int frames)
         MusMix(out, n);
 
         if(song_first)
-            song_msec += n * 1000.0 / MUS_RATE;
+            song_msec += n * 1000.0 / mus_rate;
 
         out += n * 2;
         frames -= n;
@@ -229,7 +232,7 @@ static void MusSetupChannel(void)
     ndspChnReset(MUS_CHANNEL);
     ndspChnSetInterp(MUS_CHANNEL, NDSP_INTERP_LINEAR);
     ndspChnSetFormat(MUS_CHANNEL, NDSP_FORMAT_STEREO_PCM16);
-    ndspChnSetRate(MUS_CHANNEL, (float)MUS_RATE);
+    ndspChnSetRate(MUS_CHANNEL, (float)mus_rate);
     volume_dirty = 1;
 }
 
@@ -260,7 +263,7 @@ static void MusAptHook(APT_HookType hook, void* param)
     }
     else if(hook == APTHOOK_ONRESTORE || hook == APTHOOK_ONWAKEUP)
     {
-        APT_SetAppCpuTimeLimit(I_IsNew3DS() ? 30 : 60);
+        APT_SetAppCpuTimeLimit(I_IsNew3DS() ? 30 : 40);
         suspended = 0;
     }
 }
@@ -483,7 +486,10 @@ void I_MusicInit(void)
     I_Log("Music: SoundFont loaded (%i presets, %i ms)", tsf_get_presetcount(sf),
         (int)((I_GetSysTick() - t0) / TICKS_PER_MS));
 
-    tsf_set_output(sf, TSF_STEREO_INTERLEAVED, MUS_RATE, 0.0f);
+    mus_rate = I_IsNew3DS() ? MUS_RATE_NEW : MUS_RATE_OLD;
+    I_Log("Music: %i Hz", mus_rate);
+
+    tsf_set_output(sf, TSF_STEREO_INTERLEAVED, mus_rate, 0.0f);
     tsf_set_volume(sf, MUS_GAIN);
     tsf_set_max_voices(sf, 32);
 
@@ -504,13 +510,17 @@ void I_MusicInit(void)
     MusSetupChannel();
 
     running = 1;
-    // Allows core 1 (syscore) for threads. An Old 3DS has no core 2: the music thread shares
-    // core 1 with the system and gets only this share of its time. With 30% the intro (12-14
-    // voices, about 2 ms per voice and buffer) needed up to 36 ms per buffer (budget 31 ms)
-    // and restarted over 200 times, so an Old 3DS gets 60%. The share goes to the music
-    // thread, so the system is slower to respond while the game runs.
-    APT_SetAppCpuTimeLimit(I_IsNew3DS() ? 30 : 60);
-    I_Log("Music: CPU time limit on core 1: %i%%", I_IsNew3DS() ? 30 : 60);
+    // Allows the game to use core 1 (syscore). The New 3DS runs the music on core 2, the
+    // Old 3DS has no core 2: there the music thread shares core 1 with the system and may
+    // only use this share of it.
+    // Old 3DS: 40%. With 30% the music could not keep up (the intro stuttered). More than
+    // 40% is not possible: with 50% and 60% the console hung when the Rosalina menu
+    // (Luma3DS) was closed. Even with 40% the intro sometimes needed more time than one
+    // buffer lasts, so the Old 3DS also renders the music at a lower rate (MUS_RATE_OLD,
+    // see above): a buffer then lasts 38 ms instead of 31 ms, and the queue of 12 buffers
+    // catches the rare peaks.
+    APT_SetAppCpuTimeLimit(I_IsNew3DS() ? 30 : 40);
+    I_Log("Music: CPU time limit on core 1: %i%%", I_IsNew3DS() ? 30 : 40);
 
     thread = threadCreate(MusThread, NULL, MUS_STACK, 0x28, 2, false);
     I_Log("Music: thread on core 2: %s", thread ? "ok" : "not possible");
