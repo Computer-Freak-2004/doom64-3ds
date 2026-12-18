@@ -582,9 +582,7 @@ static void M_FadeMenuDrawer(void)
         WI_Drawer();
         break;
     default:
-        GX_Begin2DCenter();     // logo 1:1, matching the menu items
-        GX_SetClearColor(0x1F0000);
-        R_SlamBackground("TITLE", 23, 40, 0xFFFFF);
+        D_DrawTitleBackground();
         break;
     }
 }
@@ -645,28 +643,34 @@ static void M_RefreshSlots(void)
 
 extern int ST_CenterString(const char* string);
 
+// The slot lines stay left aligned among themselves, but the whole block is centered:
+// the widest line is centered like the title. Returns the left edge.
+static int M_SlotBlockX(void)
+{
+    int x = 124;
+    int i;
+
+    for(i = 0; i < NUM_SLOTS && i < m_menuitems; i++)
+    {
+        int line_x = ST_CenterString(menu[i].name);
+
+        if(line_x < x)
+            x = line_x;
+    }
+
+    return x;
+}
+
 static void M_SlotDrawer(void)
 {
+    int x = M_SlotBlockX();
     int i;
 
     ST_DrawBigFont(-1, 16, MENUFONTRED, m_slotmode ? "Load Game" : "Save Game");
 
-    // The slot lines stay left aligned among themselves, but the whole block is
-    // centered: the widest line is centered like the title (the skull follows menu[].x).
-    {
-        int x = 124;
-
-        for(i = 0; i < NUM_SLOTS && i < m_menuitems; i++)
-        {
-            int cx = ST_CenterString(menu[i].name);
-
-            if(cx < x)
-                x = cx;
-        }
-
-        for(i = 0; i < m_menuitems; i++)
-            menu[i].x = x;      // the Return line below starts at the same edge
-    }
+    // the Return line below starts at the same edge (the skull follows menu[].x)
+    for(i = 0; i < m_menuitems; i++)
+        menu[i].x = x;
 
     for(i = 0; i < m_menuitems; i++)
         ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
@@ -842,6 +846,8 @@ static void M_ButtonsDrawer(void)
 
 static void M_VolumeDrawer(void)
 {
+    int item = m_currentmenu + m_itemOn;
+    const char* note = NULL;
     int i;
 
     ST_DrawBigFont(-1, 16, MENUFONTRED, "Volume");
@@ -856,18 +862,13 @@ static void M_VolumeDrawer(void)
 
     // why there is no music or sound, at the bottom edge of the screen, centered
     // (8 pixels per character); without sound there is no music either
-    {
-        int item = m_currentmenu + m_itemOn;
-        const char* note = NULL;
+    if(item == menu_musicvolume)
+        note = I_GetNotice(NOTICE_MUSIC) ? I_GetNotice(NOTICE_MUSIC) : I_GetNotice(NOTICE_SOUND);
+    else if(item == menu_soundvolume)
+        note = I_GetNotice(NOTICE_SOUND);
 
-        if(item == menu_musicvolume)
-            note = I_GetNotice(NOTICE_MUSIC) ? I_GetNotice(NOTICE_MUSIC) : I_GetNotice(NOTICE_SOUND);
-        else if(item == menu_soundvolume)
-            note = I_GetNotice(NOTICE_SOUND);
-
-        if(note)
-            ST_DrawMessage(128 - ((int)strlen(note) * 4), 204, MENUFONTWHITE, "%s", note);
-    }
+    if(note)
+        ST_DrawMessage(128 - ((int)strlen(note) * 4), 204, MENUFONTWHITE, "%s", note);
 
     M_DRAWSKULL();
 }

@@ -448,6 +448,38 @@ static void FreeSaveTables(void)
     mnumsn = 0;
 }
 
+// Number of a light function (1..NUMLIGHTDEFS) for the save, 0 = none
+static uintptr_t LightFuncNum(uintptr_t func)
+{
+    uintptr_t found = 0;
+    int k;
+
+    for(k = 0; k < NUMLIGHTDEFS; k++)
+    {
+        if(func == (uintptr_t)thinkdefs[k].func)
+            found = k + 1;
+    }
+
+    return found;
+}
+
+// The camera scenes move and turn the camera object of the player. After loading, the view
+// is the player, so the scenes that were running must not go on (they would move the player).
+static void RemoveCameraScenes(void)
+{
+    thinker_t* th;
+    thinker_t* next;
+
+    for(th = thinkercap.next; th != &thinkercap; th = next)
+    {
+        next = th->next;
+
+        if(th->function.acp1 == (actionf_p1)T_LookAtCamera ||
+            th->function.acp1 == (actionf_p1)T_MovingCamera)
+            P_RemoveThinker(th);
+    }
+}
+
 //
 // Writing the state
 //
@@ -578,19 +610,7 @@ static void SaveState(void)
             case PK_THINKER:    v = ThinkNum((void*)v); break;
             case PK_PLAYER:     v = v ? 1 : 0; break;
             case PK_FINISH:     v = (v == (uintptr_t)G_CompleteLevel) ? 1 : 0; break;
-            case PK_LIGHTFUNC:
-                {
-                    int k, found = 0;
-
-                    for(k = 0; k < NUMLIGHTDEFS; k++)
-                    {
-                        if(v == (uintptr_t)thinkdefs[k].func)
-                            found = k + 1;
-                    }
-
-                    v = found;
-                }
-                break;
+            case PK_LIGHTFUNC:  v = LightFuncNum(v); break;
             }
 
             SLOT(buf, off) = v;
@@ -940,6 +960,7 @@ static void RestoreState(void)
     int i, n;
     int nmobjs;
     mobj_t** mlist;
+    int* defs;      // thinker type (index into thinkdefs) per loaded thinker
 
     read_pos = pend_data;
     read_end = pend_data + pend_size;
@@ -1062,81 +1083,79 @@ static void RestoreState(void)
 
     ttabn = n;
 
+    defs = (int*)malloc((n ? n : 1) * sizeof(int));
+
+    if(!defs)
+        I_Error("Loading save: out of memory");
+
+    for(i = 0; i < n; i++)
     {
-        int* defs = (int*)malloc((n ? n : 1) * sizeof(int));
+        int type = R16();
+        int paused = type & SAVE_PAUSED;
+        int def_index = type & 0xff;
+        const thinkdef_t* def;
+        thinker_t* th;
 
-        if(!defs)
-            I_Error("Loading save: out of memory");
+        if(def_index >= NUMTHINKDEFS)
+            I_Error("Save game is damaged (thinker type)");
 
-        for(i = 0; i < n; i++)
-        {
-            int type = R16();
-            int paused = type & SAVE_PAUSED;
-            int def_index = type & 0xff;
-            const thinkdef_t* def;
-            thinker_t* th;
+        def = &thinkdefs[def_index];
+        th = (thinker_t*)Z_Malloc(def->size, PU_LEVSPEC, 0);
+        memset(th, 0, def->size);
+        RBytes((unsigned char*)th + sizeof(thinker_t), def->size - sizeof(thinker_t));
+        th->function.acp1 = paused ? NULL : def->func;
+        P_AddThinker(th);
 
-            if(def_index >= NUMTHINKDEFS)
-                I_Error("Save game is damaged (thinker type)");
-
-            def = &thinkdefs[def_index];
-            th = (thinker_t*)Z_Malloc(def->size, PU_LEVSPEC, 0);
-            memset(th, 0, def->size);
-            RBytes((unsigned char*)th + sizeof(thinker_t), def->size - sizeof(thinker_t));
-            th->function.acp1 = paused ? NULL : def->func;
-            P_AddThinker(th);
-
-            ttab[i] = th;
-            defs[i] = def_index;
-        }
-
-        // pointers inside the thinkers (they can refer to each other)
-        for(i = 0; i < n; i++)
-        {
-            const thinkdef_t* def = &thinkdefs[defs[i]];
-            int p;
-
-            for(p = 0; p < def->numptrs; p++)
-            {
-                uintptr_t* slot = &SLOT(ttab[i], def->ptr[p].offset);
-                uintptr_t v = *slot;
-
-                switch(def->ptr[p].kind)
-                {
-                case PK_SECTOR:     v = (uintptr_t)SECTOR_FROM(v); break;
-                case PK_MOBJ:
-                case PK_MOBJREF:    v = (uintptr_t)MobjFrom(v); break;
-                case PK_LIGHT:      v = (uintptr_t)LIGHT_FROM(v); break;
-                case PK_THINKER:    v = (uintptr_t)ThinkFrom(v); break;
-                case PK_PLAYER:     v = v ? (uintptr_t)&players[0] : 0; break;
-                case PK_FINISH:     v = v ? (uintptr_t)G_CompleteLevel : 0; break;
-                case PK_LIGHTFUNC:
-                    if(v > NUMLIGHTDEFS)
-                        I_Error("Save game is damaged (light type)");
-
-                    v = v ? (uintptr_t)thinkdefs[v - 1].func : 0;
-                    break;
-                }
-
-                *slot = v;
-            }
-
-            // the objects that are referred to count it
-            for(p = 0; p < def->numptrs; p++)
-            {
-                if(def->ptr[p].kind == PK_MOBJREF)
-                {
-                    mobj_t** mp = (mobj_t**)&SLOT(ttab[i], def->ptr[p].offset);
-                    mobj_t* target = *mp;
-
-                    *mp = NULL;
-                    P_SetTarget(mp, target);
-                }
-            }
-        }
-
-        free(defs);
+        ttab[i] = th;
+        defs[i] = def_index;
     }
+
+    // pointers inside the thinkers (they can refer to each other)
+    for(i = 0; i < n; i++)
+    {
+        const thinkdef_t* def = &thinkdefs[defs[i]];
+        int p;
+
+        for(p = 0; p < def->numptrs; p++)
+        {
+            uintptr_t* slot = &SLOT(ttab[i], def->ptr[p].offset);
+            uintptr_t v = *slot;
+
+            switch(def->ptr[p].kind)
+            {
+            case PK_SECTOR:     v = (uintptr_t)SECTOR_FROM(v); break;
+            case PK_MOBJ:
+            case PK_MOBJREF:    v = (uintptr_t)MobjFrom(v); break;
+            case PK_LIGHT:      v = (uintptr_t)LIGHT_FROM(v); break;
+            case PK_THINKER:    v = (uintptr_t)ThinkFrom(v); break;
+            case PK_PLAYER:     v = v ? (uintptr_t)&players[0] : 0; break;
+            case PK_FINISH:     v = v ? (uintptr_t)G_CompleteLevel : 0; break;
+            case PK_LIGHTFUNC:
+                if(v > NUMLIGHTDEFS)
+                    I_Error("Save game is damaged (light type)");
+
+                v = v ? (uintptr_t)thinkdefs[v - 1].func : 0;
+                break;
+            }
+
+            *slot = v;
+        }
+
+        // the objects that are referred to count it
+        for(p = 0; p < def->numptrs; p++)
+        {
+            if(def->ptr[p].kind == PK_MOBJREF)
+            {
+                mobj_t** mp = (mobj_t**)&SLOT(ttab[i], def->ptr[p].offset);
+                mobj_t* target = *mp;
+
+                *mp = NULL;
+                P_SetTarget(mp, target);
+            }
+        }
+    }
+
+    free(defs);
 
     //
     // Sectors, lines, sides, lights
@@ -1268,18 +1287,7 @@ static void RestoreState(void)
     n = R32();
     M_SetRandomState(pend_rand, n);
 
-    // The camera scenes move and turn the camera object of the player: the view is the player
-    // now, so the scenes that were running must not go on (they would move the player)
-    {
-        thinker_t* th;
-
-        for(th = thinkercap.next; th != &thinkercap; th = th->next)
-        {
-            if(th->function.acp1 == (actionf_p1)T_LookAtCamera ||
-                th->function.acp1 == (actionf_p1)T_MovingCamera)
-                P_RemoveThinker(th);
-        }
-    }
+    RemoveCameraScenes();
 
     free(ttab);
     ttab = NULL;

@@ -52,6 +52,11 @@ int         turnheld;                       // for accelerative turning
 // C-Stick turning starts slow and reaches full speed after STICK_RAMP_TICS
 // (30 tics = 1 second), which makes fine aiming easier.
 // Start speed is a fraction of the full speed.
+extern int m_runtoggle;     // Controls menu (m_main.c)
+extern int m_runstate;
+extern int m_padturn;
+extern int m_turnspeed;
+
 #define STICK_RAMP_TICS     10
 #define STICK_RAMP_START    0.35f
 
@@ -69,161 +74,240 @@ byte forcejump = 0;
 // If recording a demo, write it out
 //
 
+// Run: held, or switched on and off with the button (Controls menu). 1 = run.
+static int G_RunSpeed(void)
+{
+    static int run_prev = 0;
+    int run_now = (buttons & m_bindmask[ACT_RUN]) ? 1 : 0;
+    int speed;
+
+    if(m_runtoggle)
+    {
+        if(run_now && !run_prev)
+            m_runstate ^= 1;
+
+        speed = m_runstate;
+    }
+    else
+    {
+        m_runstate = 0;
+        speed = run_now;
+    }
+
+    run_prev = run_now;
+    return speed;
+}
+
+// D-Pad left/right: two stage accelerative turning. Pad Mode "Turn": the Circle Pad turns,
+// so the D-Pad strafes instead (a swap).
+static void G_DPadTurn(ticcmd_t* cmd, int speed, int* side)
+{
+    int turnkeys = m_padturn ? 0 : (buttons & (DKEY_LEFT | DKEY_RIGHT));
+
+    if(turnkeys)
+        turnheld += ticdup;
+    else
+        turnheld = 0;
+
+    if(turnheld >= SLOWTURNTICS)
+        turnheld = SLOWTURNTICS-1;
+
+    if(m_padturn)
+    {
+        // same sign as the Circle Pad strafe (right = negative)
+        if(buttons & DKEY_RIGHT)
+            *side -= sidemove[speed];
+
+        if(buttons & DKEY_LEFT)
+            *side += sidemove[speed];
+    }
+    else
+    {
+        // turning speed does not depend on running
+        if(buttons & DKEY_RIGHT)
+            cmd->angleturn -= angleturn[turnheld] << 2;
+
+        if(buttons & DKEY_LEFT)
+            cmd->angleturn += angleturn[turnheld] << 2;
+    }
+}
+
+// Next/previous weapon: one change per button press
+static void G_NextPrevWeapon(ticcmd_t* cmd)
+{
+    if(!(buttons & (m_bindmask[ACT_NEXTWEAP] | m_bindmask[ACT_PREVWEAP])))
+        return;
+
+    cmd->buttons |= BT_CHANGE;
+
+    if(buttons & m_bindmask[ACT_NEXTWEAP])
+    {
+        cmd->buttons |= BT_NEXTWEAP;
+        buttons &= ~m_bindmask[ACT_NEXTWEAP];
+    }
+    else
+    {
+        cmd->buttons |= BT_PREVWEAP;
+        buttons &= ~m_bindmask[ACT_PREVWEAP];
+    }
+}
+
+//
+// Touch buttons 1-8 select a weapon directly: the ticcmd carries the weapon number
+// (see BT_WEAPSHIFT). Pressing slot 1 again toggles between chainsaw and fist,
+// slot 3 between shotgun and super shotgun.
+//
+
+static void G_SlotWeapon(ticcmd_t* cmd)
+{
+    static const signed char slot_weapons[8][3] =
+    {
+        { wp_chainsaw, wp_fist, -1 },
+        { wp_pistol, -1, -1 },
+        { wp_shotgun, wp_supershotgun, -1 },
+        { wp_chaingun, -1, -1 },
+        { wp_missile, -1, -1 },
+        { wp_plasma, -1, -1 },
+        { wp_bfg, -1, -1 },
+        { wp_laser, -1, -1 }
+    };
+    const player_t* player = &players[consoleplayer];
+    const signed char* group;
+    int current;
+    int slot;
+    int start = 0;
+    int n;
+    int count = 0;
+
+    if(!(buttons & DKEY_SLOTS))
+        return;
+
+    current = (player->pendingweapon != wp_nochange) ? player->pendingweapon : player->readyweapon;
+
+    for(slot = 0; slot < 8; slot++)
+    {
+        if(buttons & (DKEY_SLOT1 << slot))
+            break;
+    }
+
+    buttons &= ~DKEY_SLOTS;
+    group = slot_weapons[slot < 8 ? slot : 0];
+
+    while(group[count] >= 0)
+        count++;
+
+    // continue after the current weapon if it belongs to this slot
+    for(n = 0; n < count; n++)
+    {
+        if(group[n] == current)
+            start = n + 1;
+    }
+
+    // a manual change (next/previous weapon) in the same tic wins
+    if(cmd->buttons & BT_CHANGE)
+        return;
+
+    for(n = 0; n < count; n++)
+    {
+        int weapon = group[(start + n) % count];
+
+        if(player->weaponowned[weapon])
+        {
+            if(weapon != current)
+                cmd->buttons |= BT_CHANGE | ((weapon + 3) << BT_WEAPSHIFT);
+
+            break;
+        }
+    }
+}
+
+// C-Stick turning (Pad Mode "Turn": also the Circle Pad). It starts slower and ramps up
+// over STICK_RAMP_TICS; the turning speed does not depend on running.
+static void G_StickTurn(ticcmd_t* cmd)
+{
+    static int stickheld = 0;       // tics the stick has been held in one direction
+    static int stickdir = 0;
+    float look_x = i_analog.look_x;
+    float ramp = 1.0f;
+    int dir;
+
+    // Pad Mode "Turn": whichever stick is pushed further wins, so that the two never
+    // add up or cancel each other out.
+    if(m_padturn && fabsf(i_analog.move_x) > fabsf(look_x))
+        look_x = i_analog.move_x;
+
+    if(look_x > 1.0f) look_x = 1.0f;
+    if(look_x < -1.0f) look_x = -1.0f;
+
+    dir = (look_x > 0.0f) ? 1 : ((look_x < 0.0f) ? -1 : 0);
+
+    if(dir == 0 || dir != stickdir)
+        stickheld = 0;
+
+    stickdir = dir;
+
+    if(dir != 0)
+    {
+        if(stickheld < STICK_RAMP_TICS)
+            stickheld++;
+
+        ramp = STICK_RAMP_START +
+            (1.0f - STICK_RAMP_START) * (float)stickheld / (float)STICK_RAMP_TICS;
+    }
+
+    cmd->angleturn -= (int)(look_x * ramp * (float)(angleturn[SLOWTURNTICS - 1] << 2));
+}
+
+// Touch screen: dragging to the right turns right (65536 = full circle)
+static void G_TouchTurn(ticcmd_t* cmd)
+{
+    int turn = (int)(i_analog.touch_x * 90.0f);
+
+    if(turn > 12000) turn = 12000;
+    if(turn < -12000) turn = -12000;
+
+    cmd->angleturn -= turn;
+}
+
+// Gyro aiming: the console's own rotation, not scaled by the turn speed (65536 = full circle)
+static void G_GyroTurn(ticcmd_t* cmd)
+{
+    int gyro_turn = (int)(i_analog.gyro_x * (65536.0f / 360.0f));
+
+    i_analog.gyro_x = 0.0f;
+
+    if(gyro_turn > 12000) gyro_turn = 12000;
+    if(gyro_turn < -12000) gyro_turn = -12000;
+
+    gyro_turn += cmd->angleturn;
+
+    if(gyro_turn > 32767) gyro_turn = 32767;
+    if(gyro_turn < -32768) gyro_turn = -32768;
+
+    cmd->angleturn = (short)gyro_turn;
+}
+
 void G_BuildTiccmd(ticcmd_t* cmd)
 {
-    //int i;
     int speed;
-    int forward;
-    int side;
-    
+    int forward = 0;
+    int side = 0;
+
     memset(cmd, 0, sizeof(ticcmd_t));
     cmd->consistancy = consistancy[consoleplayer][maketic % BACKUPTICS];
-    
-    {
-        extern int m_runtoggle;
-        extern int m_runstate;
-        static int run_prev = 0;
-        int run_now = (buttons & m_bindmask[ACT_RUN]) ? 1 : 0;
 
-        if(m_runtoggle)
-        {
-            if(run_now && !run_prev)
-                m_runstate ^= 1;
+    speed = G_RunSpeed();
 
-            speed = m_runstate;
-        }
-        else
-        {
-            m_runstate = 0;
-            speed = run_now;
-        }
-
-        run_prev = run_now;
-    }
-    
-    forward = side = 0;
-    
-    // use two stage accelerative turning
-    // on the keyboard and joystick
-    // (Pad Mode "Turn": the Circle Pad turns, so the D-Pad strafes instead: a swap)
-    {
-        extern int m_padturn;
-        int turnkeys = m_padturn ? 0 : (buttons & (DKEY_LEFT | DKEY_RIGHT));
-
-        if(turnkeys)
-            turnheld += ticdup;
-        else
-            turnheld = 0;
-
-        if(turnheld >= SLOWTURNTICS)
-            turnheld = SLOWTURNTICS-1;
-
-        if(m_padturn)
-        {
-            // same sign as the Circle Pad strafe below (right = negative)
-            if(buttons & DKEY_RIGHT)
-                side -= sidemove[speed];
-
-            if(buttons & DKEY_LEFT)
-                side += sidemove[speed];
-        }
-        else
-        {
-            // turning speed does not depend on running
-            if(buttons & DKEY_RIGHT)
-                cmd->angleturn -= angleturn[turnheld] << 2;
-
-            if(buttons & DKEY_LEFT)
-                cmd->angleturn += angleturn[turnheld] << 2;
-        }
-    }
-    
-    // next/previous weapon: one change per button press
-    if(buttons & (m_bindmask[ACT_NEXTWEAP] | m_bindmask[ACT_PREVWEAP]))
-    {
-        cmd->buttons |= BT_CHANGE;
-
-        if(buttons & m_bindmask[ACT_NEXTWEAP])
-        {
-            cmd->buttons |= BT_NEXTWEAP;
-            buttons &= ~m_bindmask[ACT_NEXTWEAP];
-        }
-        else
-        {
-            cmd->buttons |= BT_PREVWEAP;
-            buttons &= ~m_bindmask[ACT_PREVWEAP];
-        }
-    }
-
-    //
-    // Touch buttons 1-8 select a weapon directly: the ticcmd carries the weapon number
-    // (see BT_WEAPSHIFT). Pressing slot 1 again toggles between chainsaw and fist,
-    // slot 3 between shotgun and super shotgun.
-    //
-    if(buttons & DKEY_SLOTS)
-    {
-        static const signed char slot_weapons[8][3] =
-        {
-            { wp_chainsaw, wp_fist, -1 },
-            { wp_pistol, -1, -1 },
-            { wp_shotgun, wp_supershotgun, -1 },
-            { wp_chaingun, -1, -1 },
-            { wp_missile, -1, -1 },
-            { wp_plasma, -1, -1 },
-            { wp_bfg, -1, -1 },
-            { wp_laser, -1, -1 }
-        };
-        const player_t* pl = &players[consoleplayer];
-        const signed char* group;
-        int cur = (pl->pendingweapon != wp_nochange) ? pl->pendingweapon : pl->readyweapon;
-        int s;
-        int start = 0;
-        int n;
-        int count = 0;
-
-        for(s = 0; s < 8; s++)
-        {
-            if(buttons & (DKEY_SLOT1 << s))
-                break;
-        }
-
-        buttons &= ~DKEY_SLOTS;
-        group = slot_weapons[s < 8 ? s : 0];
-
-        while(group[count] >= 0)
-            count++;
-
-        // continue after the current weapon if it belongs to this slot
-        for(n = 0; n < count; n++)
-        {
-            if(group[n] == cur)
-                start = n + 1;
-        }
-
-        // a manual change (next/previous weapon) in the same tic wins
-        if(!(cmd->buttons & BT_CHANGE))
-        {
-            for(n = 0; n < count; n++)
-            {
-                int w = group[(start + n) % count];
-
-                if(pl->weaponowned[w])
-                {
-                    if(w != cur)
-                        cmd->buttons |= BT_CHANGE | ((w + 3) << BT_WEAPSHIFT);
-
-                    break;
-                }
-            }
-        }
-    }
+    G_DPadTurn(cmd, speed, &side);
+    G_NextPrevWeapon(cmd);
+    G_SlotWeapon(cmd);
 
     if(buttons & DKEY_UP)
         forward -= forwardmove[speed];
-    
+
     if(buttons & DKEY_DOWN)
         forward += forwardmove[speed];
-    
+
     if(buttons & m_bindmask[ACT_FIRE])
         cmd->buttons |= BT_ATTACK;
 
@@ -236,84 +320,17 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     //
     forward -= (int)(i_analog.move_y * (float)forwardmove[speed]);
 
-    {
-        extern int m_padturn;
+    if(!m_padturn)
+        side -= (int)(i_analog.move_x * (float)sidemove[speed]);
 
-        if(!m_padturn)
-            side -= (int)(i_analog.move_x * (float)sidemove[speed]);
-    }
-
-    {
-        static int stickheld = 0;       // tics the stick has been held in one direction
-        static int stickdir = 0;
-        extern int m_padturn;
-        float lx = i_analog.look_x;
-        int dir;
-        float ramp = 1.0f;
-
-        // Pad Mode "Turn": the Circle Pad turns as well. Whichever stick is pushed
-        // further wins, so that the two never add up or cancel each other out.
-        if(m_padturn && fabsf(i_analog.move_x) > fabsf(lx))
-            lx = i_analog.move_x;
-
-        if(lx > 1.0f) lx = 1.0f;
-        if(lx < -1.0f) lx = -1.0f;
-
-        dir = (lx > 0.0f) ? 1 : ((lx < 0.0f) ? -1 : 0);
-
-        if(dir == 0 || dir != stickdir)
-            stickheld = 0;
-
-        stickdir = dir;
-
-        if(dir != 0)
-        {
-            if(stickheld < STICK_RAMP_TICS)
-                stickheld++;
-
-            ramp = STICK_RAMP_START +
-                (1.0f - STICK_RAMP_START) * (float)stickheld / (float)STICK_RAMP_TICS;
-        }
-
-        // turning speed does not depend on running
-        cmd->angleturn -= (int)(lx * ramp * (float)(angleturn[SLOWTURNTICS - 1] << 2));
-    }
-
-    // Touch screen: dragging to the right turns right (65536 = full circle)
-    {
-        int t = (int)(i_analog.touch_x * 90.0f);
-
-        if(t > 12000) t = 12000;
-        if(t < -12000) t = -12000;
-
-        cmd->angleturn -= t;
-    }
+    G_StickTurn(cmd);
+    G_TouchTurn(cmd);
 
     // adjustable turn speed (Controls menu)
-    {
-        extern int m_turnspeed;
+    cmd->angleturn = (short)((float)cmd->angleturn * ((float)(m_turnspeed < 2 ? 2 : m_turnspeed) / 8.0f));
 
-        cmd->angleturn = (short)((float)cmd->angleturn * ((float)(m_turnspeed < 2 ? 2 : m_turnspeed) / 8.0f));
-    }
+    G_GyroTurn(cmd);
 
-    // Gyro aiming: the console's own rotation, not scaled by the turn speed (65536 = full circle)
-    {
-        int gyro_turn = (int)(i_analog.gyro_x * (65536.0f / 360.0f));
-
-        i_analog.gyro_x = 0.0f;
-
-        if(gyro_turn > 12000) gyro_turn = 12000;
-        if(gyro_turn < -12000) gyro_turn = -12000;
-
-        gyro_turn += cmd->angleturn;
-
-        if(gyro_turn > 32767) gyro_turn = 32767;
-        if(gyro_turn < -32768) gyro_turn = -32768;
-
-        cmd->angleturn = (short)gyro_turn;
-    }
-    
-    
     if(forward > MAXPLMOVE)
         forward = MAXPLMOVE;
     else if(forward < -MAXPLMOVE)
@@ -323,7 +340,7 @@ void G_BuildTiccmd(ticcmd_t* cmd)
         side = MAXPLMOVE;
     else if(side < -MAXPLMOVE)
         side = -MAXPLMOVE;
-    
+
     cmd->forwardmove -= forward;
     cmd->sidemove -= side;
 }
@@ -988,9 +1005,6 @@ void G_PlayDemo(const char* name)
     demoplayback = true;
 
     G_DoLoadLevel();
-
-    // TODO
-    //D_MiniLoop(P_Start, P_Stop, P_Drawer, P_Ticker);
 }
 
 //

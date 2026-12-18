@@ -4,9 +4,11 @@
 
 - Display
   - Flashing option (*Options > Display*): blinking lights pulse slowly, softer lightning
+  - Version number on the title screen
 - Code cleanup
   - Platform, sound and save game code tidied up, clearer variable names
   - Graphics code tidied up (merged duplicate code, clearer names)
+  - Game and menu code tidied up (smaller functions, removed dead DS code)
   - All compiler warnings fixed (`-Wall -Wextra`)
   - Removed the periodic music log line
   - No absolute paths in the binary (`-ffile-prefix-map`)

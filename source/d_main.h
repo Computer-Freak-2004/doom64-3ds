@@ -207,6 +207,7 @@ extern dboolean menuactive;
 void M_Ticker(void);
 void M_Drawer(void);
 void M_SetMainMenu(void);
+void D_DrawTitleBackground(void);   // title logo and version (d_main.c)
 void M_SaveSettings(void);
 void M_LoadSettings(void);
 dboolean M_Responder(event_t* ev);

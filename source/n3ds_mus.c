@@ -423,11 +423,18 @@ void I_MusicPump(void)
     }
 }
 
+// Used heap in KB (mallinfo)
+static int HeapUsedKB(void)
+{
+    return (int)(mallinfo().uordblks / 1024);
+}
+
 void I_MusicInit(void)
 {
     sfstream_t ss;
     struct tsf_stream stream;
     unsigned long long t0;
+    int heap_before;
     int i;
 
     LightLock_Init(&lock);
@@ -450,30 +457,24 @@ void I_MusicInit(void)
     stream.read = sf_read;
     stream.skip = sf_skip;
 
-    {
-        struct mallinfo mi = mallinfo();
-        I_Log("Music: heap used %i KB, loading SoundFont ...", (int)(mi.uordblks / 1024));
-    }
+    I_Log("Music: heap used %i KB, loading SoundFont ...", HeapUsedKB());
 
     t0 = I_GetSysTick();
+    heap_before = HeapUsedKB();
+    sf = tsf_load(&stream);
+
+    // Not enough memory (Old 3DS): give up the RAM copy of the WAD and try again
+    if(!sf)
     {
-        int before = (int)mallinfo().uordblks;
+        W_DropRamCache();
+        fseek(ss.f, 0, SEEK_SET);
 
+        // the freed WAD copy must not count as memory of the SoundFont
+        heap_before = HeapUsedKB();
         sf = tsf_load(&stream);
-
-        // Not enough memory (Old 3DS): give up the RAM copy of the WAD and try again
-        if(!sf)
-        {
-            W_DropRamCache();
-            fseek(ss.f, 0, SEEK_SET);
-
-            // the freed WAD copy must not count as memory of the SoundFont
-            before = (int)mallinfo().uordblks;
-            sf = tsf_load(&stream);
-        }
-
-        mus_sf2_kb = ((int)mallinfo().uordblks - before) / 1024;
     }
+
+    mus_sf2_kb = HeapUsedKB() - heap_before;
     fclose(ss.f);
 
     if(!sf)

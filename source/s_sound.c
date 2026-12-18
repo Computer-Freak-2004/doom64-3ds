@@ -95,8 +95,20 @@ void S_SetMusicVolume(float volume)
 // S_StartMusic
 //
 
+// Lump names of the music numbers below NUMMUS
+static const char* const musnames[NUMMUS] =
+{
+    "MUSAMB01", "MUSAMB02", "MUSAMB03", "MUSAMB04", "MUSAMB05",
+    "MUSAMB06", "MUSAMB07", "MUSAMB08", "MUSAMB09", "MUSAMB10",
+    "MUSAMB11", "MUSAMB12", "MUSAMB13", "MUSAMB14", "MUSAMB15",
+    "MUSAMB16", "MUSAMB17", "MUSAMB18", "MUSAMB19", "MUSAMB20",
+    "MUSFINAL", "MUSDONE", "MUSINTRO", "MUSTITLE"
+};
+
 void S_StartMusic(int mnum)
 {
+    int lump;
+
     if(nomusic)
         return;
 
@@ -105,40 +117,28 @@ void S_StartMusic(int mnum)
 
     lastmusic = mnum;
 
+    // MAPINFO/finale give the lump offset from DS_START+1 (e.g. 93 = MUSAMB01)
+    if(mnum >= NUMMUS)
     {
-        static const char* const musnames[NUMMUS] =
-        {
-            "MUSAMB01", "MUSAMB02", "MUSAMB03", "MUSAMB04", "MUSAMB05",
-            "MUSAMB06", "MUSAMB07", "MUSAMB08", "MUSAMB09", "MUSAMB10",
-            "MUSAMB11", "MUSAMB12", "MUSAMB13", "MUSAMB14", "MUSAMB15",
-            "MUSAMB16", "MUSAMB17", "MUSAMB18", "MUSAMB19", "MUSAMB20",
-            "MUSFINAL", "MUSDONE", "MUSINTRO", "MUSTITLE"
-        };
-        int lump;
-
-        // MAPINFO/finale give the lump offset from DS_START+1 (e.g. 93 = MUSAMB01)
-        if(mnum >= NUMMUS)
-        {
-            lump = W_CheckNumForName("DS_START");
-
-            if(lump < 0)
-                return;
-
-            lump += 1 + mnum;
-
-            if(lump >= W_GetNumForName("DS_END"))
-                return;
-        }
-        else
-            lump = W_CheckNumForName(musnames[mnum]);
-
-        I_Log("Music: S_StartMusic %i (lump %i)", mnum, lump);
+        lump = W_CheckNumForName("DS_START");
 
         if(lump < 0)
             return;
 
-        I_MusicPlay(W_CacheLumpNum(lump, PU_CACHE), W_LumpLength(lump));
+        lump += 1 + mnum;
+
+        if(lump >= W_GetNumForName("DS_END"))
+            return;
     }
+    else
+        lump = W_CheckNumForName(musnames[mnum]);
+
+    I_Log("Music: S_StartMusic %i (lump %i)", mnum, lump);
+
+    if(lump < 0)
+        return;
+
+    I_MusicPlay(W_CacheLumpNum(lump, PU_CACHE), W_LumpLength(lump));
 }
 
 //

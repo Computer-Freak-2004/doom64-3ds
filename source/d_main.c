@@ -419,27 +419,8 @@ int ptic = 0;
 
 static int D_GetLowTic(void)
 {
-    //int i;
-    int lowtic;
-
-    // TODO
-	/*if(net_client_connected)
-	{
-		lowtic = INT_MAX;
-    
-		for(i = 0; i < MAXPLAYERS; ++i)
-		{
-			if(playeringame[i])
-			{
-				if(nettics[i] < lowtic)
-					lowtic = nettics[i];
-			}
-		}
-	}
-	else*/
-		lowtic = maketic;
-
-	return lowtic;
+    // single player only (the DS network code is not part of this port)
+    return maketic;
 }
 
 //
@@ -559,6 +540,7 @@ static void D_DrawFPS(void)
 {
     extern int m_showfps;
     int now = I_GetTimeMS();
+    int k;
 
     fps_frames++;
     acc_gpu += GX_GpuMs();
@@ -579,20 +561,15 @@ static void D_DrawFPS(void)
         }
 
         if(fps_frames > 0)
-        {
             ms_gpu = (int)((acc_gpu * 10.0f) / (float)fps_frames);
-        }
 
+        // the four steps of GX_EndFrame (see gx_tk)
+        for(k = 0; k < 4; k++)
         {
-            int k;
+            if(fps_frames > 0)
+                ms_tk[k] = (int)(((gx_tk[k] - last_tk[k]) * 10) / (268111ULL * (unsigned)fps_frames));
 
-            for(k = 0; k < 4; k++)
-            {
-                if(fps_frames > 0)
-                    ms_tk[k] = (int)(((gx_tk[k] - last_tk[k]) * 10) / (268111ULL * (unsigned)fps_frames));
-
-                last_tk[k] = gx_tk[k];
-            }
+            last_tk[k] = gx_tk[k];
         }
 
         acc_gpu = 0;
@@ -971,13 +948,28 @@ static void D_SplashScreen(void)
 // Title_Drawer
 //
 
+//
+// D_DrawTitleBackground
+// The title logo and the version of the port (APP_VERSION in the Makefile). Drawn by the
+// title screen and by the menu fades on it (M_FadeMenuDrawer), so both look the same.
+//
+
+void D_DrawTitleBackground(void)
+{
+    GX_Begin2DCenter();     // logo 1:1, matching the menu items
+    GX_SetClearColor(0x1F0000);
+    R_SlamBackground("TITLE", 23, 40, 0xFFFFF);
+
+    // bottom right of the screen (the virtual 256 wide area reaches to x 328 there;
+    // 8 pixels per character)
+    ST_DrawMessage(324 - ((int)strlen("v" PORT_VERSION) * 8), 204,
+        ARGB16(31, 31, 31, 31), "v%s", PORT_VERSION);
+}
+
 static void Title_Drawer(void)
 {
     I_CheckGFX();
-
-    GX_Begin2DCenter();
-    GX_SetClearColor(0x1F0000);
-    R_SlamBackground("TITLE", 23, 40, 0xFFFFF);
+    D_DrawTitleBackground();
 }
 
 static dboolean titlemusic = false;    // title music runs through title screen and credits
@@ -1036,7 +1028,6 @@ static void Title_Stop(void)
 {
     menuactive = false;
 
-    //WIPE_FadeScreen(8);
     // the music keeps playing: it continues in the credits (see Title_StopMusic)
 }
 

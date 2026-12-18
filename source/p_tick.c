@@ -187,14 +187,9 @@ void P_Start(void)
 
     M_ClearRandom();
 
-    // do a nice little fade in effect
-    //P_FadeInBrightness(); // TODO
-
     // autoactivate line specials
     P_ActivateLineByTag(999, players[0].mo);
 
-    // enable menu and set gamestate
-    //allowmenu = true; // TODO
     gamestate = GS_LEVEL;
     
     if(keepmusic)
@@ -434,16 +429,9 @@ void P_Stop(void)
             G_PlayerFinishLevel(i);
     }
 
-    // TODO
-    /*
-    // [kex] reset damage indicators
-    if(p_damageindicator.value)
-        ST_ClearDamageMarkers();*/
-
     // free level tags
     Z_FreeTags(PU_AUDIO, PU_PURGELEVEL);
 
-    // TODO
     AM_Stop();
 
     // music continues on exit if defined, or when a save of this map is loaded
@@ -454,20 +442,6 @@ void P_Stop(void)
 
     if(demoplayback)
         demoplayback = false;
-
-    // TODO
-    /*
-    // do wipe/melt effect
-    if(gameaction != ga_loadgame)
-    {
-        if(gameaction != ga_warpquick)
-            WIPE_MeltScreen();
-        else
-        {
-            S_StopMusic();
-            WIPE_FadeScreen(8);
-        }
-    }*/
 
     S_ResetSound();
 
@@ -481,9 +455,12 @@ void P_Stop(void)
 
 // time spent on the HUD and the bottom screen map (system ticks), shown in the dev stats (d_main.c)
 extern unsigned long long acc_map, acc_mapdraw, acc_hud;
+extern int r_newtic;
 
 void P_Drawer(void)
 {
+    unsigned long long t0;
+
     // [kex] don't draw on first tic
     if(!leveltime)
         return;
@@ -494,12 +471,9 @@ void P_Drawer(void)
 
     R_InterpEnd();
 
-    {
-        unsigned long long t0 = I_GetSysTick();
-
-        ST_Drawer();
-        acc_hud += I_GetSysTick() - t0;
-    }
+    t0 = I_GetSysTick();
+    ST_Drawer();
+    acc_hud += I_GetSysTick() - t0;
 
     // fade in from black after the transition at the end of a level
     if(p_fadein)
@@ -520,17 +494,15 @@ void P_Drawer(void)
 
     if(am_bottom)
     {
-        unsigned long long t0 = I_GetSysTick();
-
         // The map lines are rebuilt every second logic tic (15 Hz), but not in the
         // frame that runs the tic (it already has the logic and the full scene)
         // but in the following interpolated frame, which is lighter. If no such
         // frame comes (30 fps), the rebuild happens in the next tic frame.
         // The lines are drawn in every frame.
-        extern int r_newtic;
         static int map_pending = 0;
-
         int redraw = 0;
+
+        t0 = I_GetSysTick();
 
         // every second tic only: the map is hardly noticeable at this rate
         if(r_newtic)
