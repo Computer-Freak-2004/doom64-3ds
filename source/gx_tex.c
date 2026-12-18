@@ -592,7 +592,13 @@ static void UploadWork(gxtex_t* t)
     if(c3d == &t->tex && t->vram)
         QueueVramCopy(t, c3d);
     else
+    {
+        // The CPU writes the texture through its data cache: flush it, or the GPU reads
+        // old memory until the cache happens to write it back (a new sky texture stayed
+        // black for a few frames after loading a level, longer on the Old 3DS)
         C3D_TexUpload(c3d, tex_work);
+        GSPGPU_FlushDataCache(c3d->data, c3d->size);
+    }
 }
 
 //

@@ -1379,7 +1379,8 @@ void M_Drawer(void)
     else
         alpha = 20;
 
-    GX_Begin2D();
+    // darkened background over the whole screen
+    GX_Begin2DTopLeft();
     GX_PolyFormat(POLY_ALPHA(alpha) | POLY_ID(63) | POLY_CULL_NONE | POLY_MODULATION);
     GX_NoTexture();
     GX_Color15(0);

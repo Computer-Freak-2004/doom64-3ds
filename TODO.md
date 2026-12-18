@@ -13,9 +13,6 @@
 
 ## After 1.0 (optional)
 - Remove unused includes (needs the real compiler to be sure).
-- Consider dropping `GX_2D_SCALE` (1.25): it is only used by the scaled 2D pass (`GX_Begin2D`)
-  for the sky and fire sky (`r_draw.c`), the menu background and the screen flash (`m_main.c`,
-  `st_main.c`). Convert them to real 400x240 coordinates.
 - Old 3DS: faster music mixing (`tsf.h`), so the full rate (32 kHz) fits into the 40% of core 1.
 
 ## Code guidelines

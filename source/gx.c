@@ -473,37 +473,14 @@ static void Begin2DPass(int target, int hud)
         return;
     }
 
-    if(target == 0)
-    {
-        pass->ox = (float)GX_VIEW_X;
-        pass->w = (float)GX_TOP_W;
-    }
-    else
-    {
-        pass->ox = 0.0f;
-        pass->w = (float)GX_BOT_W;
-    }
-
+    // Bottom screen: native 320x240
+    pass->ox = 0.0f;
     pass->oy = 0.0f;
-
-    if(target == 0)
-    {
-        pass->sc = GX_2D_SCALE;
-        pass->h = (float)GX_TOP_H;
-    }
-    else
-    {
-        // Bottom screen: native 320x240, no scaling
-        pass->sc = 1.0f;
-        pass->h = (float)GX_BOT_H;
-    }
+    pass->w = (float)GX_BOT_W;
+    pass->h = (float)GX_BOT_H;
+    pass->sc = 1.0f;
 
     Mtx_OrthoTilt(&pass->mtx, 0.0f, pass->w, pass->h, 0.0f, -1.0f, 1.0f, true);
-}
-
-void GX_Begin2D(void)
-{
-    Begin2DPass(0, 0);
 }
 
 void GX_Begin2DHud(void)

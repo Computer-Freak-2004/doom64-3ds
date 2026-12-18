@@ -110,6 +110,7 @@ unsigned long long I_GetSysTick(void);   // 268.11 MHz
 // linear memory used and total
 void        I_RamStats(int* heap_used_kb, int* heap_total_kb, int* linear_used_kb, int* linear_total_kb);
 dboolean    I_MainLoopRunning(void);
+dboolean    I_AnyInput(void);           // a button, the Circle Pad, C-Stick or touch screen is used
 
 void        I_StartFrame(void);
 void        I_FinishFrame(void);

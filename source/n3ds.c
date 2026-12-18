@@ -320,6 +320,13 @@ void I_StartFrame(void)
     GX_BeginFrame();
 }
 
+// A button (also the Circle Pad and C-Stick directions) or the touch screen is held.
+// Read once per tic in I_StartTic.
+dboolean I_AnyInput(void)
+{
+    return hidKeysHeld() != 0;
+}
+
 unsigned I_FrameNumber(void)
 {
     return (unsigned)gx_frame;

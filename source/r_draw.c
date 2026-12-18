@@ -1444,46 +1444,51 @@ static gxtex_t* R_ImageTexture(int lump, int mode)
 //
 // R_DrawSkyStrip
 //
-// Draws a sky texture across the top screen (virtual 256x192, widened by 32 units on each
-// side because the top screen is 400 pixels wide), scrolled with the view angle. It is
-// drawn in pieces of at most one texture width (U always 0..texw), so that no texture
-// repeat is needed (it did not work reliably in 2D passes). The color goes from topcolor
-// to bottomcolor.
+// Draws a sky texture across the top screen (400 pixels, top and bottom in screen pixels),
+// scrolled with the view angle. One texel is SKY_SCALE pixels wide, like the DS sky (256
+// texels across its 256 pixels) stretched to the 320 pixels of the 3D view. It is drawn in
+// pieces of at most one texture width (U always 0..texw), so that no texture repeat is
+// needed (it did not work reliably in 2D passes). The color goes from topcolor to bottomcolor.
 //
+
+#define SKY_SCALE       1.25f
 
 static void R_DrawSkyStrip(gxtex_t* tex, float texw, float texh, float top, float bottom,
                            rcolor topcolor, rcolor bottomcolor)
 {
-    float x = -32.0f;
-    float u = (float)(-(int)((viewangle >> 22) & 0xff)) - 32.0f;
+    float x = 0.0f;
+    float u = (float)(-(int)((viewangle >> 22) & 0xff)) - 32.0f;   // texel at the left edge
 
-    GX_Begin2D();
+    GX_Begin2DTopLeft();
     GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
     GX_Texture(tex, GXT_CLAMP_S | GXT_CLAMP_T);
 
-    while(x < 288.0f)
+    while(x < 400.0f)
     {
         float piece_u = u - texw * floorf(u / texw);    // 0..texw
-        float piece_w = texw - piece_u;
+        float piece_texels = texw - piece_u;
+        float piece_x;
 
-        if(piece_w > 288.0f - x)
-            piece_w = 288.0f - x;
+        if(piece_texels > (400.0f - x) / SKY_SCALE)
+            piece_texels = (400.0f - x) / SKY_SCALE;
+
+        piece_x = piece_texels * SKY_SCALE;
 
         GX_Begin(GX_QUADS);
         GX_Color15(topcolor);
         GX_TexCoord(piece_u, 0);
         GX_Vertex2(x, top);
-        GX_TexCoord(piece_u + piece_w, 0);
-        GX_Vertex2(x + piece_w, top);
+        GX_TexCoord(piece_u + piece_texels, 0);
+        GX_Vertex2(x + piece_x, top);
         GX_Color15(bottomcolor);
-        GX_TexCoord(piece_u + piece_w, texh);
-        GX_Vertex2(x + piece_w, bottom);
+        GX_TexCoord(piece_u + piece_texels, texh);
+        GX_Vertex2(x + piece_x, bottom);
         GX_TexCoord(piece_u, texh);
         GX_Vertex2(x, bottom);
         GX_End();
 
-        x += piece_w;
-        u += piece_w;
+        x += piece_x;
+        u += piece_texels;
     }
 }
 
@@ -1509,9 +1514,10 @@ static void R_DrawSkyPic(int lump, int yoffset)
     lumpdata = (short*)lumpinfo[lump].cache;
     ph = R_PadTextureDims(lumpdata[1]);
 
-    // Original: clip space (-1..1) = 256x192
+    // the horizon is at y 120; one texel is 0.9375 pixels high (DS: 0.75 of 192 lines, here
+    // stretched to the 240 lines of the screen)
     R_DrawSkyStrip(tex, (float)R_PadTextureDims(lumpdata[0]), (float)ph,
-        96.0f - (0.75f * (float)(ph - yoffset)), 96.0f + (0.75f * (float)yoffset),
+        120.0f - (0.9375f * (float)(ph - yoffset)), 120.0f + (0.9375f * (float)yoffset),
         RGB15(31, 31, 31), RGB15(31, 31, 31));
 }
 
@@ -1796,8 +1802,8 @@ static void R_DrawFire(void)
     if(changed)
         GXTex_Update8(tex, fire_data, 64, 64, 64, gfx_imgpal[index], GXT_TRANS0_NEVER);
 
-    // upper half of the virtual 256x192 screen, 64x64 texture
-    R_DrawSkyStrip(tex, 64.0f, 64.0f, 0.0f, 96.0f, sky->skycolor[0], sky->skycolor[1]);
+    // upper half of the screen, 64x64 texture
+    R_DrawSkyStrip(tex, 64.0f, 64.0f, 0.0f, 120.0f, sky->skycolor[0], sky->skycolor[1]);
 }
 
 //

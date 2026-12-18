@@ -349,7 +349,7 @@ static void ST_DrawKey(player_t* player, int key, int offset)
 
 static void ST_DrawFlash(rcolor color, int alpha)     // alpha 0..255
 {
-    GX_Begin2D();
+    GX_Begin2DTopLeft();
     I_CheckGFX();
 
     // POLY_ALPHA(1): blending on; the real alpha (256 steps) is set after it

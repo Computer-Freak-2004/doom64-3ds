@@ -978,8 +978,13 @@ static dboolean titlemusic = false;    // title music runs through title screen 
 // Title_Ticker
 //
 
+// After 30 seconds without input the credits come (see D_DoomLoop). Every input, also in
+// the menus, starts the wait again.
 static int Title_Ticker(void)
 {
+    if(I_AnyInput())
+        pagetic = gametic;
+
     if((gametic - pagetic) >= (TICRATE * 30))
         return 1;
 

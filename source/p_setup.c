@@ -1007,6 +1007,10 @@ void P_SetupSky(void)
 
     if(sky->backdrop[0])
         skybackdropnum = W_GetNumForName(sky->backdrop);
+
+    // The sky is drawn before the BSP pass and uses skyvisible from the previous frame:
+    // without this the first frame of a level had no sky if the last one had none
+    skyvisible = true;
 }
 
 /*

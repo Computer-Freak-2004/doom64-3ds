@@ -19,12 +19,9 @@
 #define GX_BOT_W        320
 #define GX_BOT_H        240
 
-// The engine draws 2D (HUD, menu, images) in a virtual 256x192 space.
-#define GX_2D_SCALE     1.25f   // 256x192 -> 320x240
-
-// The 3D area (4:3) is centered on the top screen
-#define GX_VIEW_X       40
-#define GX_VIEW_W       320
+// 2D is drawn 1:1 in screen pixels (see the GX_Begin2D... functions below): either from
+// the top left of the screen, or in a 256x192 area (the size of the DS screen, which the
+// HUD, menu and image positions of the engine use) that is centered or at the bottom.
 
 // ----------------------------------------------------------------------
 // Textures (gx_tex.c)
@@ -122,7 +119,6 @@ void        GX_BeginSkyPlane(float fovy_degrees);   // perspective without camer
 int         GX_CaptureTop(uint32* rgb);
 
 // 2D passes. Later calls are drawn over earlier ones.
-void        GX_Begin2D(void);           // top: virtual 256x192, scaled to 320x240 and centered
 void        GX_Begin2DTopLeft(void);    // top: 1:1, origin at the top left of the screen edge
 void        GX_Begin2DCenter(void);     // top: 256x192 unscaled, centered
 void        GX_Begin2DHud(void);        // top: 256x192 unscaled, bottom center

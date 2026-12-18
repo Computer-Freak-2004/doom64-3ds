@@ -9,6 +9,7 @@
   - Platform, sound and save game code tidied up, clearer variable names
   - Graphics code tidied up (merged duplicate code, clearer names)
   - Game and menu code tidied up (smaller functions, removed dead DS code)
+  - Removed the scaled 2D mode (GX_2D_SCALE) -> the sky is drawn in screen pixels
   - All compiler warnings fixed (`-Wall -Wextra`)
   - Removed the periodic music log line
   - No absolute paths in the binary (`-ffile-prefix-map`)
@@ -17,6 +18,8 @@
   - Light glow is closer to surfaces
   - Old 3DS: closing the Rosalina menu no longer freezes the console (music at 27 kHz, 40% of core 1)
   - Images wider than 256 pixels (like the Midway credits) are no longer squeezed
+  - Title screen: the credits no longer start while you use the menu
+  - Fix missing sky in first frame of a level
 
 ## v0.9 - Stereoscopic 3D, gyro aim, WadGen
 
