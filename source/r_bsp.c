@@ -485,7 +485,9 @@ static void NOINLINE R_Subsector(int num)
         if(r_clipscale != FRACUNIT)
             dir2 = (dir2 * 4) / 5;
 
-        if((-dir2 - 16) > dir1 || (dir2 - 16) > dir1)
+        // 48 units beyond the edge of the view: wide sprites (chaingun, box of rockets) are
+        // only dropped when they are completely outside (16 dropped them while half visible)
+        if((-dir2 - 48) > dir1 || (dir2 - 48) > dir1)
             continue;
 
         if(!R_AddVisSprite(thing, sub))

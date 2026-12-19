@@ -159,12 +159,12 @@ void R_LightGetRGB(int h, int s, int v, int *r, int *g, int *b)
 //
 
 // Gamma: slider 16 = unchanged. Towards 0 the mid-tones get darker (exponent up to 2),
-// towards 32 they get brighter (exponent down to 0.7: more would flatten the picture,
-// since the dark areas lose their contrast). Black and full white stay as they are.
+// towards 32 they get brighter (exponent down to 0.5: the dark areas get much brighter but
+// lose some of their contrast). Black and full white stay as they are.
 static void R_BuildGammaTable(byte* gammalut)
 {
     float slider = (float)(16 - m_gamma) / 16.0f;
-    float exponent = (slider >= 0.0f) ? powf(2.0f, slider) : powf(0.7f, -slider);
+    float exponent = (slider >= 0.0f) ? powf(2.0f, slider) : powf(0.5f, -slider);
     int i;
 
     for(i = 0; i < 256; i++)

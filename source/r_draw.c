@@ -4,6 +4,7 @@
 #include "r_local.h"
 #include "z_zone.h"
 #include "p_local.h"
+#include "p_spec.h"
 #include "w_wad.h"
 #include "s_sound.h"
 #include "sounds.h"
@@ -49,25 +50,24 @@ static subsector_t* spr_prevssect = NULL;
 //
 // Reduced flashing (Display menu)
 // The light level of a sector (flickering, strobing, pulsing lights) is drawn as a glow and
-// added to switches and sprites. With "Flashing: Reduced" a sector whose light jumps
-// (strobes, alarms, flickering) is drawn with a slow, soft pulse instead: from dark up to
-// FLASH_STRENGTH percent of the brightest level of the blinking and back, once every
-// FLASH_PERIOD tics. A sector pulses as long as its light jumps. Lights that
-// change slowly (glowing, running lights: 2 per tic) are drawn as they are. Only the drawing
-// changes; the game logic and the saved values are not touched.
+// added to switches and sprites. With "Flashing: Reduced" a sector with a light that switches
+// hard between bright and dark (broken lights, strobes, fire flicker, also when combined with
+// another sector) is drawn with a slow, soft pulse instead: from dark up to its brightest
+// level and back, once every FLASH_PERIOD tics. Only the very bright strobes (127, e.g. in
+// level 5) are limited to FLASH_MAX, the others reach the same brightness as in the original. Lights that already
+// change smoothly (glowing and running lights) are drawn as they are. The kind of light is taken
+// from the sector's light thinker. Only the drawing changes; the game logic is not touched.
 //
 
-#define FLASH_JUMP      4       // a change of more than this per tic counts as blinking
 #define FLASH_PERIOD    90      // length of one pulse in tics (3 seconds)
-#define FLASH_STRENGTH  35      // percent of the brightest level of the blinking
+#define FLASH_MAX       44      // brightest level of a pulse (35% of the 127 strobes)
 
 typedef struct
 {
     byte    level;      // drawn light level
-    byte    last;       // real light level of the last tic
     byte    peak;       // brightest level while blinking
     byte    tic;        // position in the pulse (0 = not pulsing)
-    byte    jumped;     // the light jumped during the current pulse
+    byte    hard;       // the sector has a light that switches hard (this tic)
 } flashlight_t;
 
 static flashlight_t*    flash_lights = NULL;    // one per sector
@@ -77,6 +77,55 @@ static int              flash_numsectors = 0;
 static int R_ClampLight(int level)
 {
     return MIN(MAX(level, 0), 255);
+}
+
+// Light thinkers that switch between bright and dark from one tic to the next
+static dboolean R_IsHardLight(actionf_p1 func)
+{
+    return func == (actionf_p1)T_LightFlash ||
+        func == (actionf_p1)T_StrobeFlash ||
+        func == (actionf_p1)T_FireFlicker;
+}
+
+// The sector of a light thinker that switches hard, or NULL
+static sector_t* R_HardLightSector(thinker_t* thinker)
+{
+    actionf_p1 func = thinker->function.acp1;
+
+    // a combined light copies another sector's light, so it counts like the thinker it copies
+    if(func == (actionf_p1)T_Combine)
+        return R_IsHardLight(((combine_t*)thinker)->func) ? ((combine_t*)thinker)->sector : NULL;
+
+    if(func == (actionf_p1)T_LightFlash)
+        return ((lightflash_t*)thinker)->sector;
+
+    if(func == (actionf_p1)T_StrobeFlash)
+        return ((strobe_t*)thinker)->sector;
+
+    if(func == (actionf_p1)T_FireFlicker)
+        return ((fireflicker_t*)thinker)->sector;
+
+    return NULL;
+}
+
+// Marks the sectors that have a hard switching light right now (thinkers come and go:
+// lights switched on by a trigger, specials removed by the game)
+static void R_MarkHardLights(void)
+{
+    int i;
+    thinker_t* thinker;
+    sector_t* sector;
+
+    for(i = 0; i < numsectors; i++)
+        flash_lights[i].hard = 0;
+
+    for(thinker = thinkercap.next; thinker != &thinkercap; thinker = thinker->next)
+    {
+        sector = R_HardLightSector(thinker);
+
+        if(sector)
+            flash_lights[sector - sectors].hard = 1;
+    }
 }
 
 // Once per tic: works out the drawn light level of every sector
@@ -97,26 +146,25 @@ void R_UpdateSectorLights(void)
             return;
 
         for(i = 0; i < numsectors; i++)
-            flash_lights[i].level = flash_lights[i].last = (byte)R_ClampLight(sectors[i].lightlevel);
+            flash_lights[i].level = (byte)R_ClampLight(sectors[i].lightlevel);
 
         flash_sectors = sectors;
         flash_numsectors = numsectors;
         return;
     }
 
+    R_MarkHardLights();
+
     for(i = 0; i < numsectors; i++)
     {
         flashlight_t* light = &flash_lights[i];
         int real = R_ClampLight(sectors[i].lightlevel);
-        int jump = abs(real - light->last) > FLASH_JUMP;
         int pulse;
 
-        light->last = (byte)real;
-
-        // a calm sector is drawn as it is, until its light jumps: then a pulse starts
+        // a sector without a hard switching light is drawn as it is
         if(!light->tic)
         {
-            if(!jump)
+            if(!light->hard)
             {
                 light->level = (byte)real;
                 continue;
@@ -125,21 +173,15 @@ void R_UpdateSectorLights(void)
             light->peak = 0;
         }
 
-        if(jump)
-            light->jumped = 1;
-
         light->peak = (byte)MAX(light->peak, real);
 
         // 0..256, soft at both ends (0 at the start and end of the pulse)
         pulse = (int)((1.0f - cosf((float)light->tic * (6.2831853f / FLASH_PERIOD))) * 128.0f);
-        light->level = (byte)(light->peak * pulse / 256 * FLASH_STRENGTH / 100);
+        light->level = (byte)(MIN(light->peak, FLASH_MAX) * pulse / 256);
 
-        // end of a pulse: another one if the light jumped during this one
+        // end of a pulse: another one while the light still switches hard
         if(++light->tic >= FLASH_PERIOD)
-        {
-            light->tic = light->jumped ? 1 : 0;
-            light->jumped = 0;
-        }
+            light->tic = light->hard ? 1 : 0;
     }
 }
 

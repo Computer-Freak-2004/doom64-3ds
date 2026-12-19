@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+- Rewrote README with screenshots and put technical notes in TECHNICAL 
 - Display
   - Flashing option (*Options > Display*): blinking lights pulse slowly, softer lightning
   - Version number on the title screen
+  - Gamma: stronger brightening at the high end
 - Code cleanup
   - Platform, sound and save game code tidied up, clearer variable names
   - Graphics code tidied up (merged duplicate code, clearer names)
@@ -20,6 +22,8 @@
   - Images wider than 256 pixels (like the Midway credits) are no longer squeezed
   - Title screen: the credits no longer start while you use the menu
   - Fix missing sky in first frame of a level
+  - Reduced flashing: only hard flashing lights (strobes, broken lights, flicker) pulse, at their original brightness
+  - Wide sprites (weapons, ammo boxes) no longer disappear at the screen edge
 
 ## v0.9 - Stereoscopic 3D, gyro aim, WadGen
 
