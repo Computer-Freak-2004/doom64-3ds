@@ -8,7 +8,12 @@
 - `source/n3ds.c`, `n3ds_snd.c`, `n3ds_mus.c`: startup, SD access, input, timing, map sub-screen, sound (ndsp), music (TinySoundFont).
 - `source/g_save.c`: save games (state is written to the file and re-created on loading)
 - `source/w_file.c`: WAD RAM cache
-- `tools/wadlist.py`: lump list of the WAD
+- `tools/`: Python helpers for working with the game data (all take the file as first argument)
+  - `wadlist.py`: all lumps of the WAD (name, size, offset); the list is long, so write it to a file: `python3 wadlist.py DOOM64.WAD > lumps.txt`
+  - `wadlumps.py`: lumps of the WAD, optionally only those containing a text, or a hex dump of one lump
+  - `mapsectors.py`: sectors of a map with a special (light effects etc.) and the area they cover
+  - `mapcameras.py`: cameras of a map and the lines that start a camera scene
+  - `sf2info.py`: structure of the SoundFont (sizes, samples, loops, presets)
 - All other files: 
   - engine from the DS port
   - GPU accesses in `r_draw.c`, `r_data.c`, `r_main.c`, `st_main.c`, `m_main.c`, `d_main.c` etc. were replaced by GX calls
@@ -16,11 +21,13 @@
 
 ## Rendering
 
-- renderer converted from the DS's direct GPU registers to the PICA200 (citro3d)
+- Renderer converted from the DS's direct GPU registers to the PICA200 (citro3d)
 - Skies (horizon graphics, fire):
   - Drawn in pieces of at most one texture width (texture repeat in 2D passes did not work reliably)
   - Scroll offset comes from the view angle, with the correct sign -> the sky scrolls with the view
+- Cloud skies: drawn as a scrolling plane with thunder flashes
 - Without a sky (e.g. level 21) none is drawn
+- *Flashing: Reduced*: sectors with hard switching lights (strobe, broken light, fire flicker, found by their light thinker) are drawn with a slow pulse instead; glowing and running lights stay as they are. Only the drawing changes, not the game logic
 - Differences from the DS version:
   - The DS's 1/16 shift of the 3D scene to the left was not adopted
   - 60 fps: logic at 30 Hz/tics, frames interpolated (`source/r_interp.c`) at up to 60 Hz
@@ -34,10 +41,10 @@
 
 - Rendered with TinySoundFont (MIT license, `tsf.h`/`tml.h`)
 - Adapted to int16 samples for the 3DS
-- Runs in its own thread on core 2 and core 1 on Old 3DS
+- Runs in its own thread: New 3DS on core 2 (32728 Hz), Old 3DS on core 1 with a 40% CPU limit (27273 Hz)
 - ndsp is only driven from the main thread
-- The entire Soundfont (~5 MB) is loaded into RAM at startup
-- Sound on real HW needs dsp firmware dumped in `sdmc:/3ds/dspfirm.cdc`
+- The entire SoundFont (~5 MB) is loaded into RAM at startup
+- Sound on real HW needs DSP firmware dumped in `sdmc:/3ds/dspfirm.cdc`
 - On exit the music thread is stopped first, then graphics and log are closed
 
 ## Save games
@@ -53,14 +60,14 @@
 
 ## Settings/Logging
 
-- Settings (brightness, gamma, volumes, messages, status bar, FPS, turn speed, run toggle/hold, button assignment, VSync, FPS limit, map on/off) are stored in `settings.cfg`
+- All options of the Options menu and the FPS counter are stored in `settings.cfg`
 - Also writes `log.txt` (startup, memory, errors) -> useful for debugging, include it when reporting problems!
 - Both files are in the data folder `sdmc:/3ds/doom64/`
 - Errors (`I_Error`) are shown on the top screen and written to `log.txt`
 
 ## Performance
 
-- Vsync:
+- VSync:
   - Every frame starts at the vblank (`C3D_FRAME_SYNCDRAW`) -> even frame delivery
   - A frame that needs more than 16.7 ms from the vblank to its end is shown at 30 fps
   - *Options > Display > VSync*: On (default) or Off (no waiting: can be faster in heavy scenes,
@@ -91,6 +98,12 @@
 - Text:
   - Small text is drawn from one font texture in one batch
 
+## CIA
+
+- `assets/`: icon, banner image and sound, makerom description (`doom64.rsf`)
+- Old 3DS: 64 MB mode like the Homebrew Launcher; New 3DS: 124 MB, 804 MHz, L2 cache
+- makerom 0.19.0 drops the minor version number (Project_CTR issue #169), 0.18.4 works
+
 ## Developer Mode
 
 *Pause menu > Debug > Developer Mode* shows these values in green on the bottom screen:
@@ -114,7 +127,7 @@
   - Logic: game logic; Build: frame assembled on the CPU; Submit: handed to the GPU
   - Flush / Sync / Cmds / End: the steps of Submit (cache flush, wait for the GPU and vsync, draw commands, frame end)
   - Sync is idle time: at 60 fps a frame has 16.7 ms, so a large Sync means there is headroom
-- **Music:** render time per audio buffer (average, worst case of the last second) against the budget of 31 ms, and the number of voices playing
-  - If the worst case gets close to 31 ms, the music will stutter
+- **Music:** render time per audio buffer (average, worst case of the last second) against the budget (31 ms on the New 3DS, 38 ms on the Old 3DS), and the number of voices playing
+  - If the worst case gets close to the budget, the music will stutter
 
 The text itself costs time (about 7 fps on an Old 3DS in heavy scenes): measure real frame rates with it off.

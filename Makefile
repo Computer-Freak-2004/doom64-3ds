@@ -1,6 +1,8 @@
 #---------------------------------------------------------------------------------
 # Doom 64 for the Nintendo 3DS (port of Doom 64 DS)
-# Build:  make        (requires devkitARM, libctru, citro3d)
+# Build:  make        (requires devkitARM, libctru, citro3d, bannertool, makerom)
+#         builds doom64.3dsx (Homebrew Launcher) and doom64.cia (HOME Menu)
+# note: makerom 0.19.0 drops the minor number (Project_CTR issue #169), 0.18.4 works
 #---------------------------------------------------------------------------------
 .SUFFIXES:
 
@@ -20,9 +22,14 @@ DATA        :=
 
 APP_TITLE       := Doom 64
 APP_VERSION     := 0.9
-APP_DESCRIPTION := Doom64 3DS v$(APP_VERSION)
+APP_DESCRIPTION := Doom 64 3DS v$(APP_VERSION)
 APP_AUTHOR      := svkaiser, Computer_Freak_2004, Claude
-APP_ICON        := $(DEVKITPRO)/libctru/default_icon.png
+APP_ICON        := $(TOPDIR)/assets/icon.png
+
+# CIA: banner (256x128 image, short sound) and makerom description
+BANNER_IMAGE    := $(TOPDIR)/assets/banner.png
+BANNER_AUDIO    := $(TOPDIR)/assets/banner.wav
+CIA_RSF         := $(TOPDIR)/assets/doom64.rsf
 
 ARCH    := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 
@@ -94,14 +101,34 @@ $(BUILD):
 
 clean:
 	@echo clean ...
-	@rm -fr $(BUILD) $(TARGET).3dsx $(OUTPUT).smdh $(TARGET).elf
+	@rm -fr $(BUILD) $(TARGET).3dsx $(OUTPUT).smdh $(TARGET).elf $(TARGET).cia $(TARGET).bnr
 
 #---------------------------------------------------------------------------------
 else
 
 DEPENDS := $(OFILES:.o=.d)
 
+# title version of the CIA (FBI shows it as major.minor.micro): 1.0 -> major 1, minor 0;
+# makerom takes it as one number: major in bits 10-15, minor in bits 4-9, micro in bits 0-3
+VERSION_MAJOR := $(word 1,$(subst ., ,$(APP_VERSION)))
+VERSION_MINOR := $(word 2,$(subst ., ,$(APP_VERSION)))
+CIA_VERSION   := $(shell echo $$(( ($(VERSION_MAJOR) << 10) | ($(VERSION_MINOR) << 4) )))
+
+.PHONY: binaries
+
+binaries: $(OUTPUT).3dsx $(OUTPUT).cia
+
 $(OUTPUT).3dsx : $(OUTPUT).elf $(_3DSXDEPS)
+
+$(OUTPUT).bnr : $(BANNER_IMAGE) $(BANNER_AUDIO)
+	@bannertool makebanner -i $(BANNER_IMAGE) -a $(BANNER_AUDIO) -o $@
+	@echo built ... $(notdir $@)
+
+# also rebuilt when the Makefile changes (version number)
+$(OUTPUT).cia : $(OUTPUT).elf $(OUTPUT).smdh $(OUTPUT).bnr $(CIA_RSF) $(MAKEFILE_LIST)
+	@makerom -f cia -o $@ -target t -exefslogo -rsf $(CIA_RSF) -elf $(OUTPUT).elf \
+		-icon $(OUTPUT).smdh -banner $(OUTPUT).bnr -ver $(CIA_VERSION)
+	@echo built ... $(notdir $@) "(version $(APP_VERSION) = $(CIA_VERSION))"
 
 $(OFILES_SOURCES) : $(HFILES)
 

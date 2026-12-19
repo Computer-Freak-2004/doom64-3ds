@@ -5,7 +5,7 @@ This port for the 3DS is based on [svkaiser/doom64DS](https://github.com/svkaise
 
 ## Screenshots
 
-![Level 1](/screenshots/lvl1.png) ![Level 13](/screenshots/lvl13.png) ![Level 23](/screenshots/lvl23_menu.png)
+![Level 1](/screenshots/lvl1.png) ![Level 13](/screenshots/lvl13.png) ![Level 4 display menu](/screenshots/lvl4_menu.png) ![Level 23 buttons menu](/screenshots/lvl23_menu.png)
 
 ## How this was made
 
@@ -49,7 +49,7 @@ WadGen writes both files next to the program. Without `DOOMSND.SF2` the game run
 
 The required ROM has the following SHA256 checksum: `d3404a7e8ca9d20ba034651932e67aa90c6c475c5f4738f222cd1e3056df935f`.
 
-No game data from Doom 64 is included in this repository.
+No game data from Doom 64 is included in this repository, except the logo and sound effect for the CIA.
 
 ## Display
 
@@ -116,6 +116,7 @@ Fire, use, run, next/previous weapon, map zoom and the gyro button can be reassi
 - `libctru`
 - `citro3d`
 - `picasso` for shader assembly
+- `bannertool` and `makerom` for CIA
 
 ### Build
 
@@ -127,6 +128,7 @@ The build produces `doom64.3dsx` and `doom64.cia`.
 ### Debugging
 
 The *Pause menu > Debug > Developer Mode* option shows memory use, vertex/batch counts and timings (CPU and GPU) on the bottom screen.
+More about the structure, rendering, music and performance can be found in [TECHNICAL.md](TECHNICAL.md).
 
 ## Changelog
 

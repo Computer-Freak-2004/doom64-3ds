@@ -1,8 +1,7 @@
 # TODO list
 
 ## Plan
-- 1.0 (target 24.12.): bugfixes only, version number, README, and as the very last step
-  icon/banner and the CIA build. Then play the whole game once and look for bugs.
+- 1.0 (target 24.12.): bugfixes only, version number and license file. Then play the whole game once and look for bugs.
 - Not planned for 1.0: more options (circle pad sensitivity/deadzone) unless they come for free.
 
 ## Rendering
@@ -14,6 +13,8 @@
 ## After 1.0 (optional)
 - Remove unused includes (needs the real compiler to be sure).
 - Old 3DS: faster music mixing (`tsf.h`), so the full rate (32 kHz) fits into the 40% of core 1.
+- CIA version: makerom 0.19.0 drops the minor number (Project_CTR issue #169). Fine for 1.0;
+  for 1.1 and later use makerom 0.18.4 or a fixed version.
 
 ## Code guidelines
 - Keep it simple and readable. The target is one fixed platform (400x240 top, 320x240 bottom), so
@@ -35,10 +36,10 @@
   Doom64EX (`p_enemy.c`, `p_doors.c`, `p_floor.c`, ...).
 
 ## Release 1.0
+- License file: `LICENSE` with the full GPL 2.0 text in the project root (the README links to it;
+  the text can be taken from doom64DS). The MIT notice of TinySoundFont/TinyMidiLoader stays in the
+  headers of `tsf.h` and `tml.h`, no extra file needed.
+- Test the installed CIA: starts from the HOME Menu, music on the New 3DS (core 2), enough memory
+  on the Old 3DS (log).
 - Version number: `APP_VERSION` in the Makefile (3DSX, CIA, log and title screen use it) to 1.0,
   CHANGELOG "Unreleased" to "v1.0".
-- README for release: data instructions (WAD, SoundFont), what Doom 64 is and that your own data is
-  needed, AI disclosure, GPL note, changelog.
-- Credits for `tsf.h` and `tml.h` (TinySoundFont, TinyMidiLoader, MIT) in the README license part.
-- Last step: icon (SMDH) and banner, provided by the project owner, and the CIA build
-  (`bannertool`/`makerom` steps in the Makefile; 3DSX stays the main test target).

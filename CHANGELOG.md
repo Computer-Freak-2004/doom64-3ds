@@ -2,11 +2,15 @@
 
 ## Unreleased
 
-- Rewrote README with screenshots and put technical notes in TECHNICAL 
+- Docs
+  - Rewrote README with screenshots
+  - put technical notes from README in TECHNICAL
 - Display
   - Flashing option (*Options > Display*): blinking lights pulse slowly, softer lightning
   - Version number on the title screen
   - Gamma: stronger brightening at the high end
+- Build
+  - add CIA build with icon and banner
 - Code cleanup
   - Platform, sound and save game code tidied up, clearer variable names
   - Graphics code tidied up (merged duplicate code, clearer names)
