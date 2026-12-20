@@ -1,7 +1,7 @@
 # TODO list
 
 ## Plan
-- 1.0 (target 24.12.): bugfixes only, version number and license file. Then play the whole game once and look for bugs.
+- 1.0 (target 24.12.): bugfixes only. Play the whole game once and look for bugs, then tag v1.0.
 - Not planned for 1.0: more options (circle pad sensitivity/deadzone) unless they come for free.
 
 ## Rendering
@@ -36,10 +36,6 @@
   Doom64EX (`p_enemy.c`, `p_doors.c`, `p_floor.c`, ...).
 
 ## Release 1.0
-- License file: `LICENSE` with the full GPL 2.0 text in the project root (the README links to it;
-  the text can be taken from doom64DS). The MIT notice of TinySoundFont/TinyMidiLoader stays in the
-  headers of `tsf.h` and `tml.h`, no extra file needed.
 - Test the installed CIA: starts from the HOME Menu, music on the New 3DS (core 2), enough memory
-  on the Old 3DS (log).
-- Version number: `APP_VERSION` in the Makefile (3DSX, CIA, log and title screen use it) to 1.0,
-  CHANGELOG "Unreleased" to "v1.0".
+  on the Old 3DS (log), FBI shows version 1.0.0.
+- Play the whole game once, fix what comes up, then tag v1.0.

@@ -21,7 +21,7 @@ INCLUDES    := source
 DATA        :=
 
 APP_TITLE       := Doom 64
-APP_VERSION     := 0.9
+APP_VERSION     := 1.0
 APP_DESCRIPTION := Doom 64 3DS v$(APP_VERSION)
 APP_AUTHOR      := svkaiser, Computer_Freak_2004, Claude
 APP_ICON        := $(TOPDIR)/assets/icon.png

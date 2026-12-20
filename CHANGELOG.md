@@ -1,14 +1,17 @@
 # Changelog
 
-## Unreleased
+## v1.0 - CIA build and final polish
 
 - Docs
   - Rewrote README with screenshots
   - put technical notes from README in TECHNICAL
+  - Added LICENSE (GPL 2.0)
 - Display
   - Flashing option (*Options > Display*): blinking lights pulse slowly, softer lightning
+  - Monsters and items flicker with the light of their own sector
   - Version number on the title screen
   - Gamma: stronger brightening at the high end
+  - Old 3DS: VSync is off by default for better performance
 - Build
   - add CIA build with icon and banner
 - Code cleanup

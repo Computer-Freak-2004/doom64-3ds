@@ -1221,22 +1221,26 @@ static void R_DrawSprite(mobj_t* thing)
         color = RGB15(31, 31, 31);
     else
     {
+        sector_t* sector = thing->subsector->sector;
         light_t *light;
         int r;
         int g;
         int b;
 
-        light = &lights[thing->subsector->sector->colors[LIGHT_THING]];
+        // color and light level of the sector the thing stands in (like on the N64). The light
+        // level used to come from frontsector, which here is only the last drawn sector of the
+        // scene: all sprites flickered with that one sector instead of their own
+        light = &lights[sector->colors[LIGHT_THING]];
 
         r = light->active_r;
         g = light->active_g;
         b = light->active_b;
 
-        if(R_SectorLight(thing->subsector->sector))
+        if(R_SectorLight(sector))
         {
-            r = MIN(r + R_SectorLight(frontsector), 255);
-            g = MIN(g + R_SectorLight(frontsector), 255);
-            b = MIN(b + R_SectorLight(frontsector), 255);
+            r = MIN(r + R_SectorLight(sector), 255);
+            g = MIN(g + R_SectorLight(sector), 255);
+            b = MIN(b + R_SectorLight(sector), 255);
         }
 
         color = RGB8(r, g, b);

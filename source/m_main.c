@@ -62,7 +62,7 @@ int m_gyrostrength = 16;        // gyro aiming strength, slider 0..M_SLIDERMAX: 
 int m_gyroaxis = 1;             // only in the settings file: gyro axis for turning, 0 = x, 1 = y, 2 = z
 int m_gyroinvert = 0;           // only in the settings file: 1 = turn the other way
 int m_showfps = 0;
-int m_vsync = 0;                // 0 = On, 1 = Off (see GX_EndFrame)
+int m_vsync = 0;                // 0 = On, 1 = Off (see GX_EndFrame); default see M_DefaultVsync
 int m_fpslimit = 3;             // 0..4 = 30, 40, 50, 60 fps, no limit (see GX_EndFrame)
 int m_reduceflash = 0;          // 1 = blinking sector lights and lightning are softened (r_draw.c)
 
@@ -259,12 +259,21 @@ void M_SaveSettings(void)
     m_savedvalid = 1;
 }
 
+// VSync default: on for the New 3DS (even frame times), off for the Old 3DS (a frame that
+// misses the vblank does not have to wait for the next one; hardly any tearing in tests)
+static int M_DefaultVsync(void)
+{
+    return I_IsNew3DS() ? 0 : 1;
+}
+
 void M_LoadSettings(void)
 {
     FILE* f = fopen(I_FilePath("settings.cfg"), "r");
     char key[32];
     int val, i;
     int found = 0;
+
+    m_vsync = M_DefaultVsync();
 
     if(f)
     {
@@ -1290,7 +1299,7 @@ void M_Ticker(void)
             M_AdvanceMenu(MENU_GAMEOPTIONS, 4, M_GenericDrawer);
             break;
         case menu_displaydefault:
-            m_brightness = 16; m_gamma = 16; m_showmessages = 1; m_showstatusbar = 1; m_vsync = 0; m_fpslimit = 3; m_reduceflash = 0;
+            m_brightness = 16; m_gamma = 16; m_showmessages = 1; m_showstatusbar = 1; m_vsync = M_DefaultVsync(); m_fpslimit = 3; m_reduceflash = 0;
             S_StartSound(NULL, sfx_switch2);
             M_ApplySettings();
             break;

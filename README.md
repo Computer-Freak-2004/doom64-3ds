@@ -15,7 +15,7 @@ I compile it in WSL and give test results with logs, screenshots and crash dumps
 
 ## Quick Start
 
-1. Download the .zip from the latest Release. 
+1. Download the zip from the latest Release. 
 2. Extract the zip archive on your computer. 
 3. Copy the `/3ds` folder to the root of your SD card.
 4. Optionally copy the doom64.cia file to the `/cias` folder on your SD card.
