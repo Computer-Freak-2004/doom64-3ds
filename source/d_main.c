@@ -1102,8 +1102,8 @@ static void Credits_Drawer(void)
     }
     else
     {
-        // dark grey background
-        // 8 bit grey (0..30 like the N64) as a screen rectangle: the 5 bit clear color only has 4 steps
+        // dark gray background
+        // 8 bit gray (0..30 like the N64) as a screen rectangle: the 5 bit clear color only has 4 steps
         c = (cred_alpha1 * 30) / 255;
         GX_SetClearColor(0);
 

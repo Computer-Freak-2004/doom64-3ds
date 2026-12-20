@@ -12,6 +12,8 @@
   - Version number on the title screen
   - Gamma: stronger brightening at the high end
   - Old 3DS: VSync is off by default for better performance
+  - Bottom screen: four map zoom steps (same for each level), the zoom is saved
+  - Bottom screen: weapon numbers are gray until you have the weapon
 - Build
   - add CIA build with icon and banner
 - Code cleanup
@@ -27,7 +29,7 @@
   - Light glow is closer to surfaces
   - Old 3DS: closing the Rosalina menu no longer freezes the console (music at 27 kHz, 40% of core 1)
   - Images wider than 256 pixels (like the Midway credits) are no longer squeezed
-  - Title screen: the credits no longer start while you use the menu
+  - Title screen: the credits no longer start while using the menu
   - Fix missing sky in first frame of a level
   - Reduced flashing: only hard flashing lights (strobes, broken lights, flicker) pulse, at their original brightness
   - Wide sprites (weapons, ammo boxes) no longer disappear at the screen edge
@@ -40,7 +42,7 @@
   - Run toggle state is saved
 - Display
   - Stereoscopic 3D, switched on and off with the 3D slider of the console
-  - Bottom Screen: Doors are coloured on the automap
+  - Bottom Screen: Doors are colored on the automap
   - Bottom Screen: Unmaker Upgrades (Artifacts) are now displayed
   - Melt transition at the end of a level
   - Level start fades in from black

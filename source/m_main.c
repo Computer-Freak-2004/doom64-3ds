@@ -212,6 +212,7 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "fpslimit",    &m_fpslimit,      3, 4 },
     { "reduceflash", &m_reduceflash,   0, 1 },
     { "map",         &am_visible,      1, 1 },
+    { "mapzoom",     &am_zoomstep,     2, 3 },
     { "fire1",       &m_bind[ACT_FIRE][0],     6, M_NUMBUTTONS - 1 },
     { "fire2",       &m_bind[ACT_FIRE][1],     8, M_NUMBUTTONS - 1 },
     { "use1",        &m_bind[ACT_USE][0],      1, M_NUMBUTTONS - 1 },

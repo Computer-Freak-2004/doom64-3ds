@@ -119,7 +119,7 @@ static void SetupLists(void)
     SetupList(&pwad_sounds,     &pwad, "DS_START", "DS_END", NULL, NULL);
 }
 
-// Initialise the replace list
+// Initialize the replace list
 
 static void InitSpriteList(void)
 {

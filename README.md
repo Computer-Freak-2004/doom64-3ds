@@ -86,7 +86,7 @@ All 2D graphics (HUD, weapon, menus, logos, loading image) are rendered at their
 | L / ZL | Run (*Run Mode*: toggle or hold) |
 | X | Next weapon |
 | Y | Previous weapon |
-| Select | Cycle map zoom (far / medium / near) |
+| Select | Cycle map zoom (whole level / far / medium / near) |
 | Touch screen: drag | Turn |
 | Touch screen: `1`-`8` | Select weapon |
 | Touch screen: `M` | Toggle map |

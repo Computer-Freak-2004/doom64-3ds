@@ -730,8 +730,24 @@ int ST_DrawBigFont(int x, int y, rcolor color, const char* string)
 // ST_DrawTouch - touch buttons for the weapon change (bottom screen): a row of
 // small boxes along the lower edge (1 2 3 4 5 6 7 8 M), below the level text. The
 // boxes are dark and semi-transparent so the white numbers stay readable and the
-// map is still visible; the box of the current weapon is red.
+// map is still visible; the box of the current weapon is red, the numbers of
+// weapons the player does not have yet are gray.
 //
+
+// Does the player have a weapon in this slot? Slot 0 (fist) is always there.
+static dboolean ST_SlotOwned(const player_t* pl, int slot)
+{
+    if(slot == 0)
+        return true;
+
+    if(slot == 1)
+        return pl->weaponowned[wp_pistol];
+
+    if(slot == 2)
+        return pl->weaponowned[wp_shotgun] || pl->weaponowned[wp_supershotgun];
+
+    return pl->weaponowned[slot + wp_fist + 1];
+}
 
 void ST_DrawTouch(void)
 {
@@ -784,7 +800,8 @@ void ST_DrawTouch(void)
         int gy = TOUCH_BTN_Y0 + (TOUCH_BTN_H / 2) - 4;
 
         if(k < TOUCH_BTN_COUNT - 1)
-            ST_DrawMessage(gx, gy, ARGB16(31, 31, 31, 31), "%i", k + 1);
+            ST_DrawMessage(gx, gy, ST_SlotOwned(pl, k) ? ARGB16(31, 31, 31, 31) : ARGB16(31, 12, 12, 12),
+                "%i", k + 1);
         else
             ST_DrawMessage(gx, gy, ARGB16(31, 31, 31, 31), "M");
     }
@@ -815,7 +832,7 @@ static void ST_DrawArtifacts(player_t* p)
 
         scale = (float)box / (float)((w > h) ? w : h);
 
-        // fixed slot per upgrade, centred in it
+        // fixed slot per upgrade, centered in it
         x1 = (float)(320 - 16 - (2 - i) * slot) - ((float)w * scale) * 0.5f;
         y1 = (float)(240 - 36 - 14) - ((float)h * scale) * 0.5f;
         x2 = x1 + ((float)w * scale);

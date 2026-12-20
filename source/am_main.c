@@ -18,8 +18,8 @@ enum
 int             amCheating      = 0;        //villsa: no longer static..
 dboolean        automapactive   = false;   // stays false: the main view is never replaced
 dboolean        am_bottom       = false;   // map permanently on the bottom screen
-static int      am_zoomstep     = 1;       // 0 = far, 1 = medium, 2 = near
-static fixed_t  am_steps[3];               // map scale of the three zoom steps
+int             am_zoomstep     = 2;       // 0 = whole level, 1 = far, 2 = medium, 3 = near (saved in settings.cfg)
+static fixed_t  am_steps[4];               // map scale of the four zoom steps
 
 // scale on entry
 #define INITSCALEMTOF   (.2*FRACUNIT)
@@ -85,23 +85,6 @@ static fixed_t m_x2, m_y2;      // UR x,y window location on the map (map coords
 static fixed_t  m_w;
 static fixed_t  m_h;
 
-// based on level size
-static fixed_t  min_x;
-static fixed_t  min_y;
-static fixed_t  max_x;
-static fixed_t  max_y;
-
-static fixed_t  max_w;          // max_x-min_x,
-static fixed_t  max_h;          // max_y-min_y
-
-// based on player size
-static fixed_t  min_w;
-static fixed_t  min_h;
-
-
-static fixed_t  min_scale_mtof; // used to tell when to stop zooming out
-static fixed_t  max_scale_mtof; // used to tell when to stop zooming in
-
 // used by MTOF to scale from map-to-frame-buffer coords
 static fixed_t scale_mtof = (fixed_t)INITSCALEMTOF;
 // used by FTOM to scale from frame-buffer-to-map coords (=1/scale_mtof)
@@ -159,77 +142,40 @@ static void AM_Rotate(fixed_t* x,  fixed_t* y, angle_t a, fixed_t xorig, fixed_t
 }
 
 //
-// AM_FindMinMaxBoundaries()
-//
-// Determines bounding box of all vertices,
-// sets global variables controlling zoom range.
-//
-
-static void AM_FindMinMaxBoundaries(void)
-{
-    int i;
-    fixed_t a;
-    fixed_t b;
-
-    min_x = min_y =  INT_MAX;
-    max_x = max_y = -INT_MAX;
-
-    for(i = 0; i < numvertexes; i++)
-    {
-        if(vertexes[i].x < min_x)
-            min_x = vertexes[i].x;
-        else if (vertexes[i].x > max_x)
-            max_x = vertexes[i].x;
-
-        if(vertexes[i].y < min_y)
-            min_y = vertexes[i].y;
-        else if (vertexes[i].y > max_y)
-            max_y = vertexes[i].y;
-    }
-
-    max_w = max_x - min_x;
-    max_h = max_y - min_y;
-
-    min_w = 2 * PLAYERRADIUS;
-    min_h = 2 * PLAYERRADIUS;
-
-    a = FixedDiv(f_w << FRACBITS, max_w);
-    b = FixedDiv(f_h << FRACBITS, max_h);
-
-    min_scale_mtof = a < b ? a : b;
-    max_scale_mtof = FixedDiv(f_h << FRACBITS, 2 * PLAYERRADIUS);
-}
-
-//
 // AM_ComputeZoomSteps()
 //
-// Three zoom steps that always differ from each other, whatever the level size:
-// far = the whole level fits, near = fixed close-up, medium = default view
-// (clamped so that it lies clearly between far and near).
+// Four zoom steps. Far, medium and near are fixed, the same in every level, each showing the map
+// 5/3 times larger than the one before (about 4500 x 3400, 2700 x 2000 and 1600 x 1200 map
+// units on the 320x240 screen). Before them comes the whole level, which depends on the level
+// size (in a small level at most 3/5 of far, so it stays a step of its own).
 //
 
 static void AM_ComputeZoomSteps(void)
 {
-    fixed_t far_s = min_scale_mtof;
-    fixed_t near_s = 0x2800;
-    fixed_t med_s = 0x1200;
+    fixed_t min_x = INT_MAX, max_x = -INT_MAX;
+    fixed_t min_y = INT_MAX, max_y = -INT_MAX;
+    fixed_t fit_w, fit_h, fit_scale;
+    int i;
 
-    if(far_s * 3 > max_scale_mtof)
-        far_s = max_scale_mtof / 3;
+    am_steps[1] = 0x1200;   // far
+    am_steps[2] = 0x1E00;   // medium (default)
+    am_steps[3] = 0x3200;   // near
 
-    if(near_s < far_s * 3)
-        near_s = far_s * 3;
-    if(near_s > max_scale_mtof)
-        near_s = max_scale_mtof;
+    // bounding box of the level
+    for(i = 0; i < numvertexes; i++)
+    {
+        min_x = MIN(min_x, vertexes[i].x);
+        max_x = MAX(max_x, vertexes[i].x);
+        min_y = MIN(min_y, vertexes[i].y);
+        max_y = MAX(max_y, vertexes[i].y);
+    }
 
-    if(med_s < far_s * 3 / 2)
-        med_s = far_s * 3 / 2;
-    if(med_s > near_s * 2 / 3)
-        med_s = near_s * 2 / 3;
+    // scale at which the whole level fits on the screen
+    fit_w = FixedDiv(f_w << FRACBITS, max_x - min_x);
+    fit_h = FixedDiv(f_h << FRACBITS, max_y - min_y);
+    fit_scale = MIN(fit_w, fit_h);
 
-    am_steps[0] = far_s;
-    am_steps[1] = med_s;
-    am_steps[2] = near_s;
+    am_steps[0] = MIN(fit_scale, am_steps[1] * 3 / 5);   // whole level
 }
 
 //
@@ -403,7 +349,7 @@ static void ITCM_CODE AM_DrawLine(mline_t* ml, int c)
 
 //
 // AM_SpecialColor
-// Doors get their own colours (key doors by key), other specials stay yellow.
+// Doors get their own colors (key doors by key), other specials stay yellow.
 //
 
 static int AM_SpecialColor(int special)
@@ -571,7 +517,6 @@ void AM_Start(void)
     stopped = false;
     automapactive = false;
     am_bottom = true;
-    am_zoomstep = 1;
     
     // find player to center on initially
     if(!playeringame[pnum = consoleplayer])
@@ -595,8 +540,6 @@ void AM_Start(void)
     // the map fills the bottom screen (320x240)
     f_w = 320;
     f_h = 240;
-
-    AM_FindMinMaxBoundaries();
 
     AM_ComputeZoomSteps();
     scale_mtof = am_steps[am_zoomstep];
@@ -628,14 +571,14 @@ dboolean AM_Responder(event_t* ev)
     }
 
     // The map zoom button (Select by default) only cycles the map zoom
-    // (far / medium / near); the main view and player controls are left untouched.
+    // (whole level / far / medium / near); the main view and player controls are left untouched.
     if(ev->type == ev_btndown && (ev->data & m_bindmask[ACT_MAPZOOM]))
     {
         buttons &= ~m_bindmask[ACT_MAPZOOM];
 
         if(am_bottom)
         {
-            am_zoomstep = (am_zoomstep + 1) % 3;
+            am_zoomstep = (am_zoomstep + 1) % 4;
             scale_mtof = am_steps[am_zoomstep];
 
             scale_ftom = FixedDiv(FRACUNIT, scale_mtof);

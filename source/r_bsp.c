@@ -401,7 +401,7 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
 
             if(hi > lo)
             {
-                // A slot counts as covered when its centre lies inside the wall, so two walls
+                // A slot counts as covered when its center lies inside the wall, so two walls
                 // meeting at one point cover every slot exactly once, overlaps cost nothing and
                 // the order of the segs does not matter.
                 int c0 = (int)(((int64_t)(lo - i * FRACUNIT) * 64) >> 16) >> 1;

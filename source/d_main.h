@@ -165,6 +165,7 @@ void AM_Ticker(void);
 void AM_Drawer(void);
 dboolean AM_NeedRedraw(void);
 extern int am_visible;     // map on/off (touch button)
+extern int am_zoomstep;    // map zoom: 0 = whole level, 1 = far, 2 = medium, 3 = near (map zoom button)
 dboolean AM_Responder(event_t* ev);
 
 //
