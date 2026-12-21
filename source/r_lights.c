@@ -171,12 +171,22 @@ static void R_BuildGammaTable(byte* gammalut)
         gammalut[i] = (byte)(255.0f * powf((float)i / 255.0f, exponent) + 0.5f);
 }
 
+// Minimum light: above the default brightness (slider 16) every light gets a base level, up to
+// 16 of 255 at the top of the slider, so places that are almost black in the map (e.g. a floor
+// in level 6) still show. It is added before the gamma curve, so a high gamma lifts it further
+// (16 becomes 64, 25%, at full gamma). Black is lifted, full white stays.
+static int R_LiftLight(int value, int min_light)
+{
+    return min_light + value * (255 - min_light) / 255;
+}
+
 void R_SetLightFactor(float lightfactor)
 {
     int l;
     light_t* light;
     float f;
     byte gammalut[256];
+    int min_light = MAX(m_brightness - 16, 0);
 
     R_BuildGammaTable(gammalut);
 
@@ -204,9 +214,9 @@ void R_SetLightFactor(float lightfactor)
         else
             light->base_r = light->base_g = light->base_b = MIN((int)((float)l * f), 255);
 
-        light->base_r = gammalut[light->base_r];
-        light->base_g = gammalut[light->base_g];
-        light->base_b = gammalut[light->base_b];
+        light->base_r = gammalut[R_LiftLight(light->base_r, min_light)];
+        light->base_g = gammalut[R_LiftLight(light->base_g, min_light)];
+        light->base_b = gammalut[R_LiftLight(light->base_b, min_light)];
 
         light->active_r = light->base_r;
         light->active_g = light->base_g;

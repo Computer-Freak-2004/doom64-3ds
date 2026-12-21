@@ -15,6 +15,19 @@
 - Old 3DS: faster music mixing (`tsf.h`), so the full rate (32 kHz) fits into the 40% of core 1.
 - CIA version: makerom 0.19.0 drops the minor number (Project_CTR issue #169). Fine for 1.0;
   for 1.1 and later use makerom 0.18.4 or a fixed version.
+- The Lost Levels (2020 remaster, needs the player's own remaster `DOOM64.WAD`):
+  - The remaster WAD has the same layout our WAD (DS_START, DM_START, MAPINFO, ANIMDEFS,
+    SKYDEFS) and MAP01-MAP33 have exactly the same sizes, so the map format matches.
+    New: MAP34-MAP40 (six Lost Levels and the fun level).
+  - WadGen: copy MAP34-MAP40 from the remaster WAD into ours and add them to MAPINFO.
+  - Compare the full lump lists of both WADs (small script in `tools/`): new textures or
+    sprites the maps use must be converted (the remaster stores graphics differently, e.g.
+    CLOUD 3539 vs. 4616 bytes). Sounds and music keep coming from the ROM.
+  - Engine: maps above 33, episode select in the menu, save games for the new maps, and the
+    compatibility fixes of azamorapl/doom64-complete-edition (GPL 3) as far as the maps need
+    them (nightmare flag, things > 4096, projectile traps, switch texture size).
+  - The new maps are bigger (up to 395 KB, the old ones up to 257 KB): check the memory on
+    the Old 3DS.
 
 ## Code guidelines
 - Keep it simple and readable. The target is one fixed platform (400x240 top, 320x240 bottom), so

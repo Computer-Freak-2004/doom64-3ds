@@ -11,9 +11,10 @@
   - Monsters and items flicker with the light of their own sector
   - Version number on the title screen
   - Gamma: stronger brightening at the high end
+  - Brightness above default adds a minimum light, so very dark places stay visible (more with gamma)
   - Old 3DS: VSync is off by default for better performance
   - Bottom screen: four map zoom steps (same for each level), the zoom is saved
-  - Bottom screen: weapon numbers are gray until you have the weapon
+  - Bottom screen: weapon numbers are grayed out until weapon is acquired
 - Build
   - add CIA build with icon and banner
 - Code cleanup
@@ -33,6 +34,7 @@
   - Fix missing sky in first frame of a level
   - Reduced flashing: only hard flashing lights (strobes, broken lights, flicker) pulse, at their original brightness
   - Wide sprites (weapons, ammo boxes) no longer disappear at the screen edge
+  - Music is a bit quieter so loud pieces no longer sound compressed
 
 ## v0.9 - Stereoscopic 3D, gyro aim, WadGen
 

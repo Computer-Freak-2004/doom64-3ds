@@ -32,9 +32,10 @@ static int mus_rate = MUS_RATE_NEW; // output rate of the music
 #define MUS_NBUF        12
 #define MUS_STEP        64          // time resolution of events (~2 ms)
 #define MUS_STACK       (64 * 1024)
-// Overall music gain. The pieces are quiet (peaks mostly 10-35% of full scale even with the
+// Overall music gain. Many pieces are quiet (peaks mostly 10-35% of full scale even with the
 // volume slider at 100%), so the gain is above 1; MusLimit keeps the loud parts from clipping.
-#define MUS_GAIN        1.6f
+// 1.6 kept dense pieces in the limiter almost all the time (sounded pressed), so 1.25.
+#define MUS_GAIN        1.25f
 
 // System ticks (268.11 MHz) per millisecond and per microsecond, for the time measurements
 #define TICKS_PER_MS    (SYSCLOCK_ARM11 / 1000)
