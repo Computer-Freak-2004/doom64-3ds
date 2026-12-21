@@ -814,6 +814,7 @@ void ST_DrawTouch(void)
 static void ST_DrawArtifacts(player_t* p)
 {
     static const int sprites[3] = { SPR_ART1, SPR_ART2, SPR_ART3 };
+    static const int order[3] = { 0, 2, 1 };    // position from the left (the 2nd and 3rd are swapped)
     const int slot = 34;    // distance between the upgrades in pixels
     const int box = 52;     // drawn size (the artwork has a transparent margin)
     int i;
@@ -833,7 +834,7 @@ static void ST_DrawArtifacts(player_t* p)
         scale = (float)box / (float)((w > h) ? w : h);
 
         // fixed slot per upgrade, centered in it
-        x1 = (float)(320 - 16 - (2 - i) * slot) - ((float)w * scale) * 0.5f;
+        x1 = (float)(320 - 16 - (2 - order[i]) * slot) - ((float)w * scale) * 0.5f;
         y1 = (float)(240 - 36 - 14) - ((float)h * scale) * 0.5f;
         x2 = x1 + ((float)w * scale);
         y2 = y1 + ((float)h * scale);

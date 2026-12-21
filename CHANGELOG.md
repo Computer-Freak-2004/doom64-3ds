@@ -15,6 +15,7 @@
   - Old 3DS: VSync is off by default for better performance
   - Bottom screen: four map zoom steps (same for each level), the zoom is saved
   - Bottom screen: weapon numbers are grayed out until weapon is acquired
+  - Bottom screen: the 2nd and 3rd demon key are in the right order
 - Build
   - add CIA build with icon and banner
 - Code cleanup

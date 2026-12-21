@@ -15,19 +15,30 @@
 - Old 3DS: faster music mixing (`tsf.h`), so the full rate (32 kHz) fits into the 40% of core 1.
 - CIA version: makerom 0.19.0 drops the minor number (Project_CTR issue #169). Fine for 1.0;
   for 1.1 and later use makerom 0.18.4 or a fixed version.
-- The Lost Levels (2020 remaster, needs the player's own remaster `DOOM64.WAD`):
-  - The remaster WAD has the same layout our WAD (DS_START, DM_START, MAPINFO, ANIMDEFS,
-    SKYDEFS) and MAP01-MAP33 have exactly the same sizes, so the map format matches.
-    New: MAP34-MAP40 (six Lost Levels and the fun level).
-  - WadGen: copy MAP34-MAP40 from the remaster WAD into ours and add them to MAPINFO.
-  - Compare the full lump lists of both WADs (small script in `tools/`): new textures or
-    sprites the maps use must be converted (the remaster stores graphics differently, e.g.
-    CLOUD 3539 vs. 4616 bytes). Sounds and music keep coming from the ROM.
-  - Engine: maps above 33, episode select in the menu, save games for the new maps, and the
-    compatibility fixes of azamorapl/doom64-complete-edition (GPL 3) as far as the maps need
-    them (nightmare flag, things > 4096, projectile traps, switch texture size).
-  - The new maps are bigger (up to 395 KB, the old ones up to 257 KB): check the memory on
-    the Old 3DS.
+- Episodes: an episode select in the main menu (New Game), like the 2020 remaster:
+  - Episode 1: "The Absolution": MAP01-MAP28 and the secret levels, as now.
+  - Episode 2: "Fun Levels": MAP25-MAP27 and MAP32 Hectic. On the N64 only reachable by
+    password, here so far only by the debug warp. Comes first: it builds and tests the episode
+    select without new data.
+  - Episode 3: "The Lost Levels": MAP34-MAP39 and the fun level MAP40 from the 2020 remaster
+    (needs the player's own remaster files).
+    - Remaster `DOOM64.WAD` vs. ours: same layout, MAP01-MAP33 have exactly the same sizes (same
+      map format), and the texture and sprite lists are identical (no new textures needed; only
+      extra: green blood GBLDA0-D0). New: MAP34-MAP40, DEMO4LMP, and bigger MAPINFO, ANIMDEFS
+      and SKYDEFS (entries for the new maps).
+    - Step 1 (ROM + remaster): WadGen copies MAP34-MAP40 into our WAD and merges MAPINFO,
+      ANIMDEFS and SKYDEFS. Everything else keeps coming from the ROM.
+    - Step 2 (remaster only, no ROM): WadGen converts everything from the remaster. Textures and
+      sprites are compressed, palettes are 24 bit (ours 16 bit), sound effects SFX_033-123 are
+      WAV (44 byte header + 16 bit, ours raw). Music: the MIDI lumps are almost the same; the
+      instruments are in `DOOMSND.DLS` (54 instruments, the same 33 samples SFX_000-032 as
+      ours, byte-identical sizes) and must be converted to SF2 (TinySoundFont reads only SF2;
+      check loops, envelopes and tuning). `tools/dlsinfo.py` lists a DLS file.
+    - Engine: maps above 33, save games for the new maps, and the compatibility fixes of
+      azamorapl/doom64-complete-edition (GPL 3) as far as the maps need them (nightmare flag,
+      things > 4096, projectile traps, switch texture size).
+    - The new maps are bigger (up to 395 KB, the old ones up to 257 KB): check the memory on
+      the Old 3DS.
 
 ## Code guidelines
 - Keep it simple and readable. The target is one fixed platform (400x240 top, 320x240 bottom), so
