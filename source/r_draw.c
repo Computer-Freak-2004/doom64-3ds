@@ -278,8 +278,10 @@ static void R_DrawSwitch(seg_t* seg, dtexture texture, fixed_t top, fixed_t bott
 
     cenx    = (seg->linedef->v1->x + seg->linedef->v2->x) >> 1;
     ceny    = (seg->linedef->v1->y + seg->linedef->v2->y) >> 1;
-    f1      = FixedMul(2*FRACUNIT, dcos(seg->angle + ANG90));
-    f2      = FixedMul(2*FRACUNIT, dsin(seg->angle + ANG90));
+    // the switch is drawn 1 unit in front of the wall, so it does not flicker with it (the N64
+    // uses 2, which shows as a small gap up close at the 3DS resolution)
+    f1      = FixedMul(FRACUNIT, dcos(seg->angle + ANG90));
+    f2      = FixedMul(FRACUNIT, dsin(seg->angle + ANG90));
     s1      = FixedMul(16*FRACUNIT, dcos(seg->angle));
     s2      = FixedMul(16*FRACUNIT, dsin(seg->angle));
     x1      = (cenx - s1) - f1;

@@ -29,7 +29,7 @@ I compile it in WSL and give test results with logs, screenshots and crash dumps
 ## Features
 
 - New 3DS: constant 60 fps with or without stereoscopic 3D
-- Old 3DS: mostly 60 fps without 3D, 30-60 fps with 3D
+- Old 3DS: mostly 60 fps without 3D, 30-60 fps with 3D (20 in large areas)
 - Stereoscopic 3D support
 - Gyro aiming
 - Touch controls

@@ -15,6 +15,30 @@
 - Old 3DS: faster music mixing (`tsf.h`), so the full rate (32 kHz) fits into the 40% of core 1.
 - CIA version: makerom 0.19.0 drops the minor number (Project_CTR issue #169). Fine for 1.0;
   for 1.1 and later use makerom 0.18.4 or a fixed version.
+- Old 3DS performance, goal: 30 fps with 3D also in large areas. Measured in level 16
+  (fps with Developer Mode off, times from Developer Mode):
+
+  | | fps | Bsp | Scene |
+  |---|---|---|---|
+  | New 3DS 2D | 96 | 2.7 ms | 2.5 ms |
+  | New 3DS 3D | 65 | 5.5 ms | 2.5 ms |
+  | Old 3DS 2D | 34 | 8.3 ms | 7.0 ms |
+  | Old 3DS 3D | 22 | 17.1 ms | 7.1 ms |
+
+  - With 3D the BSP time doubles exactly, Scene stays the same: the cost is the per-eye work in
+    `r_bsp.c`. The tree is walked once, but every wall and node is projected and checked
+    against two occlusion tables (`occludeBuffer[2]`), and the eye margin (`R_EyeMargin`)
+    keeps more nodes open. Ideas:
+    - Project a point once for the middle and derive both eyes from it (the eye shift is a
+      simple term per depth) instead of the full projection per eye (`R_ScreenColumn`).
+    - A combined table "closed for both eyes" for a quick reject of nodes and walls; check the
+      single eyes only where it is open.
+    - Check that the eye margin is not larger than needed.
+  - Also without 3D the Old 3DS spends 8 ms in the BSP and 7 ms in Scene (about 3x the New 3DS,
+    as the clock speed): node bounding box checks, the divisions in the projection, and building
+    the vertices are the places to look at.
+  - Measure each step on the Old 3DS in level 16 with 3D, and check for missing walls at the
+    screen edge in both eyes after every change.
 - Episodes: an episode select in the main menu (New Game), like the 2020 remaster:
   - Episode 1: "The Absolution": MAP01-MAP28 and the secret levels, as now.
   - Episode 2: "Fun Levels": MAP25-MAP27 and MAP32 Hectic. On the N64 only reachable by

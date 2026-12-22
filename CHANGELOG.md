@@ -16,6 +16,7 @@
   - Bottom screen: four map zoom steps (same for each level), the zoom is saved
   - Bottom screen: weapon numbers are grayed out until weapon is acquired
   - Bottom screen: the 2nd and 3rd demon key are in the right order
+  - Switches sit closer to the wall (no visible gap up close)
 - Build
   - add CIA build with icon and banner
 - Code cleanup
