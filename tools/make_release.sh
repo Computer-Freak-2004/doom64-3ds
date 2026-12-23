@@ -1,7 +1,7 @@
 #!/bin/sh
 # make_release.sh - packs the release zip from the built files (run "make" and build WadGen first).
 # Takes only the built program files, never game data (WAD, SoundFont, ROM):
-#   doom64.cia, 3ds/doom64.3dsx, wadgen/WadGen.exe, wadgen/WadGen, wadgen/Content/,
+#   doom64.cia, 3ds/doom64/doom64.3dsx, wadgen/WadGen.exe, wadgen/WadGen, wadgen/Content/,
 #   README.md, LICENSE, CHANGELOG.md
 # Usage (in the project folder): sh tools/make_release.sh   ->  doom64-3ds-v<version>.zip
 
@@ -37,16 +37,17 @@ if ! command -v zip >/dev/null; then
 fi
 
 rm -rf "$STAGE" "$ZIP"
-mkdir -p "$STAGE/3ds" "$STAGE/wadgen"
+mkdir -p "$STAGE/3ds/doom64" "$STAGE/wadgen"
 
 cp doom64.cia "$STAGE/"
-cp doom64.3dsx "$STAGE/3ds/"
+cp doom64.3dsx "$STAGE/3ds/doom64/"
 cp "$WADGEN_WIN" "$WADGEN_LINUX" "$STAGE/wadgen/"
 chmod +x "$STAGE/wadgen/WadGen"
 cp -r "$CONTENT" "$STAGE/wadgen/Content"
 cp README.md LICENSE CHANGELOG.md "$STAGE/"
 
-# zip with the folders at the top level (3ds/, wadgen/, ...), keeps the Linux exec bit
+# zip with the folders at the top level (3ds/, wadgen/, ...); the 3DSX goes into 3ds/doom64/,
+# next to the WAD and SoundFont the player copies there, keeps the Linux exec bit
 (cd "$STAGE" && zip -r -X "../$ZIP" .)
 rm -rf "$STAGE"
 
