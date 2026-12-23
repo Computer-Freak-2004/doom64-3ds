@@ -39,6 +39,7 @@
   - Fix missing sky in first frame of a level
   - Reduced flashing: only hard flashing lights (strobes, broken lights, flicker) pulse, at their original brightness
   - Wide sprites (weapons, ammo boxes) no longer disappear at the screen edge
+  - Fixed a crash some time after loading a save game (level 21 after the teleporter)
 
 ## v0.9 - Stereoscopic 3D, gyro aim, WadGen
 

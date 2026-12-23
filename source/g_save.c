@@ -938,6 +938,11 @@ static void ClearState(void)
         sectors[i].thinglist = NULL;
     }
 
+    // The block lists start empty as well, like the sector lists above: the loaded objects are
+    // linked in again, and no list may keep a pointer to an object freed above (a stale entry
+    // there crashes later when a shot or a move walks through that block)
+    memset(blocklinks, 0, sizeof(*blocklinks) * bmapwidth * bmapheight);
+
     for(i = 0; i < numlines; i++)
         lines[i].specialdata = NULL;
 

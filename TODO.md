@@ -39,6 +39,18 @@
     the vertices are the places to look at.
   - Measure each step on the Old 3DS in level 16 with 3D, and check for missing walls at the
     screen edge in both eyes after every change.
+- Sprite lighting like the N64: in a sector with a light effect (blinking, glowing) the N64 adds
+  the light level to the sprite color (texture x thing color + light level, see `r_phase3.c` of
+  the RE, `gDPSetPrimColorD64(..., sector->lightlevel, ...)`), so a sprite in a bright flash
+  becomes almost white (e.g. the demon key in MAP30). Here the light level is added to the
+  modulation color (texture x (thing color + light)), so a sprite never gets brighter than its
+  texture. Plan: a second texture combiner stage for sprites that adds a constant color (the
+  light level), in one pass. The constant is per draw, so lit sprites get their own state (one
+  small draw call each); sprites with light level 0 stay batched. Measure on the Old 3DS.
+- Freelook: the N64 original has none (autoaim; the 2020 remaster has it as an option). 
+  Needs a pitch in the projection, the BSP culling for the larger view, the sky
+  and sprites following the pitch, and the autoaim matching the view. Would fit well with gyro
+  aiming. Optional, off by default.
 - Episodes: an episode select in the main menu (New Game), like the 2020 remaster:
   - Episode 1: "The Absolution": MAP01-MAP28 and the secret levels, as now.
   - Episode 2: "Fun Levels": MAP25-MAP27 and MAP32 Hectic. On the N64 only reachable by
