@@ -17,6 +17,9 @@
   - Bottom screen: weapon numbers are grayed out until weapon is acquired
   - Bottom screen: the 2nd and 3rd demon key are in the right order
   - Switches sit closer to the wall (no visible gap up close)
+- Audio
+  - Sound effects maximum volume slightly lower
+  - Music is a bit quieter so loud pieces no longer sound compressed
 - Build
   - add CIA build with icon and banner
 - Code cleanup
@@ -36,7 +39,6 @@
   - Fix missing sky in first frame of a level
   - Reduced flashing: only hard flashing lights (strobes, broken lights, flicker) pulse, at their original brightness
   - Wide sprites (weapons, ammo boxes) no longer disappear at the screen edge
-  - Music is a bit quieter so loud pieces no longer sound compressed
 
 ## v0.9 - Stereoscopic 3D, gyro aim, WadGen
 

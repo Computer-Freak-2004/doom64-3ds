@@ -63,6 +63,7 @@ All 2D graphics (HUD, weapon, menus, logos, loading image) are rendered at their
   - FPS counter available under *Pause menu > Debug > FPS Counter*
 
 ### Settings
+
 - VSync: 
   - on: smoother frame delivery (locks to 20, 30 or 60 fps depending on frame rate)
   - off: lower input delay but may cause tearing
@@ -71,7 +72,7 @@ All 2D graphics (HUD, weapon, menus, logos, loading image) are rendered at their
   - without VSync: 30, 40, 50, 60 fps or unlimited
 - Flashing: 
   - Normal or Reduced 
-  - replaces hard flashing lights like strobes and broken lights with slower pulses
+  - Reduced replaces hard flashing lights like strobes and broken lights with slower pulses
 
 ## Controls
 
@@ -94,7 +95,7 @@ All 2D graphics (HUD, weapon, menus, logos, loading image) are rendered at their
 
 ### Settings
 
-- *Pad Mode* sets what the Circle Pad does when pressing left/right: strafe (default) or turn (for the Old 3DS without C-Stick)
+- *Pad Mode* sets what the Circle Pad does when pressing left/right: strafe or turn (for the Old 3DS without C-Stick)
 - *Gyro Aim*: turning the console turns the view while the gyro button is held. A toggles it on and off, Left/Right sets the strength. Without a gyro button it's always on.
 
 Fire, use, run, next/previous weapon, map zoom and the gyro button can be reassigned with *Remap Buttons*:

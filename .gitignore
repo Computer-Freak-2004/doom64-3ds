@@ -24,3 +24,5 @@ settings.cfg
 log.txt
 *.tar
 tools/lumps.txt
+doom64-3ds-v*.zip
+release_tmp/

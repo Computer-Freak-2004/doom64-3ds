@@ -73,13 +73,17 @@ void S_Init(void)
 // S_SetSoundVolume
 //
 
+// Loudness of the sound effects at the top of the volume slider: 80% of full scale, so loud
+// effects together with the music do not get too loud
+#define SFX_MAX_SCALE   0.8f
+
 float s_sfxscale = 0.8f;
 
 void S_SetSoundVolume(float volume)
 {
     if(volume < 0) volume = 0;
     if(volume > 100) volume = 100;
-    s_sfxscale = volume / 100.0f;
+    s_sfxscale = volume / 100.0f * SFX_MAX_SCALE;
 }
 
 //
