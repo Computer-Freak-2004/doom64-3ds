@@ -1,0 +1,73 @@
+name: Bug report
+description: Report a bug or a crash
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before opening an issue, please check that you use the [latest release](https://github.com/Computer-Freak-2004/doom64-3ds/releases/latest) and that the bug is not already reported.
+
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Shown at the bottom right of the title screen
+      placeholder: "v1.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: console
+    attributes:
+      label: Console
+      options:
+        - New 3DS / New 2DS XL
+        - Old 3DS / 2DS
+        - Azahar (emulator)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: build
+    attributes:
+      label: Installed as
+      options:
+        - 3DSX (Homebrew Launcher)
+        - CIA (HOME Menu)
+    validations:
+      required: true
+
+  - type: input
+    id: where
+    attributes:
+      label: Where did it happen?
+      description: The level (shown on the bottom screen), or the title screen, a menu, the intermission, ...
+      placeholder: "Level 1: Staging Area"
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the bug and the steps to reproduce it. Did you load a save game before?
+      placeholder: |
+        1. Loaded a save at the start of the level
+        2. Went through the teleporter
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: crash
+    attributes:
+      label: Crash (exception screen)
+      description: If the game crashed, attach a photo of the exception screen (drag the image into this field)
+
+  - type: textarea
+    id: log
+    attributes:
+      label: log.txt
+      description: Attach `sdmc:/3ds/doom64/log.txt` right after the problem, before starting the game again (it is overwritten at every start). Drag the file into this field.
+    validations:
+      required: true
