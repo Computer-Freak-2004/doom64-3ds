@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.2 - Control enhancements
+
+- Controls
+  - Added a Circle Pad deadzone slider (*Options > Controls*), useful against stick drift
+  - The gyro strength slider goes a bit lower on the left half
+  - Added Strafe Left/Right remapping
+- Menu
+  - The Controls and Buttons menus scroll when they don't fit on the screen
+
 ## v1.0.1 - Hotfixes
 
 - Bugfixes

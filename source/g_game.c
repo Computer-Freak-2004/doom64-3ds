@@ -308,6 +308,13 @@ void G_BuildTiccmd(ticcmd_t* cmd)
     if(buttons & DKEY_DOWN)
         forward += forwardmove[speed];
 
+    // strafe buttons (Remap Buttons), right = negative like the Circle Pad
+    if(buttons & m_bindmask[ACT_STRAFERIGHT])
+        side -= sidemove[speed];
+
+    if(buttons & m_bindmask[ACT_STRAFELEFT])
+        side += sidemove[speed];
+
     if(buttons & m_bindmask[ACT_FIRE])
         cmd->buttons |= BT_ATTACK;
 

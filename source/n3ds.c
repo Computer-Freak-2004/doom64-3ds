@@ -24,7 +24,8 @@
 #define DATA_DIR    "sdmc:/3ds/doom64"
 
 // Circle Pad and C-Stick: values from about -155 to 155
-#define PAD_DEADZONE        15      // smaller values count as 0
+#define PAD_DEADZONE        15      // smaller values count as 0 (C-Stick; Circle Pad: m_deadzone)
+#define PAD_DEADZONE_MAX    60      // Circle Pad deadzone at the right end of its slider
 #define PAD_FULL            150     // this value and more is full speed (1.0)
 #define PAD_MENU_THRESHOLD  60      // in the menu the Circle Pad works as D-Pad from here
 
@@ -34,6 +35,7 @@
 
 // Gyro settings of the Controls menu (m_main.c)
 extern int m_gyro, m_gyrostrength, m_gyroaxis, m_gyroinvert;
+extern int m_deadzone;
 
 analog_t    i_analog;
 
@@ -387,6 +389,26 @@ static float PadAxis(int v)
     return f;
 }
 
+// Circle Pad with the deadzone of the Controls menu (slider 0..32 = 0..PAD_DEADZONE_MAX).
+// Above the deadzone the value starts at 0 again, so a large deadzone does not jump.
+static float CirclePadAxis(int v)
+{
+    int dz = m_deadzone * PAD_DEADZONE_MAX / 32;
+    float f;
+
+    if(v > -dz && v < dz)
+        return 0.0f;
+
+    f = (float)(v > 0 ? v - dz : v + dz) / (float)(PAD_FULL - dz);
+
+    if(f > 1.0f)
+        f = 1.0f;
+    else if(f < -1.0f)
+        f = -1.0f;
+
+    return f;
+}
+
 // Gyro aiming (Controls menu: Gyro): turning the console turns the view. The angle is the
 // measured rotation speed times the time since the last call, collected in i_analog.gyro_x
 // until G_BuildTiccmd uses it. The sensor is only switched on while the option is on.
@@ -395,9 +417,12 @@ static float PadAxis(int v)
 // The gyro button is assigned in Options > Controls > Remap Buttons.
 static void UpdateGyro(void)
 {
-    // The strength slider (Controls menu), 0..32: turning speed from low to high
-    static const float gain_low = 4.5f;
+    // The strength slider (Controls menu), 0..32: turning speed from low to high. The middle
+    // (16, the default) and the right end are as in 1.0; the left end goes lower (1.0: 4.5).
+    static const float gain_low = 2.0f;
+    static const float gain_mid = 8.25f;
     static const float gain_high = 12.0f;
+    float gain;
     static int enabled = 0;
     static float dps_coeff = 14.375f;       // raw value per degree per second
     static float bias = 0.0f;               // rest value of the sensor (dps), follows slowly
@@ -471,7 +496,14 @@ static void UpdateGyro(void)
         (m_bindmask[ACT_GYRO] && !(ConvertKeys(hidKeysHeld()) & m_bindmask[ACT_GYRO])))
         i_analog.gyro_x = 0.0f;
     else
-        i_analog.gyro_x += dps * dt * (gain_low + (gain_high - gain_low) * (float)m_gyrostrength / 32.0f);
+    {
+        if(m_gyrostrength <= 16)
+            gain = gain_low + (gain_mid - gain_low) * (float)m_gyrostrength / 16.0f;
+        else
+            gain = gain_mid + (gain_high - gain_mid) * (float)(m_gyrostrength - 16) / 16.0f;
+
+        i_analog.gyro_x += dps * dt * gain;
+    }
 }
 
 static void PostButtons(evtype_t type, u32 bits)
@@ -627,8 +659,8 @@ void I_StartTic(void)
     pad_held = MenuPadDirections(&cp);
     MenuKeyRepeat(pad_held);
 
-    i_analog.move_x = PadAxis(cp.dx);
-    i_analog.move_y = PadAxis(cp.dy);
+    i_analog.move_x = CirclePadAxis(cp.dx);
+    i_analog.move_y = CirclePadAxis(cp.dy);
     i_analog.look_x = PadAxis(cs.dx);
     i_analog.look_y = PadAxis(cs.dy);
 

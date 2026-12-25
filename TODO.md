@@ -1,30 +1,15 @@
 # TODO list
 
-## Plan
-- 1.0 (target 24.12.): bugfixes only. Play the whole game once and look for bugs, then tag v1.0.
-- Not planned for 1.0: more options (circle pad sensitivity/deadzone) unless they come for free.
-
 ## Rendering
 - Missing sector specials (optional): the log shows "Unknown Sector Special" for 13 (level 7), 18
   (level 10) and 207 (level 21); `P_AddSectorSpecial` only knows 1, 2, 3, 8, 9, 11, 17, 202, 204,
   205, 206, 208 and 666. Look up what Doom64EX does for them (`tools/mapsectors.py` shows where
   they are) and add what is missing, or document why it is not needed.
 
-## Hotfix 1.0.1
-
-- End credits are not drawn correctly.
-- After the end credits, the menu can no longer be opened.
-- CIA version with three digits: `CIA_VERSION` = `(major<<10) | (minor<<4) | patch`
-  (1.0.1 = 1025).
-- Build the CIA with makerom 0.18.4 (0.19.0 bug, see below) and check the
-  version in FBI.
-- Changelog, tag `v1.0.1`, release zip.
-
 ## After 1.0 (optional)
+- WadGen as a webapp on GitHub Pages, so it runs independent of OS in any browser (WebAssembly, Emscripten?)
 - Remove unused includes (needs the real compiler to be sure).
 - Old 3DS: faster music mixing (`tsf.h`), so the full rate (32 kHz) fits into the 40% of core 1.
-- CIA version: makerom 0.19.0 drops the minor number (Project_CTR issue #169). Fine for 1.0;
-  for 1.1 and later use makerom 0.18.4 or a fixed version.
 - Old 3DS performance, goal: 30 fps with 3D also in large areas. Measured in level 16
   (fps with Developer Mode off, times from Developer Mode):
 
@@ -104,8 +89,3 @@
   to be understood without reading the code twice. Do not compress them to fragments.
 - Leave alone: `tsf.h`, `tml.h` (third-party, MIT) and the game logic from the DS port and
   Doom64EX (`p_enemy.c`, `p_doors.c`, `p_floor.c`, ...).
-
-## Release 1.0
-- Test the installed CIA: starts from the HOME Menu, music on the New 3DS (core 2), enough memory
-  on the Old 3DS (log), FBI shows version 1.0.0.
-- Play the whole game once, fix what comes up, then tag v1.0.

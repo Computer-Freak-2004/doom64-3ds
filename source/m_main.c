@@ -30,6 +30,7 @@ static int m_levelwarp = 0;
 static int m_soundtest_id = 0;
 static int m_bindslot = 0;      // controls menu: which of the two buttons of an action is edited
 static int m_capturing = 0;     // controls menu: waiting for the button to assign
+static int m_scroll = 0;        // Controls and Buttons menus: how far the lines are scrolled up (pixels)
 
 #define MENUFONTRED ARGB16(m_menualpha, 31, 0, 0)
 #define MENUFONTWHITE ARGB16(m_menualpha, 31, 31, 31)
@@ -57,6 +58,7 @@ int m_runtoggle = 1;            // 0 = hold the run button, 1 = it toggles
 extern int p_noendfade;          // p_tick.c
 int m_runstate = 0;             // toggle mode: running is switched on (saved)
 int m_padturn = 0;              // Circle Pad: 0 = forward/back and strafe, 1 = forward/back and turn
+int m_deadzone = 8;             // Circle Pad deadzone, slider 0..M_SLIDERMAX (8 = 15 of about 155, see n3ds.c)
 int m_gyro = 0;                 // gyro aiming: 0 = Off, 1 = On (see n3ds.c)
 int m_gyrostrength = 16;        // gyro aiming strength, slider 0..M_SLIDERMAX: low to high
 int m_gyroaxis = 1;             // only in the settings file: gyro axis for turning, 0 = x, 1 = y, 2 = z
@@ -84,21 +86,21 @@ static const struct { const char* name; int bit; } m_buttons[M_NUMBUTTONS] =
     { "Select", DKEY_SELECT }
 };
 
-// the defaults, as indices into m_buttons: fire R/ZR, use A, run L/ZL,
-// next weapon X, previous weapon Y, map zoom Select, gyro B
+// the defaults, as indices into m_buttons: fire R/ZR, use A, run L/ZL, strafe left/right
+// none, next weapon X, previous weapon Y, map zoom Select, gyro B
 static const int m_binddefault[NUM_ACTIONS][2] =
 {
-    { 6, 8 }, { 1, 0 }, { 5, 7 }, { 3, 0 }, { 4, 0 }, { 9, 0 }, { 2, 0 }
+    { 6, 8 }, { 1, 0 }, { 5, 7 }, { 0, 0 }, { 0, 0 }, { 3, 0 }, { 4, 0 }, { 9, 0 }, { 2, 0 }
 };
 
 static int m_bind[NUM_ACTIONS][2] =
 {
-    { 6, 8 }, { 1, 0 }, { 5, 7 }, { 3, 0 }, { 4, 0 }, { 9, 0 }, { 2, 0 }
+    { 6, 8 }, { 1, 0 }, { 5, 7 }, { 0, 0 }, { 0, 0 }, { 3, 0 }, { 4, 0 }, { 9, 0 }, { 2, 0 }
 };
 
 int m_bindmask[NUM_ACTIONS] =
 {
-    DKEY_R | DKEY_ZR, DKEY_A, DKEY_L | DKEY_ZL, DKEY_X, DKEY_Y, DKEY_SELECT, DKEY_B
+    DKEY_R | DKEY_ZR, DKEY_A, DKEY_L | DKEY_ZL, 0, 0, DKEY_X, DKEY_Y, DKEY_SELECT, DKEY_B
 };
 
 static void M_ResetBindings(void)
@@ -204,6 +206,7 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "runtoggle",   &m_runtoggle,     1, 1 },
     { "runstate",    &m_runstate,      0, 1 },
     { "padturn",     &m_padturn,       0, 1 },
+    { "deadzone",    &m_deadzone,      8, M_SLIDERMAX },
     { "gyroon",      &m_gyro,          0, 1 },
     { "gyrostrength", &m_gyrostrength, 16, M_SLIDERMAX },
     { "gyroaxis",    &m_gyroaxis,      1, 2 },
@@ -219,6 +222,10 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "use2",        &m_bind[ACT_USE][1],      0, M_NUMBUTTONS - 1 },
     { "run1",        &m_bind[ACT_RUN][0],      5, M_NUMBUTTONS - 1 },
     { "run2",        &m_bind[ACT_RUN][1],      7, M_NUMBUTTONS - 1 },
+    { "strafeleft1",  &m_bind[ACT_STRAFELEFT][0],  0, M_NUMBUTTONS - 1 },
+    { "strafeleft2",  &m_bind[ACT_STRAFELEFT][1],  0, M_NUMBUTTONS - 1 },
+    { "straferight1", &m_bind[ACT_STRAFERIGHT][0], 0, M_NUMBUTTONS - 1 },
+    { "straferight2", &m_bind[ACT_STRAFERIGHT][1], 0, M_NUMBUTTONS - 1 },
     { "nextweap1",   &m_bind[ACT_NEXTWEAP][0], 3, M_NUMBUTTONS - 1 },
     { "nextweap2",   &m_bind[ACT_NEXTWEAP][1], 0, M_NUMBUTTONS - 1 },
     { "prevweap1",   &m_bind[ACT_PREVWEAP][0], 4, M_NUMBUTTONS - 1 },
@@ -367,6 +374,7 @@ enum
     menu_turnspeed,
     menu_runmode,
     menu_padmode,
+    menu_deadzone,
     menu_gyro,
     menu_remap,
     menu_ctrldefault,
@@ -374,6 +382,8 @@ enum
     menu_bind_fire,         // the assignable actions, in the order of ACT_*
     menu_bind_use,
     menu_bind_run,
+    menu_bind_strafeleft,
+    menu_bind_straferight,
     menu_bind_next,
     menu_bind_prev,
     menu_bind_map,
@@ -405,9 +415,9 @@ enum
 #define MENU_DISPLAY        menu_brightness
 #define MENU_VOLUME         menu_musicvolume
 #define MENU_CONTROLS       menu_turnspeed
-#define NUM_CONTROLS_ITEMS  7
+#define NUM_CONTROLS_ITEMS  8
 #define MENU_BUTTONS        menu_bind_fire
-#define NUM_BUTTONS_ITEMS   9
+#define NUM_BUTTONS_ITEMS   11
 #define MENU_SKILL          menu_skbaby
 
 static char m_slotnames[6][24];
@@ -464,6 +474,7 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "Turn Speed", 16, 12 },
     { "Run Mode:", 16, 46 },
     { "Pad Mode:", 16, 61 },
+    { "Pad Deadzone", 16, 66 },
     { "Gyro Aim:", 16, 72 },
     { "Remap Buttons", 16, 98 },
     { "Default", 16, 128 },
@@ -471,6 +482,8 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "Fire", 16, 28 },
     { "Use", 16, 43 },
     { "Run", 16, 58 },
+    { "Strafe Left", 16, 63 },
+    { "Strafe Right", 16, 68 },
     { "Next Weapon", 16, 73 },
     { "Prev Weapon", 16, 88 },
     { "Map Zoom", 16, 103 },
@@ -504,6 +517,7 @@ void M_SetMenu(int item, int numitems, void(*drawer)(void))
     m_capturing = 0;
     m_delslot = 0;
     m_slotmsg = NULL;
+    m_scroll = 0;
 }
 
 //
@@ -725,25 +739,91 @@ static int M_TextWidth(const char* text)
     return 2 * (124 - ST_CenterString(text));
 }
 
+//
+// Scrolling for the Controls and Buttons menus, which no longer fit on the screen (not in the
+// original). The lines form one column (rowy, each rowh high) that moves up so the selected
+// line stays between listtop and listbottom. Lines outside are not drawn, arrows at the right
+// (outside the 256 pixel area, where the second button column of the Buttons menu ends)
+// show that there is more above or below.
+//
+
+// scroll arrows: the same place in both menus
+#define SCROLLARROW_X       272
+#define SCROLLARROW_UP_Y    22      // top of the Buttons list
+#define SCROLLARROW_DOWN_Y  174     // last line of the Buttons list
+
+static void M_ScrollLayout(const int* rowy, const int* rowh, int x, int listtop, int listbottom)
+{
+    int view = listbottom - listtop;
+    int total = rowy[m_menuitems - 1] + rowh[m_menuitems - 1];
+    int i;
+
+    if(rowy[m_itemOn] < m_scroll)
+        m_scroll = rowy[m_itemOn];
+
+    if(rowy[m_itemOn] + rowh[m_itemOn] > m_scroll + view)
+        m_scroll = rowy[m_itemOn] + rowh[m_itemOn] - view;
+
+    if(m_scroll > total - view)
+        m_scroll = total - view;
+
+    if(m_scroll < 0)
+        m_scroll = 0;
+
+    for(i = 0; i < m_menuitems; i++)
+    {
+        menu[i].x = x;
+        menu[i].y = listtop + rowy[i] - m_scroll;
+    }
+
+    if(m_scroll > 0)
+        ST_DrawBigFont(SCROLLARROW_X, SCROLLARROW_UP_Y, MENUFONTWHITE, "/u");
+
+    if(m_scroll < total - view)
+        ST_DrawBigFont(SCROLLARROW_X, SCROLLARROW_DOWN_Y, MENUFONTWHITE, "/d");
+}
+
+static int M_RowVisible(int i, const int* rowh, int listtop, int listbottom)
+{
+    return menu[i].y >= listtop && menu[i].y + rowh[i] <= listbottom;
+}
+
+// A line with a slider is drawn in two parts: when its text has scrolled out at the top, the
+// slider below it is still shown (so there is no gap), and the other way round at the bottom
+static int M_TextVisible(int i, int listtop, int listbottom)
+{
+    return menu[i].y >= listtop && menu[i].y + 16 <= listbottom;
+}
+
+static int M_SliderVisible(int i, int listtop, int listbottom)
+{
+    return menu[i].y + 18 >= listtop && menu[i].y + 34 <= listbottom;
+}
+
+#define CONTROLS_LISTTOP    24
+#define CONTROLS_LISTBOTTOM 204
+
 static void M_ControlsDrawer(void)
 {
     static const char* const values[] = { "Toggle", "Hold", "Turn", "Strafe", "On", "Off" };
+    // Turn Speed, Pad Deadzone and Gyro have a slider below them
+    static const int rowy[] = { 0, 36, 54, 72, 108, 152, 178, 196 };
+    static const int rowh[] = { 34, 16, 16, 34, 34, 16, 16, 16 };
     int i;
     int x;
     int width = 110;        // the slider
     int valuex = 0;         // the values start here (from the left edge)
     int valuew = 0;
-    int top;
-    static const int rowy[] = { 0, 36, 54, 72, 116, 144, 162 };   // Gyro is a slider like Turn Speed
 
     // All lines start at the same left edge, the whole block is centered like the title
     for(i = 0; i < m_menuitems; i++)
     {
+        int item = menu_turnspeed + i;
         int text_width = M_TextWidth(menu[i].name);
 
         if(text_width > width)
             width = text_width;
-        if(i >= menu_runmode - menu_turnspeed && i <= menu_gyro - menu_turnspeed && text_width + 24 > valuex)
+        if((item == menu_runmode || item == menu_padmode || item == menu_gyro) && text_width + 24 > valuex)
             valuex = text_width + 24;
     }
 
@@ -758,29 +838,47 @@ static void M_ControlsDrawer(void)
 
     x = 124 - width / 2;
 
-    // vertically centered as well (the menu area is 256x192): title, then the lines 18 apart like in
-    // the Options menu, with a little more room for the slider and before Remap Buttons/Default
-    top = (192 - (28 + rowy[m_menuitems - 1] + 16)) / 2 - 6;   // a little above the middle
+    ST_DrawBigFont(-1, CONTROLS_LISTTOP - 28, MENUFONTRED, "Controls");
+    M_ScrollLayout(rowy, rowh, x, CONTROLS_LISTTOP, CONTROLS_LISTBOTTOM);
 
     for(i = 0; i < m_menuitems; i++)
     {
-        menu[i].x = x;
-        menu[i].y = top + 28 + rowy[i];
+        int item = menu_turnspeed + i;
+        int text = M_TextVisible(i, CONTROLS_LISTTOP, CONTROLS_LISTBOTTOM);
+        int slider = M_SliderVisible(i, CONTROLS_LISTTOP, CONTROLS_LISTBOTTOM);
+
+        if(text)
+            ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
+
+        switch(item)
+        {
+        case menu_turnspeed:
+            if(slider)
+                M_DrawSlider(item, (m_turnspeed * M_SLIDERMAX) / 32);
+            break;
+        case menu_runmode:
+            if(text)
+                M_DRAWDYNAMICITEM1(item, valuex, MENUFONTRED, m_runtoggle ? "Toggle" : "Hold");
+            break;
+        case menu_padmode:
+            if(text)
+                M_DRAWDYNAMICITEM1(item, valuex, MENUFONTRED, m_padturn ? "Turn" : "Strafe");
+            break;
+        case menu_deadzone:
+            if(slider)
+                M_DrawSlider(item, m_deadzone);
+            break;
+        case menu_gyro:
+            // On/Off (A) and the strength as a slider below (Left/Right)
+            if(slider)
+                M_DrawSlider(item, m_gyrostrength);
+            if(text)
+                M_DRAWDYNAMICITEM1(item, valuex, MENUFONTRED, m_gyro ? "On" : "Off");
+            break;
+        default:
+            break;
+        }
     }
-
-    ST_DrawBigFont(-1, top, MENUFONTRED, "Controls");
-    ST_DrawBigFont(menu[0].x, menu[0].y, MENUFONTRED, menu[0].name);
-    M_DrawSlider(menu_turnspeed, (m_turnspeed * M_SLIDERMAX) / 32);
-
-    for(i = 1; i < m_menuitems; i++)
-        ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
-
-    // gyro: On/Off (A) and the strength as a slider below (Left/Right)
-    M_DrawSlider(menu_gyro, m_gyrostrength);
-    M_DRAWDYNAMICITEM1(menu_gyro, valuex, MENUFONTRED, m_gyro ? "On" : "Off");
-
-    M_DRAWDYNAMICITEM1(menu_runmode, valuex, MENUFONTRED, m_runtoggle ? "Toggle" : "Hold");
-    M_DRAWDYNAMICITEM1(menu_padmode, valuex, MENUFONTRED, m_padturn ? "Turn" : "Strafe");
 
     M_DRAWSKULL();
 }
@@ -788,6 +886,9 @@ static void M_ControlsDrawer(void)
 //
 // M_ButtonsDrawer
 //
+
+#define BUTTONS_LISTTOP     22
+#define BUTTONS_LISTBOTTOM  190     // the help text is below
 
 static void M_ButtonsDrawer(void)
 {
@@ -797,8 +898,8 @@ static void M_ButtonsDrawer(void)
     int x;
     int col;            // the first button column (from the left edge), the second is 56 further
     int width = 0;
-    int top;
-    static const int rowy[] = { 0, 18, 36, 54, 72, 90, 108, 134, 152 };
+    static const int rowy[] = { 0, 18, 36, 54, 72, 90, 108, 126, 144, 170, 188 };
+    static const int rowh[] = { 16, 16, 16, 16, 16, 16, 16, 16, 16, 16, 16 };
 
     // All lines start at the same left edge, the whole block is centered like the title
     for(i = 0; i < m_menuitems; i++)
@@ -810,25 +911,22 @@ static void M_ButtonsDrawer(void)
     col = width + 32;
     x = 124 - (col + 56 + 16) / 2;
 
-    // vertically centered as well (the menu area is 256x192): title, then the lines 18 apart like in the
-    // Options menu, a little more room before Default
-    top = (192 - (26 + rowy[m_menuitems - 1] + 16)) / 2 - 6;   // a little above the middle (room for the help text below)
+    ST_DrawBigFont(-1, BUTTONS_LISTTOP - 26, MENUFONTRED, "Buttons");
+    M_ScrollLayout(rowy, rowh, x, BUTTONS_LISTTOP, BUTTONS_LISTBOTTOM);
 
     for(i = 0; i < m_menuitems; i++)
     {
-        menu[i].x = x;
-        menu[i].y = top + 26 + rowy[i];
+        if(M_RowVisible(i, rowh, BUTTONS_LISTTOP, BUTTONS_LISTBOTTOM))
+            ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
     }
-
-    ST_DrawBigFont(-1, top, MENUFONTRED, "Buttons");
-
-    for(i = 0; i < m_menuitems; i++)
-        ST_DrawBigFont(menu[i].x, menu[i].y, MENUFONTRED, menu[i].name);
 
     // the two buttons of each action; the one that is edited is white
     for(a = 0; a < NUM_ACTIONS; a++)
     {
         int row = menu_bind_fire + a;
+
+        if(!M_RowVisible(row - menu_bind_fire, rowh, BUTTONS_LISTTOP, BUTTONS_LISTBOTTOM))
+            continue;
 
         for(s = 0; s < 2; s++)
         {
@@ -1027,6 +1125,7 @@ void M_Ticker(void)
         case menu_turnspeed:   m_turnspeed = M_Slide(m_turnspeed, dir); break;
         case menu_runmode:     m_runtoggle ^= 1; break;
         case menu_padmode:     m_padturn ^= 1; break;
+        case menu_deadzone:    m_deadzone = M_Slide(m_deadzone, dir); break;
         case menu_gyro:        m_gyrostrength = M_Slide(m_gyrostrength, dir); break;
         default: handled = 0; break;
         }
@@ -1293,7 +1392,7 @@ void M_Ticker(void)
             S_StartSound(NULL, sfx_switch2);
             break;
         case menu_ctrldefault:
-            m_turnspeed = 24; m_runtoggle = 1; m_padturn = 0; m_gyro = 0; m_gyrostrength = 16;
+            m_turnspeed = 24; m_runtoggle = 1; m_padturn = 0; m_deadzone = 8; m_gyro = 0; m_gyrostrength = 16;
             M_ResetBindings();
             S_StartSound(NULL, sfx_switch2);
             M_ApplySettings();
