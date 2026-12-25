@@ -292,6 +292,7 @@ void I_Shutdown(void)
     // Stop the music thread first: it writes to the log and uses memory
     // that is freed here
     I_MusicShutdown();
+    ndspExit();  // stop the DSP and join libctru's sound thread before exit() frees its stack
 
     GX_Shutdown();
     gfxExit();

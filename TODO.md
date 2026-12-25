@@ -10,6 +10,16 @@
   205, 206, 208 and 666. Look up what Doom64EX does for them (`tools/mapsectors.py` shows where
   they are) and add what is missing, or document why it is not needed.
 
+## Hotfix 1.0.1
+
+- End credits are not drawn correctly.
+- After the end credits, the menu can no longer be opened.
+- CIA version with three digits: `CIA_VERSION` = `(major<<10) | (minor<<4) | patch`
+  (1.0.1 = 1025).
+- Build the CIA with makerom 0.18.4 (0.19.0 bug, see below) and check the
+  version in FBI.
+- Changelog, tag `v1.0.1`, release zip.
+
 ## After 1.0 (optional)
 - Remove unused includes (needs the real compiler to be sure).
 - Old 3DS: faster music mixing (`tsf.h`), so the full rate (32 kHz) fits into the 40% of core 1.

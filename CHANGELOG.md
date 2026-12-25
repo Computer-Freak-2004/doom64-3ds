@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.1 - Hotfixes
+- Bugfixes
+  - Fixed a crash when quitting the game, mostly on Old 3DS (#1)
+
 ## v1.0 - CIA build and final polish
 
 - Docs

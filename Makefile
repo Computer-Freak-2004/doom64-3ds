@@ -21,7 +21,7 @@ INCLUDES    := source
 DATA        :=
 
 APP_TITLE       := Doom 64
-APP_VERSION     := 1.0
+APP_VERSION     := 1.0.1
 APP_DESCRIPTION := Doom 64 3DS v$(APP_VERSION)
 APP_AUTHOR      := svkaiser, Computer_Freak_2004, Claude
 APP_ICON        := $(TOPDIR)/assets/icon.png
@@ -112,7 +112,8 @@ DEPENDS := $(OFILES:.o=.d)
 # makerom takes it as one number: major in bits 10-15, minor in bits 4-9, micro in bits 0-3
 VERSION_MAJOR := $(word 1,$(subst ., ,$(APP_VERSION)))
 VERSION_MINOR := $(word 2,$(subst ., ,$(APP_VERSION)))
-CIA_VERSION   := $(shell echo $$(( ($(VERSION_MAJOR) << 10) | ($(VERSION_MINOR) << 4) )))
+# CIA version from APP_VERSION (major.minor.patch): major<<10 | minor<<4 | patch, 1.0.1 = 1025
+CIA_VERSION := $(shell v="$(APP_VERSION).0"; IFS=.; set -- $$v; echo $$(( ($$1<<10) | ($$2<<4) | $$3 )))
 
 .PHONY: binaries
 
