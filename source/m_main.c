@@ -591,6 +591,9 @@ static void M_FadeMenuDrawer(void)
     case GS_WISTATS:
         WI_Drawer();
         break;
+    case GS_FINALE:
+        F_Drawer();
+        break;
     default:
         D_DrawTitleBackground();
         break;
@@ -1520,7 +1523,7 @@ dboolean M_Responder(event_t* ev)
             {
                 menuactive ^= 1;
 
-                if(menuactive && gamestate == GS_LEVEL)
+                if(menuactive && (gamestate == GS_LEVEL || gamestate == GS_FINALE))
                     M_SetMenu(MENU_GAMEMENU, 6, M_GenericDrawer);
 
                 rc = true;

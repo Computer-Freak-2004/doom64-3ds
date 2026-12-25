@@ -132,6 +132,7 @@ void            R_DrawSky(void);
 void            R_UpdateSectorLights(void);
 void            R_DrawPSprite(pspdef_t *psp, sector_t* sector, player_t *player);
 void            R_SlamBackground(const char* name, int x, int y, rcolor color);
+void            R_DrawCastSprite(state_t* state, int rotation, int palette, rcolor color, int alpha, int x, int y);
 
 //
 // R_COLORS

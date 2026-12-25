@@ -17,6 +17,8 @@ static dboolean         castdying;
 static int              castframes;
 static int              castonmelee;
 static dboolean         castattacking;
+static int              castfadein;     // brightness of the cast sprite (0..192), N64
+static int              castbgfade;     // alpha of the background (0..128 of 255), N64
 
 static int              f_alpha = 0;
 static int              fInterFadeOut = false;
@@ -150,7 +152,14 @@ void IN_Drawer(void)
     // hardware, where it was wireframe), so a fade that starts at 0 is skipped
     // until it reaches the first visible step.
     if(!fcluster->scrolltextend || (f_alpha >> 3) > 0)
-        R_SlamBackground(fcluster->pic, fcluster->pic_x, fcluster->pic_y, color);
+    {
+        // Centered in the 256x192 area, like all pictures here on the N64. PIC_X/PIC_Y in
+        // MAPINFO do not fit this: EVIL (31,1) is already moved into the DS area, FINAL (0,0)
+        // is still in N64 coordinates and was 32 pixels too far right and 24 too low.
+        short* pic = (short*)W_CacheLumpName(fcluster->pic, PU_CACHE);
+
+        R_SlamBackground(fcluster->pic, (256 - pic[0]) / 2, (192 - pic[1]) / 2, color);
+    }
 
     if(!fInterFadeOut)
     {
@@ -306,6 +315,12 @@ void F_Start(void)
     castonmelee = 0;
     castattacking = false;
     castdying = false;
+    castrotation = 0;
+    castfadein = 0;
+    castbgfade = 0;
+
+    // the menu can be opened here, like on the N64 (Start)
+    gamestate = GS_FINALE;
     
     // hack - force-play seesound from first cast
     S_StartSound(NULL, mobjinfo[castorder[castnum].type].seesound);
@@ -317,6 +332,7 @@ void F_Start(void)
 
 void F_Stop(void)
 {
+    gamestate = GS_NONE;
     S_StopMusic();
     //gameaction = ga_nothing;
     // TODO
@@ -330,6 +346,14 @@ void F_Stop(void)
 int F_Ticker(void)
 {
     int st;
+
+    // the cast stands still while the menu is open
+    if(menuactive)
+        return 0;
+
+    // fade in the background and the monster, like on the N64
+    castbgfade = MIN(castbgfade + 6, 128);
+    castfadein = MIN(castfadein + 2, 192);
 
     if(!castdeath)
     {
@@ -375,6 +399,7 @@ int F_Ticker(void)
         castnum++;
         castdeath = false;
         castrotation = 0;
+        castfadein = 0;
         if(castorder[castnum].name == NULL)
             castnum = 0;
         
@@ -478,24 +503,23 @@ stopattack:
 
 void F_Drawer(void)
 {
+    int type = castorder[castnum].type;
+    int bgalpha = castbgfade * 31 / 255;
+    int alpha;
+
     GX_SetClearColor(0x1F0000);
     GX_Begin2DCenter();
 
-    R_SlamBackground("EVIL", 31, 1, 0xFFFFF);
-    ST_DrawBigFont(-1, 260, ARGB16(31, 31, 0, 0), castorder[castnum].name);
-    /*R_GLClearFrame(0xFF000000);
-    R_DrawGfx(64, 30, "EVIL", D_RGBA(255, 255, 255, 0xff), false);
-    M_DrawSmbText(-1, 240-32, D_RGBA(255, 0, 0, 0xff), castorder[castnum].name);
-    R_DrawHudSprite(
-        caststate->sprite,
-        castrotation,
-        (caststate->frame & FF_FRAMEMASK),
-        160,
-        180,
-        1.0f,
-        mobjinfo[castorder[castnum].type].palette,
-        D_RGBA(finalePal.r, finalePal.g, finalePal.b, finalePal.a)
-        );*/
+    // Alpha 0 means "opaque" in the GX layer, so the fade starts at the first visible step
+    if(bgalpha > 0)
+        R_SlamBackground("EVIL", 31, 1, 0x7FFF | (bgalpha << 15));
+
+    // N64 positions (320x240) moved by -32/-24 into the 256x192 area of the 2D pass:
+    // the monster stands at 160,190 and its name is at y 208
+    alpha = (type == MT_DEMON2) ? 48 : mobjinfo[type].alpha;
+
+    R_DrawCastSprite(caststate, castrotation, mobjinfo[type].palette,
+        RGB8(castfadein, castfadein, castfadein), alpha, 128, 166);
+
+    ST_DrawBigFont(-1, 184, ARGB16(31, 31, 0, 0), castorder[castnum].name);
 }
-
-

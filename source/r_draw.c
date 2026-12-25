@@ -1460,6 +1460,70 @@ void R_DrawPSprite(pspdef_t *psp, sector_t* sector, player_t *player)
 }
 
 //
+// R_DrawCastSprite
+//
+// Draws a monster of the cast at the end of the game in 2D, with x,y as the point where
+// it stands (like BufferedDrawSprite on the N64). alpha is 0..255.
+//
+
+void R_DrawCastSprite(state_t* state, int rotation, int palette, rcolor color, int alpha, int x, int y)
+{
+    spriteframe_t* sprframe;
+    int offx;
+    int offy;
+    int width;
+    int height;
+    float tu1;
+    float tu2;
+    int rot;
+
+    alpha >>= 3;
+
+    if(alpha <= 0)
+        return;
+
+    I_CheckGFX();
+
+    sprframe = &spriteinfo[state->sprite].spriteframes[state->frame & FF_FRAMEMASK];
+    rot = sprframe->rotate ? (rotation & 7) : 0;
+
+    GX_Begin2DCenter();
+
+    if(!R_LoadSprite(state->sprite, state->frame & FF_FRAMEMASK, rot, palette,
+        &offx, &offy, &width, &height))
+        return;
+
+    // offx is the distance from the left edge to the center; mirrored frames count it from the right
+    if(sprframe->flip[rot])
+    {
+        x -= width - offx;
+        tu1 = (float)width;
+        tu2 = 0;
+    }
+    else
+    {
+        x -= offx;
+        tu1 = 0;
+        tu2 = (float)width;
+    }
+
+    y -= offy;
+
+    GX_PolyFormat(POLY_ALPHA(alpha) | POLY_ID(0x3F) | POLY_CULL_NONE | POLY_MODULATION);
+    GX_Color15(color);
+    GX_Begin(GX_QUADS);
+    GX_TexCoord(tu1, 0);
+    GX_Vertex2((float)x, (float)y);
+    GX_TexCoord(tu2, 0);
+    GX_Vertex2((float)(width + x), (float)y);
+    GX_TexCoord(tu2, (float)height);
+    GX_Vertex2((float)(width + x), (float)(height + y));
+    GX_TexCoord(tu1, (float)height);
+    GX_Vertex2((float)x, (float)(height + y));
+    GX_End();
+}
+
+//
 // Sky images
 //
 

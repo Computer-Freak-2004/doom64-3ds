@@ -1,8 +1,11 @@
 # Changelog
 
 ## v1.0.1 - Hotfixes
+
 - Bugfixes
   - Fixed a crash when quitting the game, mostly on Old 3DS (#1)
+  - The end credits now show the monsters and their names, the final picture is centered
+  - The menu can be opened during the end credits
 
 ## v1.0 - CIA build and final polish
 
