@@ -289,12 +289,36 @@ typedef struct
 
 extern soundfont_t soundfont;
 
+// one zone of a preset (see SF_AddZone): the values in SoundFont units
+typedef struct
+{
+    int                 keylo;
+    int                 keyhi;
+    bool                hasatten;
+    int                 atten;          // centibels
+    bool                haspan;
+    int                 pan;            // 0.1 %
+    bool                hasattack;
+    int                 attack;         // timecents
+    bool                hasrelease;
+    int                 release;        // timecents
+    bool                loop;
+    int                 rootkey;
+    int                 sample;
+} sfzone_t;
+
 void SF_Setup(void);
 void SF_AddSampleData(soundfont_t* sf, cache in, size_t insize, char* newname, int loopid);
 void SF_AddSample(sfsample_t* sample, char* name, size_t size, size_t offset, int loopid);
+int SF_MusicSamples(patch_t* patch, int npatch, subpatch_t* subpatch);
 void SF_CreatePresets(patch_t* patch, int npatch, subpatch_t* subpatch, int nsubpatch, wavtable_t* wavtable);
 void SF_SetupModulators(void);
 void SF_FinalizeChunkSizes(void);
+void SF_AddSampleLooped(soundfont_t* sf, cache in, size_t insize, char* newname, int loopstart, int loopend);
+void SF_EndSamples(soundfont_t* sf);
+void SF_BeginPreset(int bank, int program);
+void SF_AddZone(const sfzone_t* zone);
+void SF_EndPresets(int lastbank);
 void SF_WriteSoundFont(void);
 
 #endif

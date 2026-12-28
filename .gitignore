@@ -17,6 +17,10 @@ source/gx_shbin.h
 # User data
 *.wad
 *.WAD
+*.kpf
+*.KPF
+*.dls
+*.DLS
 *.sf2
 *.SF2
 *.sav

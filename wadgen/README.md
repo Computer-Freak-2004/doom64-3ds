@@ -4,6 +4,17 @@ Creates `DOOM64.WAD` and `DOOMSND.SF2` for the 3DS port from your copy of the **
 
 The files are written next to the program with `WadGen.log` that shows all steps and errors. The program needs the `Content` folder next to it (the build copies it).
 
+## From the 2020 remaster (with the Lost Levels)
+
+Instead of the ROM, select the `DOOM64.WAD` in the remaster's game folder (Steam, GOG, ...), where `Doom64.kpf` and `DOOMSND.DLS` are too.
+This adds the Lost Levels (MAP34-MAP39) and the fun level Panic (MAP40).
+
+For testing, you can also use the ROM and add the Lost Levels:
+
+1. Make a folder `remaster` next to WadGen.
+2. Copy `DOOM64.WAD` and `Doom64.kpf` from the remaster into it.
+3. Run WadGen with the ROM as usual.
+
 ## Requirements
 
 `cmake`, `gcc` and `make`. For the Windows build use MinGW-w64, for example

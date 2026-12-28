@@ -14,6 +14,11 @@
   - `mapsectors.py`: sectors of a map with a special (light effects etc.) and the area they cover
   - `mapcameras.py`: cameras of a map and the lines that start a camera scene
   - `sf2info.py`: structure of the SoundFont (sizes, samples, loops, presets)
+  - `wadcompare.py`: compares two WADs lump by lump (e.g. the WAD from the ROM with the one from the remaster)
+  - `wadprobe.py`: decodes the PNG and WAV lumps of the remaster WAD and compares them with ours
+  - `dlsinfo.py`: structure of a DLS file (DOOMSND.DLS of the remaster)
+  - `sf2dls.py`: compares the music instruments of DOOMSND.SF2 with DOOMSND.DLS
+  - `mapcheck.py`: thing types, flags and line/sector specials of the maps that the engine does not know
 - All other files: 
   - engine from the DS port
   - GPU accesses in `r_draw.c`, `r_data.c`, `r_main.c`, `st_main.c`, `m_main.c`, `d_main.c` etc. were replaced by GX calls

@@ -9,6 +9,8 @@ set(CMAKE_C_EXTENSIONS ON)
 set(WADGEN_SOURCES
 	DeflateN64.c
 	Files.c
+	Kpf.c
+	Remaster.c
 	Gfx.c
 	Level.c
 	MD5.c

@@ -77,13 +77,16 @@ uint WGen_Swap32(unsigned int x);
 #define _PAD16(x)	x += (16 - ((uint) x & 15)) & 15
 
 void WGen_Printf(char* s, ...);
+void WGen_Log(const char* s, ...);         // only into WadGen.log
 void WGen_Complain(char *fmt, ...);
 void WGen_UpdateProgress(char *fmt, ...);
+void WGen_SetTotalSteps(int total);
+int WGen_StepsDone(void);
 void WGen_ConvertN64Pal(dPalette_t* palette, word* data, int indexes);
 void WGen_AddDigest(char* name, int lump, int size);
 int WGen_GetSizeDS(int size);
 
-// number of progress steps of a run (lines in WadGen.log without the final message)
+// number of progress steps with the ROM alone (the progress lines in WadGen.log)
 #define TOTALSTEPS	3542
 
 #ifndef _WIN32

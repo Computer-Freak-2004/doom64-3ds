@@ -31,6 +31,7 @@ static const char rcsid[] = "$Id: SndFont.c 1096 2012-03-31 18:28:01Z svkaiser $
 #endif
 
 #include <math.h>
+#include <string.h>
 
 #include "WadGen.h"
 #include "Files.h"
@@ -212,36 +213,46 @@ void SF_AddPresetBag(sfpbagheader_t* bag)
 //**************************************************************
 
 static int nsamples = 0;
-void SF_AddSample(sfsample_t* sample, char* name, size_t size, size_t offset, int loopid)
+
+// without a loop the loop is the whole sample
+static void SF_AddSampleInfo(sfsample_t* sample, char* name, size_t size, size_t offset,
+                             bool looped, uint loopstart, uint loopend)
 {
     sfsampleinfo_t* info;
-    looptable_t* lptbl;
 
     SF_NEWITEM(sample->info, sfsampleinfo_t, nsamples);
     sample->size = 46 * nsamples;
-
-    if(loopid != -1)
-        lptbl = &looptable[loopid];
 
     info = &sample->info[nsamples - 1];
     strncpy(info->achSampleName, name, 20);
     info->byOriginalPitch = 60;
     info->chPitchCorrection = 0;
     info->dwSampleRate = 22050;
-    info->sfSampleType = (loopid != -1);
+    info->sfSampleType = looped;
     info->wSampleLink = 0;
     info->dwStart = offset / 2;
     info->dwEnd = (size / 2) + (offset / 2);
 
-    if(loopid == -1)
+    if(!looped)
     {
         info->dwStartloop = offset / 2;
         info->dwEndloop = ((size / 2) + (offset / 2)) - 1;
     }
     else
     {
-        info->dwStartloop = (offset / 2) + lptbl->loopstart;
-        info->dwEndloop = lptbl->loopend + (offset / 2);
+        info->dwStartloop = (offset / 2) + loopstart;
+        info->dwEndloop = loopend + (offset / 2);
+    }
+}
+
+void SF_AddSample(sfsample_t* sample, char* name, size_t size, size_t offset, int loopid)
+{
+    if(loopid == -1)
+        SF_AddSampleInfo(sample, name, size, offset, false, 0, 0);
+    else
+    {
+        SF_AddSampleInfo(sample, name, size, offset, true,
+            looptable[loopid].loopstart, looptable[loopid].loopend);
     }
 }
 
@@ -254,8 +265,8 @@ void SF_AddSample(sfsample_t* sample, char* name, size_t size, size_t offset, in
 #define SF_SAMPLEPAD    92
 
 static uint offset = 0;
-void SF_AddSampleData(soundfont_t* sf, cache in, size_t insize,
-                   char* newname, int loopid)
+
+static void SF_AddPcm(soundfont_t* sf, cache in, size_t insize)
 {
     sfdata_t* data;
 
@@ -266,9 +277,35 @@ void SF_AddSampleData(soundfont_t* sf, cache in, size_t insize,
     data->wavdata = (byte*)realloc((byte*)data->wavdata, data->size);
     memset(data->wavdata + (data->size - SF_SAMPLEPAD), 0, SF_SAMPLEPAD);
     memcpy(data->wavdata + offset, in, insize);
+}
+
+void SF_AddSampleData(soundfont_t* sf, cache in, size_t insize,
+                   char* newname, int loopid)
+{
+    SF_AddPcm(sf, in, insize);
     SF_AddSample(&sf->samples, newname, insize, offset, loopid);
 
-    offset = data->size;
+    offset = sf->data.size;
+}
+
+// For other sources than the ROM (DOOMSND.DLS of the remaster): the loop in samples from the
+// start of the sample, loopstart < 0 for none
+void SF_AddSampleLooped(soundfont_t* sf, cache in, size_t insize, char* newname,
+                        int loopstart, int loopend)
+{
+    SF_AddPcm(sf, in, insize);
+    SF_AddSampleInfo(&sf->samples, newname, insize, offset, loopstart >= 0,
+        (uint)loopstart, (uint)loopend);
+
+    offset = sf->data.size;
+}
+
+// The terminal sample record
+void SF_EndSamples(soundfont_t* sf)
+{
+    SF_AddSampleInfo(&sf->samples, "EOS", 0, 0, false, 0, 0);
+    sf->samples.info[nsamples - 1].dwStartloop = 0;
+    sf->samples.info[nsamples - 1].dwEndloop = 0;
 }
 
 //**************************************************************
@@ -325,125 +362,79 @@ void SF_FinalizeChunkSizes(void)
 uint totalpresets = 0;
 uint totalinstruments = 0;
 
-void SF_CreatePresets(patch_t* patch, int npatch,
-                      subpatch_t* subpatch, int nsubpatch,
-                      wavtable_t* wavtable)
+// One preset; its zones follow with SF_AddZone
+void SF_BeginPreset(int bank, int program)
 {
-    int i;
-    int j;
-    uint banks = 0;
-    uint presetcount = 0;
+    char name[20];
+
+    sprintf(name, "PRESET_%03d", totalpresets);
+    SF_AddPreset(&preset->info, name, totalpresets, bank, program);
+    totalpresets++;
+}
+
+// One zone of the current preset (an instrument of its own with one zone)
+void SF_AddZone(const sfzone_t* zone)
+{
     gentypes_t value;
     char name[20];
 
-    WGen_UpdateProgress("Building Soundfont Presets...");
+    SF_AddPresetBag(&preset->bag);
+    value.wAmount = totalinstruments;
+    SF_AddPresetGenerator(&preset->gen, GEN_INSTRUMENT, value);
 
-    for(i = 0; i < npatch; i++)
+    sprintf(name, "INST_%03d", totalinstruments);
+    SF_AddInstrument(&inst->info, name, totalinstruments);
+    SF_AddInstrumentBag(&inst->bag);
+
+    value.ranges.byLo = zone->keylo;
+    value.ranges.byHi = zone->keyhi;
+    SF_AddInstrumentGenerator(&inst->gen, GEN_KEYRANGE, value);
+
+    if(zone->hasatten)
     {
-        patch_t* p;
-
-        p = &patch[i];
-
-        //
-        // I can only assume that normal sounds come after all instruments...
-        // it would suck if they didn't...
-        //
-        if(!subpatch[p->offset].instrument && !banks)
-        {
-            presetcount = 0;
-            banks++;
-        }
-
-        sprintf(name, "PRESET_%03d", totalpresets);
-        SF_AddPreset(&preset->info, name, totalpresets, banks, presetcount++);
-
-        for(j = 0; j < p->length; j++)
-        {
-            subpatch_t* sp;
-            wavtable_t* wt;
-
-            SF_AddPresetBag(&preset->bag);
-            value.wAmount = totalinstruments;
-            SF_AddPresetGenerator(&preset->gen, GEN_INSTRUMENT, value);
-
-            sp = &subpatch[p->offset + j];
-            wt = &wavtable[sp->id];
-
-            sprintf(name, "INST_%03d", totalinstruments);
-            SF_AddInstrument(&inst->info, name, totalinstruments);
-            SF_AddInstrumentBag(&inst->bag);
-
-            //
-            // min/max notes
-            //
-            value.ranges.byLo = sp->minnote;
-            value.ranges.byHi = sp->maxnote;
-            SF_AddInstrumentGenerator(&inst->gen, GEN_KEYRANGE, value);
-
-            //
-            // attenuation
-            //
-            if(sp->attenuation < 127)
-            {
-                value.wAmount = (int)attentopercent(sp->attenuation);
-                SF_AddInstrumentGenerator(&inst->gen, GEN_ATTENUATION, value);
-            }
-
-            //
-            // panning
-            //
-            if(sp->pan != 64)
-            {
-                value.wAmount = (int)pantopercent(sp->pan);
-                SF_AddInstrumentGenerator(&inst->gen, GEN_PAN, value);
-            }
-
-            //
-            // attack time
-            //
-            if(sp->attacktime > 1)
-            {
-                value.wAmount = (int)usectotimecents(sp->attacktime);
-                SF_AddInstrumentGenerator(&inst->gen, GEN_VOLENVATTACK, value);
-            }
-
-            //
-            // release time
-            //
-            if(sp->decaytime > 1)
-            {
-                value.wAmount = (int)usectotimecents(sp->decaytime);
-                SF_AddInstrumentGenerator(&inst->gen, GEN_VOLENVRELEASE, value);
-            }
-
-            //
-            // sample loops
-            //
-            if(wt->loopid != -1)
-            {
-                value.wAmount = 1;
-                SF_AddInstrumentGenerator(&inst->gen, GEN_SAMPLEMODE, value);
-            }
-
-            //
-            // root key override
-            //
-            value.wAmount = getoriginalpitch(sp->rootkey, wt->pitch);
-            SF_AddInstrumentGenerator(&inst->gen, GEN_OVERRIDEROOTKEY, value);
-
-            //
-            // sample id
-            //
-            value.wAmount = sp->id;
-            SF_AddInstrumentGenerator(&inst->gen, GEN_SAMPLEID, value);
-
-            totalinstruments++;
-        }
-
-        totalpresets++;
+        value.wAmount = zone->atten;
+        SF_AddInstrumentGenerator(&inst->gen, GEN_ATTENUATION, value);
     }
 
-    SF_AddPreset(&preset->info, "EOP", totalpresets, 0, ++banks);
+    if(zone->haspan)
+    {
+        value.wAmount = zone->pan;
+        SF_AddInstrumentGenerator(&inst->gen, GEN_PAN, value);
+    }
+
+    if(zone->hasattack)
+    {
+        value.wAmount = zone->attack;
+        SF_AddInstrumentGenerator(&inst->gen, GEN_VOLENVATTACK, value);
+    }
+
+    if(zone->hasrelease)
+    {
+        value.wAmount = zone->release;
+        SF_AddInstrumentGenerator(&inst->gen, GEN_VOLENVRELEASE, value);
+    }
+
+    if(zone->loop)
+    {
+        value.wAmount = 1;
+        SF_AddInstrumentGenerator(&inst->gen, GEN_SAMPLEMODE, value);
+    }
+
+    value.wAmount = zone->rootkey;
+    SF_AddInstrumentGenerator(&inst->gen, GEN_OVERRIDEROOTKEY, value);
+
+    value.wAmount = zone->sample;
+    SF_AddInstrumentGenerator(&inst->gen, GEN_SAMPLEID, value);
+
+    totalinstruments++;
+}
+
+// The terminal preset and instrument records; lastbank is the bank number of EOP
+void SF_EndPresets(int lastbank)
+{
+    gentypes_t value;
+
+    SF_AddPreset(&preset->info, "EOP", totalpresets, 0, lastbank);
     SF_AddPresetBag(&preset->bag);
     value.wAmount = 0;
     SF_AddPresetGenerator(&preset->gen, GEN_INSTRUMENT, value);
@@ -452,6 +443,106 @@ void SF_CreatePresets(patch_t* patch, int npatch,
     SF_AddInstrumentBag(&inst->bag);
     value.wAmount = 0;
     SF_AddInstrumentGenerator(&inst->gen, GEN_SAMPLEID, value);
+}
+
+// The number of samples the music instruments need (the highest sample number + 1). The
+// instruments come first, then the sound effects (see SF_CreatePresets).
+int SF_MusicSamples(patch_t* patch, int npatch, subpatch_t* subpatch)
+{
+    int i;
+    int j;
+    int count = 0;
+
+    for(i = 0; i < npatch; i++)
+    {
+        if(!subpatch[patch[i].offset].instrument)
+            break;
+
+        for(j = 0; j < patch[i].length; j++)
+        {
+            if(subpatch[patch[i].offset + j].id >= count)
+                count = subpatch[patch[i].offset + j].id + 1;
+        }
+    }
+
+    return count;
+}
+
+void SF_CreatePresets(patch_t* patch, int npatch,
+                      subpatch_t* subpatch, int nsubpatch,
+                      wavtable_t* wavtable)
+{
+    int i;
+    int j;
+
+    WGen_UpdateProgress("Building Soundfont Presets...");
+
+    // Only the music instruments (bank 0): the sound effects come after them and are played
+    // from the WAD, the game never uses them from the SoundFont
+    for(i = 0; i < npatch; i++)
+    {
+        patch_t* p;
+
+        p = &patch[i];
+
+        if(!subpatch[p->offset].instrument)
+            break;
+
+        SF_BeginPreset(0, i);
+
+        for(j = 0; j < p->length; j++)
+        {
+            subpatch_t* sp;
+            wavtable_t* wt;
+            sfzone_t zone;
+
+            sp = &subpatch[p->offset + j];
+            wt = &wavtable[sp->id];
+
+            memset(&zone, 0, sizeof(zone));
+
+            // min/max notes
+            zone.keylo = sp->minnote;
+            zone.keyhi = sp->maxnote;
+
+            // attenuation
+            zone.hasatten = (sp->attenuation < 127);
+
+            if(zone.hasatten)
+                zone.atten = (int)attentopercent(sp->attenuation);
+
+            // panning
+            zone.haspan = (sp->pan != 64);
+
+            if(zone.haspan)
+                zone.pan = (int)pantopercent(sp->pan);
+
+            // attack time
+            zone.hasattack = (sp->attacktime > 1);
+
+            if(zone.hasattack)
+                zone.attack = (int)usectotimecents(sp->attacktime);
+
+            // release time
+            zone.hasrelease = (sp->decaytime > 1);
+
+            if(zone.hasrelease)
+                zone.release = (int)usectotimecents(sp->decaytime);
+
+            // sample loops
+            zone.loop = (wt->loopid != -1);
+
+            // root key override
+            zone.rootkey = getoriginalpitch(sp->rootkey, wt->pitch);
+
+            // sample id
+            zone.sample = sp->id;
+
+            SF_AddZone(&zone);
+        }
+    }
+
+    SF_EndPresets(1);
 }
 
 //**************************************************************

@@ -2321,8 +2321,9 @@ void Sound_Setup(void)
 
 #ifdef USE_SOUNDFONTS
     // The samples of the SoundFont: the sample number is the sound number (the presets
-    // refer to it), so every number gets an entry, an empty one if it has no data.
-    for(i = 0; i < sn64->nsfx; i++)
+    // refer to it), so every number gets an entry, an empty one if it has no data. Only the
+    // samples of the music instruments: the game plays the sound effects from the WAD.
+    for(i = 0; i < SF_MusicSamples(patches, sn64->npatch, subpatches); i++)
     {
         static byte nodata[2] = { 0, 0 };
         char sname[20];

@@ -41,7 +41,7 @@ BEGIN
     CONTROL         "Progress1",IDC_PROGRESS,"msctls_progress32",PBS_SMOOTH | 
                     WS_BORDER,15,33,210,11
     CTEXT           "",IDC_PROGRESSTEXT,73,19,95,9
-    CTEXT           "Creating game files from ROM",IDC_STATIC,73,4,95,9
+    CTEXT           "Creating game files",IDC_PROGRESSTITLE,15,4,210,9
 END
 
 

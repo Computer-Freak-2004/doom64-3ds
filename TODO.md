@@ -25,49 +25,10 @@
     the vertices are the places to look at.
   - Measure each step on the Old 3DS in level 16 with 3D, and check for missing walls at the
     screen edge in both eyes after every change.
-- Episodes: an episode select in the main menu (New Game), like the 2020 remaster:
-  - Episode 1: "The Absolution": MAP01-MAP28 and the secret levels, as now.
-  - Episode 2: "Fun Levels": MAP25-MAP27 and MAP32 Hectic. On the N64 only reachable by
-    password, here so far only by the debug warp. Comes first: it builds and tests the episode
-    select without new data.
-  - Episode 3: "The Lost Levels": MAP34-MAP39 and the fun level MAP40 from the 2020 remaster
-    (needs the player's own remaster files).
-    - Remaster `DOOM64.WAD` vs. ours: same layout, MAP01-MAP33 have exactly the same sizes (same
-      map format), and the texture and sprite lists are identical (no new textures needed; only
-      extra: green blood GBLDA0-D0). New: MAP34-MAP40, DEMO4LMP, and bigger MAPINFO, ANIMDEFS
-      and SKYDEFS (entries for the new maps).
-    - Step 1 (ROM + remaster): WadGen copies MAP34-MAP40 into our WAD and merges MAPINFO,
-      ANIMDEFS and SKYDEFS. Everything else keeps coming from the ROM.
-    - Step 2 (remaster only, no ROM): WadGen converts everything from the remaster.
-      `tools/wadcompare.py` and `tools/wadprobe.py` compared our WAD with the remaster WAD
-      lump by lump; almost everything converts back exactly (byte-identical):
-      - MAP01-MAP33: identical.
-      - Palettes (PAL*): 24 bit in the remaster, but every value is our 5 bit value x 8, so
-        `>> 3` gives back exactly our palette.
-      - Textures (503), graphics (14, e.g. TITLE, EVIL, FINAL) and sprites (947) are indexed
-        PNGs (4 or 8 bit, PLTE, tRNS, sprite offsets in the `grAb` chunk): sizes, offsets and
-        pixels match, the palettes too. Only SLIMEB differs: WadGen changes its first palette
-        color on purpose (so the nukage is not see-through); do the same.
-      - Exceptions: STIMA0, PSTRA0, MEDIA0 have different pixels (probably the red cross
-        replaced, as in the other remasters); without the ROM they keep the remaster look.
-        The keys (RKEYA0, YKEYA0, BKEYA0) have the same pixels but a different palette
-        (check which entries). SYMBOLS and SFONT are RGBA and larger (new characters): cut
-        out the original area and map the colors to our palette.
-      - Sound effects SFX_033-SFX_123: WAV with 22050 Hz, every sample doubled; every 2nd
-        sample is exactly ours.
-      - Missing in the remaster, to be made by WadGen: SFX_000-SFX_032 (the instrument
-        samples, in `DOOMSND.DLS`), the small SND* MIDI lumps (sound effect -> instrument)
-        and LOADING.
-      - Music: the MIDI lumps are the same except MUSAMB01-04, MUSAMB08, MUSAMB12 and
-        MUSTITLE (slightly different in the remaster, use those). The instruments are in
-        `DOOMSND.DLS` (54 instruments, the same 33 samples SFX_000-032 as ours) and must be
-        converted to SF2 (TinySoundFont reads only SF2; check loops, envelopes and tuning).
-        This is the biggest open part. `tools/dlsinfo.py` lists a DLS file.
-    - Engine: maps above 33, save games for the new maps, and the compatibility fixes of
-      azamorapl/doom64-complete-edition (GPL 3) as far as the maps need them (nightmare flag,
-      things > 4096, projectile traps, switch texture size).
-    - The new maps are bigger (up to 395 KB, the old ones up to 257 KB): check the memory on
-      the Old 3DS.
+- Lost Levels: play through MAP34-MAP40 (Old 3DS too: MAP37 is the biggest map, 395 KB) and
+  check that switches look and work right. `tools/mapcheck.py` found nothing in MAP34-MAP40 the
+  engine does not know (thing types, thing options, line and sector specials), so the fixes of
+  Doom 64 Complete Edition (they were for the N64 engine) are not needed here.
 
 ## 1.2
 - Missing sector specials (optional): the log shows "Unknown Sector Special" for 13 (level 7), 18

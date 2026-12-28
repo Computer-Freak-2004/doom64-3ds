@@ -34,8 +34,11 @@ static const char rcsid[] = "$Id: WadGen.c 1097 2012-04-01 22:24:04Z svkaiser $"
 #include "Wad.h"
 #include "Level.h"
 #include "SndFont.h"
+#include "Kpf.h"
+#include "Remaster.h"
 
 #include <stdarg.h>
+#include <string.h>
 
 #define MAX_ARGS 256
 char	*ArgBuffer[MAX_ARGS+1];
@@ -50,6 +53,10 @@ HWND		hwndLoadBar	= NULL;
 #endif
 
 void WGen_ShutDownApplication(void);
+static void WGen_LogLine(const char* text);
+
+static int stepsdone = 0;              // progress steps so far
+static int totalsteps = TOTALSTEPS;    // progress steps of the whole run
 
 #ifdef _WIN32
 //**************************************************************
@@ -64,7 +71,7 @@ bool __stdcall LoadingDlgProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam
     {
     case WM_INITDIALOG:
         hwndLoadBar = GetDlgItem(hWnd, IDC_PROGRESS);
-        SendMessage(hwndLoadBar, PBM_SETRANGE, 0, MAKELPARAM(0, TOTALSTEPS));
+        SendMessage(hwndLoadBar, PBM_SETRANGE32, 0, TOTALSTEPS);
         SendMessage(hwndLoadBar, PBM_SETSTEP, (WPARAM)(int)1, 0);
         return TRUE;
     case WM_PAINT:
@@ -130,6 +137,181 @@ void WGen_AddDigest(char* name, int lump, int size)
 
 //**************************************************************
 //**************************************************************
+//	WGen_AddRemasterMaps
+//
+//	The Lost Levels (MAP34-MAP40) of the 2020 remaster, if its
+//	DOOM64.WAD is in the folder "remaster" next to the program.
+//	Its maps have the same format as ours (MAP01-MAP33 are byte for
+//	byte the same), so they are copied as they are. The names, music
+//	and cluster of the maps are in our MAPINFO.TXT.
+//**************************************************************
+//**************************************************************
+
+static int remastermaps = 0;     // number of Lost Levels copied (WGen_AddRemasterMaps)
+static path remasterdir;         // folder with the remaster files (Doom64.kpf, DOOMSND.DLS)
+static bool fromremaster = false;    // the input is the remaster WAD (no ROM)
+
+static void WGen_AddRemasterMaps(void)
+{
+    path file;
+    char msg[256];
+    char name[9];
+    cache data = NULL;
+    int size;
+    int count;
+    int dir;
+    int map;
+    int i;
+    int added = 0;
+
+    sprintf(remasterdir, "%s" PATH_SEP "remaster", wgenfile.basePath);
+    sprintf(file, "%s" PATH_SEP "DOOM64.WAD", remasterdir);
+
+    if(!File_Poke(file))
+    {
+        WGen_LogLine("No remaster WAD (remaster/DOOM64.WAD): without the Lost Levels");
+        return;
+    }
+
+    size = File_Read(file, &data);
+
+    if(size < 12 || memcmp(data, "IWAD", 4))
+    {
+        WGen_LogLine("remaster/DOOM64.WAD is not a WAD file: without the Lost Levels");
+        Mem_Free((void**)&data);
+        return;
+    }
+
+    count = *(int*)(data + 4);
+    dir = *(int*)(data + 8);
+
+    for(map = 34; map <= 40; map++)
+    {
+        sprintf(name, "MAP%02d", map);
+
+        for(i = 0; i < count && dir + (i + 1) * 16 <= size; i++)
+        {
+            byte* entry = data + dir + i * 16;
+            int pos = *(int*)entry;
+            int len = *(int*)(entry + 4);
+
+            if(strncmp((char*)entry + 8, name, 8) || pos < 0 || len <= 0 || pos + len > size)
+                continue;
+
+            Wad_AddOutputLump(name, len, data + pos);
+            added++;
+            break;
+        }
+    }
+
+    sprintf(msg, "Lost Levels: %i maps copied from remaster/DOOM64.WAD", added);
+    WGen_LogLine(msg);
+    remastermaps = added;
+
+    // one step more per map than with the ROM alone
+    WGen_SetTotalSteps(TOTALSTEPS + added);
+
+    Mem_Free((void**)&data);
+}
+
+//**************************************************************
+//**************************************************************
+//	WGen_AddMapInfo
+//
+//	MAPINFO.TXT of the Content folder. With the Lost Levels, the
+//	text at their end (cluster 7) is added from the English texts
+//	of the remaster (localization/loc_english.txt in its KPF file),
+//	so it does not have to be part of this project. The text there is
+//	one line "cluster_text_7 = "...\n..."", our MAPINFO wants one
+//	quoted string per line.
+//**************************************************************
+//**************************************************************
+
+static void WGen_AddMapInfo(void)
+{
+    static const char* const kpfnames[] = { "Doom64.kpf", "DOOM64.KPF", "doom64.kpf", "DOOM64.kpf" };
+    path file;
+    cache mapinfo = NULL;
+    byte* loc = NULL;
+    char* out;
+    char* text;
+    int size;
+    int locsize = 0;
+    int pos;
+    int i;
+
+    sprintf(file, "%s" PATH_SEP "Content" PATH_SEP "MAPINFO.TXT", wgenfile.basePath);
+    size = File_Read(file, &mapinfo);
+
+    if(remastermaps > 0)
+    {
+        for(i = 0; i < 4 && !loc; i++)
+        {
+            sprintf(file, "%s" PATH_SEP "%s", remasterdir, kpfnames[i]);
+
+            if(File_Poke(file))
+                loc = Kpf_ReadFile(file, "localization/loc_english.txt", &locsize);
+        }
+
+        if(!loc)
+            WGen_LogLine("No text for the end of the Lost Levels (Doom64.kpf not found or not readable)");
+    }
+
+    // room for the text twice (quotes and commas per line) and the cluster block
+    out = (char*)Mem_Alloc(size + locsize * 2 + 512);
+    memcpy(out, mapinfo, size);
+    pos = size;
+
+    text = loc ? strstr((char*)loc, "cluster_text_7") : NULL;
+
+    if(text)
+        text = strchr(text, '"');
+
+    if(text)
+    {
+        int lines = 1;
+
+        pos += sprintf(out + pos,
+            "\n\ncluster 7\n{\n\tpic = \"FINAL\"\n\tmusic = \"MUSFINAL\"\n"
+            "\tpic_x = 0\n\tpic_y = 0\n\tscrolltextend\n\texittext =\t\"");
+
+        // the text up to the closing quote: "\n" starts a new quoted line
+        for(text++; *text && *text != '"' && *text != '\n'; text++)
+        {
+            if(text[0] == '\\' && text[1] == 'n')
+            {
+                pos += sprintf(out + pos, "\",\n\t\t\t\"");
+                text++;
+                lines++;
+            }
+            else if(text[0] == '\\' && text[1])
+            {
+                text++;
+                out[pos++] = (*text == '"') ? '\'' : *text;   // a quote would end the string
+            }
+            else
+                out[pos++] = *text;
+        }
+
+        pos += sprintf(out + pos, "\"\n}\n");
+
+        sprintf(file, "Lost Levels: text for the end added (%i lines)", lines);
+        WGen_LogLine(file);
+    }
+    else if(loc)
+        WGen_LogLine("No text for the end of the Lost Levels (cluster_text_7 not in loc_english.txt)");
+
+    Wad_AddOutputLump("MAPINFO", pos, (byte*)out);
+
+    Mem_Free((void**)&out);
+    Mem_Free((void**)&mapinfo);
+
+    if(loc)
+        Mem_Free((void**)&loc);
+}
+
+//**************************************************************
+//**************************************************************
 //	WGen_Process
 //
 //	The heart of the application. Opens the N64 rom and begins
@@ -142,13 +324,48 @@ void WGen_AddDigest(char* name, int lump, int size)
 //**************************************************************
 //**************************************************************
 
+static void WGen_Finish(void);
+static void WGen_ProcessRemaster(void);
+
+// The input is the DOOM64.WAD of the 2020 remaster (starts with "IWAD"), not a ROM
+static bool WGen_IsRemasterWad(void)
+{
+    FILE* f = fopen(wgenfile.filePath, "rb");
+    char id[4] = { 0, 0, 0, 0 };
+
+    if(!f)
+        return false;
+
+    if(fread(id, 1, 4, f) != 4)
+        id[0] = 0;
+
+    fclose(f);
+    return !memcmp(id, "IWAD", 4);
+}
+
+// The heading of the progress window
+static void WGen_SetTitle(const char* title)
+{
+#ifdef _WIN32
+    SetDlgItemText(hwndWait, IDC_PROGRESSTITLE, title);
+    UpdateWindow(hwndWait);
+#endif
+}
+
 void WGen_Process(void)
 {
     int i = 0;
     char name[9];
-    path outFile;
-    md5_digest_t digest;
-    
+
+    if(WGen_IsRemasterWad())
+    {
+        WGen_ProcessRemaster();
+        return;
+    }
+
+    WGen_LogLine("Input: US Doom 64 N64 ROM");
+    WGen_SetTitle("Creating game files from N64 ROM");
+
     Rom_Open();
     
     Sound_Setup();
@@ -268,6 +485,8 @@ void WGen_Process(void)
         Wad_AddOutputLump(name, levelSize[i], levelData[i]);
     }
 
+    WGen_AddRemasterMaps();
+
     // Demos for the attract mode of the title screen (only the ones the ROM has)
     for(i = 0; i < 3; i++)
     {
@@ -283,7 +502,63 @@ void WGen_Process(void)
         }
     }
 
-    WGen_AddLumpFile("MAPINFO.TXT");
+    WGen_Finish();
+}
+
+//**************************************************************
+//**************************************************************
+//	WGen_ProcessRemaster
+//
+//	The whole WAD from the 2020 remaster (Remaster.c): the input is
+//	its DOOM64.WAD, Doom64.kpf and DOOMSND.DLS are in the same folder.
+//**************************************************************
+//**************************************************************
+
+static void WGen_ProcessRemaster(void)
+{
+    path outFile;
+    char* sep;
+
+    strcpy(remasterdir, wgenfile.filePath);
+    sep = strrchr(remasterdir, PATH_SEP[0]);
+
+    if(sep)
+        *sep = 0;
+    else
+        strcpy(remasterdir, ".");
+
+    // the result is also called DOOM64.WAD: never write it over the input
+    sprintf(outFile, "%s" PATH_SEP "DOOM64.WAD", wgenfile.outPath);
+
+    if(!strcmp(outFile, wgenfile.filePath))
+        WGen_Complain("The remaster's DOOM64.WAD must not be in the folder of WadGen (the result is written there)");
+
+    WGen_LogLine("Input: DOOM64.WAD of the 2020 remaster");
+    WGen_SetTitle("Creating game files from Remaster files");
+    fromremaster = true;
+
+    Wad_CreateOutput();
+    MD5_Init(&md5_context);
+
+    remastermaps = Remaster_Process(wgenfile.filePath, remasterdir, WGen_AddLumpFile);
+
+    WGen_Finish();
+}
+
+//**************************************************************
+//**************************************************************
+//	WGen_Finish
+//
+//	The text lumps, the checksum and writing the files (both ways)
+//**************************************************************
+//**************************************************************
+
+static void WGen_Finish(void)
+{
+    path outFile;
+    md5_digest_t digest;
+
+    WGen_AddMapInfo();
     WGen_AddLumpFile("ANIMDEFS.TXT");
     WGen_AddLumpFile("SKYDEFS.TXT");
 
@@ -304,9 +579,10 @@ void WGen_Process(void)
     SF_WriteSoundFont();
 #endif
 
-    // Done
+    // Done: close the progress window before the message
 #ifdef _WIN32
-    EndDialog(hwndWait, FALSE);
+    DestroyWindow(hwndWait);
+    hwndWait = NULL;
 #endif
     WGen_Printf("Successfully created:\n%s" PATH_SEP "DOOM64.WAD\n%s" PATH_SEP "DOOMSND.SF2\n(log: %s" PATH_SEP "WadGen.log)", wgenfile.outPath, wgenfile.outPath, wgenfile.outPath);
 
@@ -314,6 +590,7 @@ void WGen_Process(void)
     {
         FILE* md5info;
         path tbuff;
+        int i;
         int j = 0;
         
         do { sprintf(tbuff, "md5info%02d.txt", j++); } while(File_Poke(tbuff));
@@ -390,7 +667,7 @@ int __stdcall WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
     InitCommonControls();
     
     // Start looking for the rom..
-    if(File_Dialog(&wgenfile, FILEDLGTYPE, "Select Doom64 Rom..", hwnd))
+    if(File_Dialog(&wgenfile, FILEDLGTYPE, "Select the Doom64 ROM or the DOOM64.WAD of the remaster game directory...", hwnd))
     {
         hwndWait = CreateDialog(hAppInst, MAKEINTRESOURCE(IDD_DIALOG2), NULL, (DLGPROC)LoadingDlgProc);
         WGen_Process();
@@ -410,7 +687,8 @@ int main(int argc, char* argv[])
     
     if(argc < 2)
     {
-        WGen_Printf("Provide the location of the Doom64 Rom as a command line parameter.");
+        WGen_Printf("Usage: WadGen <US Doom 64 ROM (.z64, .n64, .v64)>\n"
+                    "   or: WadGen <DOOM64.WAD in the game folder of the 2020 remaster>");
         return 0;
     }
     File_Prepare(&wgenfile, argv[1]);
@@ -449,6 +727,18 @@ static void WGen_LogLine(const char* text)
 
     fprintf(wgen_log, "%s\n", text);
     fflush(wgen_log);   // also complete after an error exit
+}
+
+void WGen_Log(const char* s, ...)
+{
+    char msg[1024];
+    va_list v;
+
+    va_start(v, s);
+    vsprintf(msg, s, v);
+    va_end(v);
+
+    WGen_LogLine(msg);
 }
 
 void WGen_Printf(char* s, ...)
@@ -501,6 +791,21 @@ void WGen_Complain(char *fmt, ...)
 //**************************************************************
 //**************************************************************
 
+// The number of progress steps of the whole run, when it differs from the ROM's (TOTALSTEPS)
+void WGen_SetTotalSteps(int total)
+{
+    totalsteps = total;
+
+#ifdef _WIN32
+    SendMessage(hwndLoadBar, PBM_SETRANGE32, 0, totalsteps);
+#endif
+}
+
+int WGen_StepsDone(void)
+{
+    return stepsdone;
+}
+
 void WGen_UpdateProgress(char *fmt, ...)
 {
     va_list	va;
@@ -510,9 +815,11 @@ void WGen_UpdateProgress(char *fmt, ...)
     vsprintf(buff, fmt, va);
     va_end(va);
 
+    stepsdone++;
+
 #ifdef _WIN32
     // never past the end: the bar would jump back to the start
-    if((int)SendMessage(hwndLoadBar, PBM_GETPOS, 0, 0) < TOTALSTEPS)
+    if((int)SendMessage(hwndLoadBar, PBM_GETPOS, 0, 0) < totalsteps)
         SendMessage(hwndLoadBar, PBM_STEPIT, 0, 0);
     SetDlgItemText(hwndWait, IDC_PROGRESSTEXT, buff);
     UpdateWindow(hwndWait);
@@ -533,7 +840,9 @@ void WGen_UpdateProgress(char *fmt, ...)
 
 void WGen_ShutDownApplication(void)
 {
-    Rom_Close();
+    // from the remaster no ROM was opened
+    if(!fromremaster)
+        Rom_Close();
 
     if(wgen_log)
     {

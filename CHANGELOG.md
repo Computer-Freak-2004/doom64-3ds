@@ -2,8 +2,16 @@
 
 ## Unreleased
 
+- Menu
+  - Added episode select (The Absolution, Fun Levels, The Lost Levels with the remaster WAD)
 - Display
   - Sprites are lit like on the N64 and get brighter in blinking light (example: demon key in level 30)
+- Bugfixes
+  - Fixed a crash in Panic (MAP40) when a line special moves things while you cross it
+- WadGen
+  - Can make `DOOM64.WAD` and `DOOMSND.SF2` from the 2020 remaster (Steam, GOG, ...) instead of the N64 ROM
+  - The WAD from the remaster includes the Lost Levels (MAP34-MAP39) and the fun level Panic (MAP40)
+  - `DOOMSND.SF2` is about 2 MB smaller: sound effects removed, the game plays them from the WAD
 
 ## v1.0.2 - Control enhancements
 
