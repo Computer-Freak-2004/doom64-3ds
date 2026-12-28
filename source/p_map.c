@@ -215,7 +215,8 @@ dboolean PIT_CheckLine(line_t* ld)
     // if contacted a special line, add it to the list
     if(ld->special & MLU_CROSS)
     {
-        if(numspechit > MAXSPECIALCROSS)
+        // >= : with > one line too many was written behind the array
+        if(numspechit >= MAXSPECIALCROSS)
         {
             I_Printf("PIT_CheckLine: spechit overflow!\n");
         }
@@ -455,8 +456,13 @@ dboolean P_TryMove(mobj_t* thing, fixed_t x, fixed_t y)
     // if any special lines were hit, do the effect
     if (! (thing->flags&(MF_TELEPORT|MF_NOCLIP)) )
     {
-        while (numspechit--)
+        // A line special can move a thing with P_TryMove itself (MAP40 Panic): that inner call
+        // runs this loop to the end and leaves numspechit at -1. With while(numspechit--) the
+        // outer loop then went on with spechit[-2] and crashed.
+        while(numspechit > 0)
         {
+            numspechit--;
+
             // see if the line was crossed
             ld = spechit[numspechit];
             side = P_PointOnLineSide (thing->x, thing->y, ld);
