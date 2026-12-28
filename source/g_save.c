@@ -832,7 +832,9 @@ int G_SlotInfo(int slot, char* out, int len)
     return 1;
 }
 
-// Reads the save game and remembers it for the next level start
+// Reads the save game and remembers it for the next level start. Returns 1, 0 if the slot is
+// empty or the file cannot be used, -1 if its map is not in the WAD (e.g. a Lost Level with
+// a WAD made from the ROM)
 int G_LoadFromSlot(int slot)
 {
     FILE* f = fopen(G_SlotName(slot), "rb");
@@ -862,6 +864,14 @@ int G_LoadFromSlot(int slot)
     }
 
     fclose(f);
+
+    if(!G_MapExists(h.map))
+    {
+        free(pend_data);
+        pend_data = NULL;
+        I_Log("Save %i: level %i is not in the WAD", slot, h.map);
+        return -1;
+    }
 
     pend_map = h.map;
     pend_skill = h.skill;

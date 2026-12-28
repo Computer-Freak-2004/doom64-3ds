@@ -25,10 +25,12 @@
     the vertices are the places to look at.
   - Measure each step on the Old 3DS in level 16 with 3D, and check for missing walls at the
     screen edge in both eyes after every change.
-- Lost Levels: play through MAP34-MAP40 (Old 3DS too: MAP37 is the biggest map, 395 KB) and
-  check that switches look and work right. `tools/mapcheck.py` found nothing in MAP34-MAP40 the
-  engine does not know (thing types, thing options, line and sector specials), so the fixes of
-  Doom 64 Complete Edition (they were for the N64 engine) are not needed here.
+  - MAP37 (the biggest map, 395 KB) loads fine on the Old 3DS: 30 fps without 3D, 19 fps
+    with 3D.
+- Lost Levels: play through MAP34-MAP40 and check that switches look and work right.
+  `tools/mapcheck.py` found nothing in MAP34-MAP40 the engine does not know (thing types, thing
+  options, line and sector specials), so the fixes of Doom 64 Complete Edition (they were for
+  the N64 engine) are not needed here.
 
 ## 1.2
 - Missing sector specials (optional): the log shows "Unknown Sector Special" for 13 (level 7), 18
@@ -38,9 +40,12 @@
 - WadGen as a webapp on GitHub Pages, so it runs independent of OS in any browser (WebAssembly, Emscripten?)
 - Custom PWADs: load Doom 64 maps made by the community. `w_merge.c` (from Chocolate Doom
   via the DS port) can already merge a PWAD into the IWAD, but nothing calls `W_MergeFile` yet.
-  - Find out which formats the PWADs use: most are made for Doom64EX or the 2020 remaster
-    (KEX), with their own map format, scripts (MACROS) and lumps. Check what the engine
-    understands and what is missing; start with a simple PWAD that only replaces maps.
+  - Goal: everything that runs in Doom 64 EX. https://www.doom64.com/maps/maplist.html lists
+    about 190 community maps and campaigns: about 90 for Doom 64 EX, 50 for the 2020 remaster,
+    35 for Doom 64 EX+, the rest for other ports (CE, GZDoom, ...).
+  - The remaster maps use our map format (the Lost Levels run unchanged). For EX and EX+ find
+    out what they add (map format, MACROS, specials, textures and other lumps), check a few of
+    them with `tools/mapcheck.py` and start with a simple PWAD that only replaces maps.
   - Choose the PWAD in the menu (a list of `sdmc:/3ds/doom64/pwads/*.wad`) and keep save games
     apart per PWAD.
   - Check the memory on the Old 3DS (the WAD is kept in RAM).

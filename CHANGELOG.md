@@ -8,6 +8,9 @@
   - Sprites are lit like on the N64 and get brighter in blinking light (example: demon key in level 30)
 - Bugfixes
   - Fixed a crash in Panic (MAP40) when a line special moves things while you cross it
+  - Loading a save of a level that is not in the WAD shows a message instead of an error
+  - The intermission after the Lost Levels showed "TITLE" instead of the level name
+  - The intermission plays the sound for the next level again, as on the N64
 - WadGen
   - Can make `DOOM64.WAD` and `DOOMSND.SF2` from the 2020 remaster (Steam, GOG, ...) instead of the N64 ROM
   - The WAD from the remaster includes the Lost Levels (MAP34-MAP39) and the fun level Panic (MAP40)

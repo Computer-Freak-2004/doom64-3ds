@@ -257,9 +257,8 @@ int WI_Ticker(void)
         state = true;
         break;
 
-    case 4:
-        if(gamemap > 33 && nextmap > 33)
-            S_StartSound(NULL, sfx_explode);
+    case 4:     // time and the next map: the sound always, as on the N64 (in_main.c of Doom 64 RE)
+        S_StartSound(NULL, sfx_explode);
 
         wi_counter = gametic;
         wi_stage = 5;
@@ -286,15 +285,9 @@ int WI_Ticker(void)
 
 void WI_Drawer(void)
 {
-    int currentmap = gamemap;
+    mapdef_t* mapdef = P_GetMapInfo(gamemap);
 
     GX_SetClearColor(0x1F0000);
-
-    if(currentmap < 0)
-        currentmap = 0;
-
-    if(currentmap > 33)
-        currentmap = 33;
 
     if(wi_advance >= 4)
         return;
@@ -306,9 +299,11 @@ void WI_Drawer(void)
     if(menuactive)
         return;
 
-    // draw 'mapname' Finished text
-    ST_DrawBigFont(-1, 20, 0xFFFFF, P_GetMapInfo(currentmap)->mapname);
-	ST_DrawBigFont(-1, 36, 0xFFFFF, "Finished");
+    // draw 'mapname' Finished text (the name from MAPINFO, also for the Lost Levels)
+    if(mapdef)
+        ST_DrawBigFont(-1, 20, 0xFFFFF, mapdef->mapname);
+
+    ST_DrawBigFont(-1, 36, 0xFFFFF, "Finished");
 
     // draw kills
     ST_DrawBigFont(45, 60, WIALPHARED, "Kills");

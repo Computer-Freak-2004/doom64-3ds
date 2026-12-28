@@ -1123,6 +1123,7 @@ void M_Ticker(void)
 {
     int i;
     int exec;
+    int loaded = 0;     // result of G_LoadFromSlot (negative: the level is not in the WAD)
     player_t* p;
 
     p = &players[consoleplayer];
@@ -1278,7 +1279,7 @@ void M_Ticker(void)
                     m_slotmsg = "Save failed (SD card full?)";
                 }
             }
-            else if(G_LoadFromSlot(exec - menu_slot1 + 1))
+            else if((loaded = G_LoadFromSlot(exec - menu_slot1 + 1)) > 0)
             {
                 S_StartSound(NULL, sfx_pistol);
 
@@ -1299,7 +1300,11 @@ void M_Ticker(void)
             else
             {
                 S_StartSound(NULL, sfx_oof);
-                m_slotmsg = m_slotfull[exec - menu_slot1] ? "Damaged or old save game" : "Slot is empty";
+
+                if(loaded < 0)
+                    m_slotmsg = "Level not in DOOM64.WAD";
+                else
+                    m_slotmsg = m_slotfull[exec - menu_slot1] ? "Damaged or old save game" : "Slot is empty";
             }
             break;
         case menu_slotreturn:
