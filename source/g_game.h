@@ -23,6 +23,12 @@ void G_RunTitleMap(void);
 void G_RunGame(void);
 void G_BuildTiccmd(ticcmd_t* cmd);
 
+// episodes (New Game)
+dboolean    G_MapExists(int map);
+int         G_NumEpisodes(void);
+const char* G_EpisodeName(int episode);
+int         G_EpisodeStartMap(int episode);
+
 // g_save.c
 int  G_CanSave(void);
 int  G_SaveToSlot(int slot);

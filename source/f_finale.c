@@ -104,10 +104,13 @@ void IN_Start(void)
             if(fInterString[i][0] == '\0')
                 fInterString[i][0] = ' ';
 
-            i++;
+            // at most 16 lines of 31 characters (a text from the remaster could be longer)
+            if(++i >= 16)
+                break;
+
             continue;
         }
-        else
+        else if(j < 31)
             fInterString[i][j++] = c;
     }
 

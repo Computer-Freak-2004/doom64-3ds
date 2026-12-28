@@ -27,6 +27,7 @@ static int m_menualpha = 0x1F;
 static int m_menuexec = -1;
 static int m_menuchoice = -1;
 static int m_levelwarp = 0;
+static int m_newgamemap = 1;    // first map of the episode chosen in New Game
 static int m_soundtest_id = 0;
 static int m_bindslot = 0;      // controls menu: which of the two buttons of an action is edited
 static int m_capturing = 0;     // controls menu: waiting for the button to assign
@@ -317,6 +318,24 @@ void M_LoadSettings(void)
     M_ApplySettings();
 }
 
+// Level warp (Debug menu): the next map in direction dir that is in the WAD (not MAP33, the
+// title map). Returns 0 if there is none.
+static int M_StepWarp(int dir)
+{
+    int map;
+
+    for(map = m_levelwarp + 1 + dir; map >= 1 && map <= 99; map += dir)
+    {
+        if(map != 33 && G_MapExists(map))
+        {
+            m_levelwarp = map - 1;
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
 static int M_Slide(int v, int dir)
 {
     v += dir;
@@ -390,10 +409,14 @@ enum
     menu_bind_gyro,
     menu_binddefault,
     menu_returnbind,
+    menu_episode1,
+    menu_episode2,
+    menu_episode3,
     menu_skbaby,
     menu_skeasy,
     menu_skmedium,
     menu_skhard,
+    menu_skillreturn,   // not shown: B in the skill menu (back to the episodes or the main menu)
     menu_slot1,
     menu_slot2,
     menu_slot3,
@@ -419,6 +442,7 @@ enum
 #define MENU_BUTTONS        menu_bind_fire
 #define NUM_BUTTONS_ITEMS   11
 #define MENU_SKILL          menu_skbaby
+#define MENU_EPISODE        menu_episode1
 
 static char m_slotnames[6][24];
 static int m_slotfull[6];       // 1 = the slot has a save game
@@ -490,10 +514,14 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "Gyro Hold", 16, 118 },
     { "Default", 16, 140 },
     { "/r Return", 16, 155 },
+    { "The Absolution", 56, 64 },     // names as in the episode table of g_game.c
+    { "Fun Levels", 56, 82 },
+    { "The Lost Levels", 56, 100 },
     { "Be Gentle!", 70, 64 },
     { "Bring It On!", 70, 82 },
     { "I Own Doom!", 70, 100 },
     { "Watch Me Die!", 70, 118 },
+    { "", 0, 0 },
     { m_slotnames[0], 32, 52 },
     { m_slotnames[1], 32, 70 },
     { m_slotnames[2], 32, 88 },
@@ -630,6 +658,9 @@ static void M_GenericDrawer(void)
         break;
     case MENU_SKILL:
         ST_DrawBigFont(-1, 16, MENUFONTRED, "Choose Your Skill...");
+        break;
+    case MENU_EPISODE:
+        ST_DrawBigFont(-1, 16, MENUFONTRED, "Choose Your Episode...");
         break;
     case MENU_GAMEOPTIONS:
         ST_DrawBigFont(-1, 16, MENUFONTRED, "Options");
@@ -1144,10 +1175,7 @@ void M_Ticker(void)
         switch(exec)
         {
         case menu_levelwarp:
-            m_levelwarp--;
-            if(m_levelwarp < 0)
-                m_levelwarp = 0;
-            else
+            if(M_StepWarp(-1))
                 S_StartSound(NULL, sfx_switch2);
             break;
         case menu_soundtest:
@@ -1166,10 +1194,7 @@ void M_Ticker(void)
         switch(exec)
         {
         case menu_levelwarp:
-            m_levelwarp++;
-            if(m_levelwarp > 31)
-                m_levelwarp = 31;
-            else
+            if(M_StepWarp(1))
                 S_StartSound(NULL, sfx_switch2);
             break;
         case menu_soundtest:
@@ -1189,7 +1214,27 @@ void M_Ticker(void)
         {
         case menu_newgame:
             S_StartSound(NULL, sfx_pistol);
+            m_newgamemap = 1;
+
+            // the episode menu only when there is more than one episode
+            if(G_NumEpisodes() > 1)
+                M_AdvanceMenu(MENU_EPISODE, G_NumEpisodes(), M_GenericDrawer);
+            else
+                M_AdvanceMenu(MENU_SKILL, 4, M_GenericDrawer);
+            break;
+        case menu_episode1:
+        case menu_episode2:
+        case menu_episode3:
+            S_StartSound(NULL, sfx_pistol);
+            m_newgamemap = G_EpisodeStartMap(exec - menu_episode1);
             M_AdvanceMenu(MENU_SKILL, 4, M_GenericDrawer);
+            break;
+        case menu_skillreturn:
+            S_StartSound(NULL, sfx_pistol);
+            if(G_NumEpisodes() > 1)
+                M_AdvanceMenu(MENU_EPISODE, G_NumEpisodes(), M_GenericDrawer);
+            else
+                M_AdvanceMenu(MENU_MAINMENU, 4, M_GenericDrawer);
             break;
         case menu_quitgame:
             S_StartSound(NULL, sfx_pistol);
@@ -1270,7 +1315,7 @@ void M_Ticker(void)
         case menu_skhard:
             S_StartSound(NULL, sfx_pistol);
             D_MiniLoop(NULL, NULL, M_FadeMenuDrawer, M_FadeMenuOut);
-            G_DeferedInitNew(exec - menu_skbaby, startmap);
+            G_DeferedInitNew(exec - menu_skbaby, m_newgamemap);
             M_ClearMenu();
             break;
         case menu_options1:
@@ -1515,7 +1560,8 @@ static int M_BackItem(void)
 {
     switch(m_currentmenu)
     {
-    case MENU_SKILL:
+    case MENU_SKILL:        return menu_skillreturn;
+    case MENU_EPISODE:
     case MENU_GAMEOPTIONS:  return menu_returnpaused;
     case MENU_SLOTS:        return menu_slotreturn;
     case MENU_CONTROLS:     return menu_returnctrl;

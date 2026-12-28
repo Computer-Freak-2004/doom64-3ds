@@ -734,6 +734,92 @@ void G_ScreenShot(void)
 }
 
 //
+// Episodes (New Game), like the 2020 remaster:
+// 1 The Absolution: MAP01-MAP28 with the secret levels, as on the N64.
+// 2 Fun Levels: MAP25-MAP27 (on the N64 only by password) and MAP40 Panic of the remaster.
+// 3 The Lost Levels: MAP34-MAP39 of the remaster; MAP39 ends with the finale (cluster 7).
+// An episode is offered when its first map is in the WAD and in MAPINFO. The episode of a map
+// follows from its number, so save games need nothing extra.
+//
+
+typedef struct
+{
+    const char* name;
+    int         startmap;
+} episode_t;
+
+static const episode_t episodes[] =
+{
+    { "The Absolution", 1 },
+    { "Fun Levels", 25 },
+    { "The Lost Levels", 34 },
+};
+
+#define NUM_EPISODES    (int)(sizeof(episodes) / sizeof(episodes[0]))
+
+// The Fun Levels are not linked by their exits (MAP27 leads to MAP01, MAP40 to MAP41):
+// they are played in this order, and the episode ends after the last one
+static const int funlevels[] = { 25, 26, 27, 40 };
+
+#define NUM_FUNLEVELS   (int)(sizeof(funlevels) / sizeof(funlevels[0]))
+
+// The map is in the WAD and in MAPINFO
+dboolean G_MapExists(int map)
+{
+    char name[9];
+
+    if(map < 1 || map > 99 || !P_GetMapInfo(map))
+        return false;
+
+    sprintf(name, "MAP%02d", map);
+    return W_CheckNumForName(name) != -1;
+}
+
+// The episodes that can be played (the first n of the table)
+int G_NumEpisodes(void)
+{
+    int n = 0;
+
+    while(n < NUM_EPISODES && G_MapExists(episodes[n].startmap))
+        n++;
+
+    return n;
+}
+
+const char* G_EpisodeName(int episode)
+{
+    return episodes[episode].name;
+}
+
+int G_EpisodeStartMap(int episode)
+{
+    return episodes[episode].startmap;
+}
+
+// The map that follows map in the Fun Levels (0 = the episode ends), or next as given by the
+// exit for all other maps
+static int G_EpisodeNextMap(int map, int next)
+{
+    int i;
+
+    for(i = 0; i < NUM_FUNLEVELS; i++)
+    {
+        if(funlevels[i] != map)
+            continue;
+
+        for(i++; i < NUM_FUNLEVELS; i++)
+        {
+            if(G_MapExists(funlevels[i]))
+                return funlevels[i];
+        }
+
+        return 0;
+    }
+
+    return next;
+}
+
+//
 // G_CompleteLevel
 //
 
@@ -771,7 +857,7 @@ void G_ExitLevel(void)
     
     P_SpawnDelayTimer(&junk, G_CompleteLevel);
     
-    nextmap = gamemap + 1;
+    nextmap = G_EpisodeNextMap(gamemap, gamemap + 1);
 }
 
 //
@@ -790,7 +876,7 @@ void G_SecretExitLevel(int map)
     
     P_SpawnDelayTimer(&junk, G_CompleteLevel);
     
-    nextmap = map;
+    nextmap = G_EpisodeNextMap(gamemap, map);
 }
 
 //
@@ -856,6 +942,12 @@ void G_RunGame(void)
             if(next == ga_finale)
                 D_MiniLoop(F_Start, F_Stop, F_Drawer, F_Ticker);
         }
+
+        // end of the Fun Levels (nextmap 0) or an exit to a map that does not exist (e.g.
+        // MAP39 -> MAP99 without the finale text of cluster 7): back to the title screen.
+        // A save game loaded from the menu here brings its own map.
+        if(!G_MapExists(nextmap) && !G_LoadPending())
+            return;
 
         gamemap = nextmap;
     }

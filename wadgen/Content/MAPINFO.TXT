@@ -304,6 +304,73 @@ map MAP33 "TITLE"
 	forcegodmode
 }
 
+//
+// The Lost Levels of the 2020 remaster (MAP34-MAP39) and the fun level Panic (MAP40).
+//
+
+map MAP34 "Plant Ops"
+{
+	levelnum = 34
+	music = "MUSAMB08"
+	classtype = 3
+	cluster = 7
+	exitdelay = 15
+}
+
+map MAP35 "Evil Sacrifice"
+{
+	levelnum = 35
+	music = "MUSAMB03"
+	classtype = 3
+	cluster = 7
+	exitdelay = 15
+}
+
+map MAP36 "Cold Grounds"
+{
+	levelnum = 36
+	music = "MUSAMB19"
+	classtype = 3
+	cluster = 7
+	exitdelay = 15
+}
+
+map MAP37 "Wretched Vats"
+{
+	levelnum = 37
+	music = "MUSAMB02"
+	classtype = 3
+	cluster = 7
+	exitdelay = 15
+}
+
+map MAP38 "Thy Glory"
+{
+	levelnum = 38
+	music = "MUSAMB13"
+	classtype = 3
+	cluster = 7
+	exitdelay = 15
+}
+
+map MAP39 "Final Judgement"
+{
+	levelnum = 39
+	music = "MUSAMB06"
+	classtype = 3
+	cluster = 7
+	exitdelay = 120
+}
+
+map MAP40 "Panic"
+{
+	levelnum = 40
+	music = "MUSAMB09"
+	classtype = 1
+	cluster = 0
+	exitdelay = 15
+}
+
 cluster 1
 {
 	pic = "EVIL"
