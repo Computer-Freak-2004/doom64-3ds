@@ -134,6 +134,7 @@ void        GX_Begin(int prim);
 void        GX_Alpha8(int a);                       // alpha 0..255, after GX_PolyFormat (POLY_ALPHA 1..30)
 void        GX_Color15(rcolor c);                   // BGR555 (alpha comes from POLY_ALPHA)
 void        GX_ColorRGB(int r, int g, int b);       // 0..255
+void        GX_SpriteLight(int level);              // 0..255 added to the texture before the color, 0 = off
 void        GX_TexCoord(float u, float v);          // in Texeln
 // World coordinates as in the map: x = east, y = north, z = up.
 void        GX_Vertex3x(fixed_t x, fixed_t y, fixed_t z);       // Fixed 16.16

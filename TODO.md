@@ -1,15 +1,6 @@
 # TODO list
 
-## Rendering
-- Missing sector specials (optional): the log shows "Unknown Sector Special" for 13 (level 7), 18
-  (level 10) and 207 (level 21); `P_AddSectorSpecial` only knows 1, 2, 3, 8, 9, 11, 17, 202, 204,
-  205, 206, 208 and 666. Look up what Doom64EX does for them (`tools/mapsectors.py` shows where
-  they are) and add what is missing, or document why it is not needed.
-
-## After 1.0 (optional)
-- WadGen as a webapp on GitHub Pages, so it runs independent of OS in any browser (WebAssembly, Emscripten?)
-- Remove unused includes (needs the real compiler to be sure).
-- Old 3DS: faster music mixing (`tsf.h`), so the full rate (32 kHz) fits into the 40% of core 1.
+## 1.1
 - Old 3DS performance, goal: 30 fps with 3D also in large areas. Measured in level 16
   (fps with Developer Mode off, times from Developer Mode):
 
@@ -34,18 +25,6 @@
     the vertices are the places to look at.
   - Measure each step on the Old 3DS in level 16 with 3D, and check for missing walls at the
     screen edge in both eyes after every change.
-- Sprite lighting like the N64: in a sector with a light effect (blinking, glowing) the N64 adds
-  the light level to the sprite color (texture x thing color + light level, see `r_phase3.c` of
-  the RE, `gDPSetPrimColorD64(..., sector->lightlevel, ...)`), so a sprite in a bright flash
-  becomes almost white (e.g. the demon key in MAP30). Here the light level is added to the
-  modulation color (texture x (thing color + light)), so a sprite never gets brighter than its
-  texture. Plan: a second texture combiner stage for sprites that adds a constant color (the
-  light level), in one pass. The constant is per draw, so lit sprites get their own state (one
-  small draw call each); sprites with light level 0 stay batched. Measure on the Old 3DS.
-- Freelook: the N64 original has none (autoaim; the 2020 remaster has it as an option). 
-  Needs a pitch in the projection, the BSP culling for the larger view, the sky
-  and sprites following the pitch, and the autoaim matching the view. Would fit well with gyro
-  aiming. Optional, off by default.
 - Episodes: an episode select in the main menu (New Game), like the 2020 remaster:
   - Episode 1: "The Absolution": MAP01-MAP28 and the secret levels, as now.
   - Episode 2: "Fun Levels": MAP25-MAP27 and MAP32 Hectic. On the N64 only reachable by
@@ -59,17 +38,57 @@
       and SKYDEFS (entries for the new maps).
     - Step 1 (ROM + remaster): WadGen copies MAP34-MAP40 into our WAD and merges MAPINFO,
       ANIMDEFS and SKYDEFS. Everything else keeps coming from the ROM.
-    - Step 2 (remaster only, no ROM): WadGen converts everything from the remaster. Textures and
-      sprites are compressed, palettes are 24 bit (ours 16 bit), sound effects SFX_033-123 are
-      WAV (44 byte header + 16 bit, ours raw). Music: the MIDI lumps are almost the same; the
-      instruments are in `DOOMSND.DLS` (54 instruments, the same 33 samples SFX_000-032 as
-      ours, byte-identical sizes) and must be converted to SF2 (TinySoundFont reads only SF2;
-      check loops, envelopes and tuning). `tools/dlsinfo.py` lists a DLS file.
+    - Step 2 (remaster only, no ROM): WadGen converts everything from the remaster.
+      `tools/wadcompare.py` and `tools/wadprobe.py` compared our WAD with the remaster WAD
+      lump by lump; almost everything converts back exactly (byte-identical):
+      - MAP01-MAP33: identical.
+      - Palettes (PAL*): 24 bit in the remaster, but every value is our 5 bit value x 8, so
+        `>> 3` gives back exactly our palette.
+      - Textures (503), graphics (14, e.g. TITLE, EVIL, FINAL) and sprites (947) are indexed
+        PNGs (4 or 8 bit, PLTE, tRNS, sprite offsets in the `grAb` chunk): sizes, offsets and
+        pixels match, the palettes too. Only SLIMEB differs: WadGen changes its first palette
+        color on purpose (so the nukage is not see-through); do the same.
+      - Exceptions: STIMA0, PSTRA0, MEDIA0 have different pixels (probably the red cross
+        replaced, as in the other remasters); without the ROM they keep the remaster look.
+        The keys (RKEYA0, YKEYA0, BKEYA0) have the same pixels but a different palette
+        (check which entries). SYMBOLS and SFONT are RGBA and larger (new characters): cut
+        out the original area and map the colors to our palette.
+      - Sound effects SFX_033-SFX_123: WAV with 22050 Hz, every sample doubled; every 2nd
+        sample is exactly ours.
+      - Missing in the remaster, to be made by WadGen: SFX_000-SFX_032 (the instrument
+        samples, in `DOOMSND.DLS`), the small SND* MIDI lumps (sound effect -> instrument)
+        and LOADING.
+      - Music: the MIDI lumps are the same except MUSAMB01-04, MUSAMB08, MUSAMB12 and
+        MUSTITLE (slightly different in the remaster, use those). The instruments are in
+        `DOOMSND.DLS` (54 instruments, the same 33 samples SFX_000-032 as ours) and must be
+        converted to SF2 (TinySoundFont reads only SF2; check loops, envelopes and tuning).
+        This is the biggest open part. `tools/dlsinfo.py` lists a DLS file.
     - Engine: maps above 33, save games for the new maps, and the compatibility fixes of
       azamorapl/doom64-complete-edition (GPL 3) as far as the maps need them (nightmare flag,
       things > 4096, projectile traps, switch texture size).
     - The new maps are bigger (up to 395 KB, the old ones up to 257 KB): check the memory on
       the Old 3DS.
+
+## 1.2
+- Missing sector specials (optional): the log shows "Unknown Sector Special" for 13 (level 7), 18
+  (level 10) and 207 (level 21); `P_AddSectorSpecial` only knows 1, 2, 3, 8, 9, 11, 17, 202, 204,
+  205, 206, 208 and 666. Look up what Doom64EX does for them (`tools/mapsectors.py` shows where
+  they are) and add what is missing, or document why it is not needed.
+- WadGen as a webapp on GitHub Pages, so it runs independent of OS in any browser (WebAssembly, Emscripten?)
+- Custom PWADs: load Doom 64 maps made by the community. `w_merge.c` (from Chocolate Doom
+  via the DS port) can already merge a PWAD into the IWAD, but nothing calls `W_MergeFile` yet.
+  - Find out which formats the PWADs use: most are made for Doom64EX or the 2020 remaster
+    (KEX), with their own map format, scripts (MACROS) and lumps. Check what the engine
+    understands and what is missing; start with a simple PWAD that only replaces maps.
+  - Choose the PWAD in the menu (a list of `sdmc:/3ds/doom64/pwads/*.wad`) and keep save games
+    apart per PWAD.
+  - Check the memory on the Old 3DS (the WAD is kept in RAM).
+- Freelook: the N64 original has none (autoaim; the 2020 remaster has it as an option). 
+  Needs a pitch in the projection, the BSP culling for the larger view, the sky
+  and sprites following the pitch, and the autoaim matching the view. Would fit well with gyro
+  aiming. Optional, off by default.
+- Old 3DS: faster music mixing (`tsf.h`), so the full rate (32 kHz) fits into the 40% of core 1.
+- Remove unused includes (needs the real compiler to be sure).
 
 ## Code guidelines
 - Keep it simple and readable. The target is one fixed platform (400x240 top, 320x240 bottom), so

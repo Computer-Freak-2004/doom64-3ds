@@ -1188,6 +1188,7 @@ static void R_DrawSprite(mobj_t* thing)
     int tx2;
     short alpha;
     rcolor color;
+    int spritelight = 0;     // light level of the sector, added to the texture (N64)
     int offx;
     int offy;
     int width;
@@ -1219,6 +1220,11 @@ static void R_DrawSprite(mobj_t* thing)
         &offx, &offy, &width, &height))
         return;
 
+    // The N64 adds the light level of the sector also to fullbright frames (only the color is
+    // white then): the demon keys in their blinking light get almost white
+    if(!nolights)
+        spritelight = R_SectorLight(thing->subsector->sector);
+
     if(thing->frame & FF_FULLBRIGHT || nolights)
         color = RGB15(31, 31, 31);
     else
@@ -1237,13 +1243,6 @@ static void R_DrawSprite(mobj_t* thing)
         r = light->active_r;
         g = light->active_g;
         b = light->active_b;
-
-        if(R_SectorLight(sector))
-        {
-            r = MIN(r + R_SectorLight(sector), 255);
-            g = MIN(g + R_SectorLight(sector), 255);
-            b = MIN(b + R_SectorLight(sector), 255);
-        }
 
         color = RGB8(r, g, b);
     }
@@ -1275,6 +1274,7 @@ static void R_DrawSprite(mobj_t* thing)
     GX_PolyFormat(POLY_ALPHA(alpha) | POLY_ID(spr_polyid) | POLY_CULL_BACK | POLY_MODULATION | POLY_FOG | POLY_NEW_DEPTH);
 
     GX_Color15(color);
+    GX_SpriteLight(spritelight);
     GX_Begin(GX_QUADS);
     GX_TexCoord((float)tu1, 0);
     GX_Vertex3f((float)x1, (float)y1, (float)z2);
@@ -1285,6 +1285,7 @@ static void R_DrawSprite(mobj_t* thing)
     GX_TexCoord((float)tu1, (float)height);
     GX_Vertex3f((float)x1, (float)y1, (float)z1);
     GX_End();
+    GX_SpriteLight(0);
 
     if(thing->subsector != spr_prevssect)
     {
@@ -1391,6 +1392,7 @@ void R_DrawPSprite(pspdef_t *psp, sector_t* sector, player_t *player)
     int         width;
     int         height;
     uint32      polyflags;
+    int         spritelight = 0;    // light level of the sector, added to the texture (N64)
 
     I_CheckGFX();
 
@@ -1418,20 +1420,15 @@ void R_DrawPSprite(pspdef_t *psp, sector_t* sector, player_t *player)
         int g;
         int b;
 
+        // like the sprites in the world: (texture + light level) x color, as on the N64
         light = &lights[sector->colors[LIGHT_THING]];
 
         r = light->active_r;
         g = light->active_g;
         b = light->active_b;
 
-        if(R_SectorLight(sector))
-        {
-            r = MIN(r + R_SectorLight(sector), 255);
-            g = MIN(g + R_SectorLight(sector), 255);
-            b = MIN(b + R_SectorLight(sector), 255);
-        }
-
         color = RGB8(r, g, b);
+        spritelight = R_SectorLight(sector);
     }
 
     GX_Begin2DHud();
@@ -1447,6 +1444,7 @@ void R_DrawPSprite(pspdef_t *psp, sector_t* sector, player_t *player)
 
     GX_PolyFormat(polyflags);
     GX_Color15(color);
+    GX_SpriteLight(spritelight);
     GX_Begin(GX_QUADS);
     GX_TexCoord(0, 0);
     GX_Vertex2((float)x, (float)y);
@@ -1457,6 +1455,7 @@ void R_DrawPSprite(pspdef_t *psp, sector_t* sector, player_t *player)
     GX_TexCoord(0, (float)height);
     GX_Vertex2((float)x, (float)(height + y));
     GX_End();
+    GX_SpriteLight(0);
 }
 
 //

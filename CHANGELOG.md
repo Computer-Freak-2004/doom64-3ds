@@ -1,6 +1,11 @@
 # Changelog
 
-## 1.0.2 - Control enhancements
+## Unreleased
+
+- Display
+  - Sprites are lit like on the N64 and get brighter in blinking light (example: demon key in level 30)
+
+## v1.0.2 - Control enhancements
 
 - Controls
   - Added a Circle Pad deadzone slider (*Options > Controls*), useful against stick drift

@@ -62,6 +62,7 @@ typedef struct
     u8          pass;
     u8          blend;
     u8          defer;
+    u8          light;          // added to the texture before the color (sprites, see GX_SpriteLight)
 } gxrec_t;
 
 // Kinds of passes
@@ -126,6 +127,7 @@ static int                  cur_texflags = 0;
 static float                cur_tw = 1.0f, cur_th = 1.0f;
 static float                cur_itw = 1.0f, cur_ith = 1.0f;     // 1 / size: a multiply is much cheaper than a divide
 static u8                   cur_r = 255, cur_g = 255, cur_b = 255, cur_a = 255;
+static u8                   cur_light = 0;
 static float                cur_u = 0, cur_v = 0;
 static int                  cur_prim = GX_TRIANGLES;
 static int                  prim_n = 0;
@@ -306,6 +308,15 @@ void GX_Alpha8(int a)
 void GX_Color15(rcolor c)
 {
     SetCurrentColor15((u32)c);
+}
+
+// Light level (0..255) that is added to the texture before it is multiplied with the color,
+// like the sprites on the N64: (texture + light) x color. A sprite in a bright flash gets
+// almost white. 0 = normal (texture x color); set it back to 0 after the sprite.
+void GX_SpriteLight(int level)
+{
+    //cur_light = 0;      // TEST
+    cur_light = (u8)((level < 0) ? 0 : (level > 255) ? 255 : level);
 }
 
 void GX_ColorRGB(int r, int g, int b)
@@ -709,7 +720,7 @@ static void AddRecord(u32 first, u32 count)
 
         if(r->pass == (u8)curpass && r->blend == blend && r->defer == defer &&
             r->tex == cur_tex && r->texflags == (u16)cur_texflags &&
-            r->polyflags == flags && (r->first + r->count) == first)
+            r->polyflags == flags && r->light == cur_light && (r->first + r->count) == first)
         {
             r->count += count;
             return;
@@ -731,6 +742,7 @@ static void AddRecord(u32 first, u32 count)
     r->pass = (u8)curpass;
     r->blend = blend;
     r->defer = defer;
+    r->light = cur_light;
 }
 
 void GX_End(void)
@@ -909,6 +921,8 @@ static int      st_blend = -1;
 static int      st_cull = -1;
 static int      st_depth = -1;
 static int      st_fog = -1;
+static int      st_light = -1;
+static int      st_stage2 = -1;     // second texture combiner stage: 0 = passes the result on, 1 = lit sprites
 
 // cull, depth and fog value of the st_ variables in 2D passes
 #define STATE_2D        10
@@ -921,14 +935,15 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
 
     if(!st_valid)
     {
-        st_hastex = st_blend = st_cull = st_depth = st_fog = -1;
+        st_hastex = st_blend = st_cull = st_depth = st_fog = st_light = st_stage2 = -1;
         st_tex = NULL;
         st_ws = st_wt = -1;
         st_valid = 1;
     }
 
-    // 0 = no texture, 1 = texture * color, 2 = color, the texture only gives the alpha (glow of walls)
-    key = !hastex ? 0 : ((r->blend && (rf & POLY_ADDITIVE)) ? 2 : 1);
+    // 0 = no texture, 1 = texture * color, 2 = color, the texture only gives the alpha (glow of walls),
+    // 3 = (texture + light) * color (lit sprites, GX_SpriteLight)
+    key = !hastex ? 0 : ((r->blend && (rf & POLY_ADDITIVE)) ? 2 : (r->light ? 3 : 1));
 
     if(st_hastex != key)
     {
@@ -936,7 +951,36 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
 
         C3D_TexEnvInit(env);
 
-        if(key == 2)
+        // The second stage only passes the result on, except for lit sprites. It is only touched
+        // when that changes: C3D_GetTexEnv marks the stage for sending again, and the switches
+        // between walls and glow walls happen hundreds of times per frame.
+        if((key == 3) != st_stage2)
+        {
+            C3D_TexEnv* env2 = C3D_GetTexEnv(1);
+
+            C3D_TexEnvInit(env2);
+
+            if(key == 3)
+            {
+                // stage 2: times the color
+                C3D_TexEnvSrc(env2, C3D_RGB, GPU_PREVIOUS, GPU_PRIMARY_COLOR, 0);
+                C3D_TexEnvFunc(env2, C3D_RGB, GPU_MODULATE);
+            }
+
+            st_stage2 = (key == 3);
+        }
+
+        if(key == 3)
+        {
+            // stage 1: texture + light (the constant color, set below), alpha texture * color
+            C3D_TexEnvSrc(env, C3D_RGB, GPU_TEXTURE0, GPU_CONSTANT, 0);
+            C3D_TexEnvFunc(env, C3D_RGB, GPU_ADD);
+            C3D_TexEnvSrc(env, C3D_Alpha, GPU_TEXTURE0, GPU_PRIMARY_COLOR, 0);
+            C3D_TexEnvFunc(env, C3D_Alpha, GPU_MODULATE);
+            C3D_AlphaTest(true, GPU_GREATER, 0);
+            st_light = -1;
+        }
+        else if(key == 2)
         {
             C3D_TexEnvSrc(env, C3D_RGB, GPU_PRIMARY_COLOR, 0, 0);
             C3D_TexEnvFunc(env, C3D_RGB, GPU_REPLACE);
@@ -958,6 +1002,14 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
         }
 
         st_hastex = key;
+    }
+
+    if(key == 3 && st_light != r->light)
+    {
+        u32 l = r->light;
+
+        C3D_TexEnvColor(C3D_GetTexEnv(0), 0xFF000000 | (l << 16) | (l << 8) | l);
+        st_light = r->light;
     }
 
     if(hastex)
@@ -1344,6 +1396,7 @@ void GX_BeginFrame(void)
     UpdateAlpha();
     GX_NoTexture();
     cur_r = cur_g = cur_b = 255;
+    cur_light = 0;
     fog_on = 0;
 }
 
