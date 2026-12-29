@@ -508,6 +508,79 @@ static dboolean R_AddVisSprite(mobj_t* thing, subsector_t* sub)
 }
 
 //
+// Things per subsector
+// The things are only linked per sector. Before, every subsector walked the whole list of
+// its sector and kept the things of that subsector: in a big sector with many subsectors
+// that were thousands of steps per frame (5000 at the start of MAP36), each one a cache
+// miss on the Old 3DS. Now the list of a sector is walked once per frame, when the first
+// of its subsectors is reached, and its things are sorted into lists per subsector (in the
+// order of the sector list, so the sprites come in the same order as before).
+//
+
+#define MAXFRAMETHINGS  8192
+
+static mobj_t*  ft_thing[MAXFRAMETHINGS];
+static int      ft_next[MAXFRAMETHINGS];
+static int      ft_count = 0;
+static int      ft_frame = -1;          // validcount of the frame the lists belong to
+
+static int*     sec_frame = NULL;       // per sector: validcount when its things were sorted
+static int*     sub_frame = NULL;       // per subsector: validcount of its list
+static int*     sub_head = NULL;        // per subsector: first and last entry of its list
+static int*     sub_tail = NULL;
+
+// Sorts the things of a sector into the lists of its subsectors. Returns false if the
+// lists are full (then the subsector walks the sector list itself, as before).
+static dboolean R_SortSectorThings(sector_t* sec)
+{
+    mobj_t* thing;
+
+    for(thing = sec->thinglist; thing; thing = thing->snext)
+    {
+        int ss = (int)(thing->subsector - subsectors);
+
+        if(ft_count >= MAXFRAMETHINGS)
+            return false;
+
+        ft_thing[ft_count] = thing;
+        ft_next[ft_count] = -1;
+
+        if(sub_frame[ss] != validcount)
+        {
+            sub_frame[ss] = validcount;
+            sub_head[ss] = ft_count;
+        }
+        else
+            ft_next[sub_tail[ss]] = ft_count;
+
+        sub_tail[ss] = ft_count;
+        ft_count++;
+    }
+
+    return true;
+}
+
+// Adds a thing to the sprites if it is in the view. Returns false if the list is full.
+static dboolean R_AddThing(mobj_t* thing, subsector_t* sub)
+{
+    int x       = F2INT(thing->x - viewx);
+    int y       = F2INT(thing->y - viewy);
+    int dir1    = F2INT((x * viewsin[0]) - (y * viewcos[0]));
+    int dir2    = F2INT((x * viewcos[0]) + (y * viewsin[0]));
+
+    // Widescreen: dir1 = depth, dir2 = lateral distance -> map onto the 90 degree frustum (x 0.8)
+    if(r_clipscale != FRACUNIT)
+        dir2 = (dir2 * 4) / 5;
+
+    // 48 units beyond the edge of the view: wide sprites (chaingun, box of rockets) are
+    // only dropped when they are completely outside (16 dropped them while half visible)
+    if((-dir2 - 48) > dir1 || (dir2 - 48) > dir1)
+        return true;
+
+    return R_AddVisSprite(thing, sub);
+}
+
+//
 // R_Subsector
 //
 
@@ -515,6 +588,7 @@ static void NOINLINE R_Subsector(int num)
 {
     subsector_t	*sub;
     mobj_t* thing;
+    sector_t* sec;
     int i;
 
     if(num >= numsubsectors)
@@ -537,24 +611,52 @@ static void NOINLINE R_Subsector(int num)
             seg->sidedef->draw = true;
     }
 
-    // Handle all things in sector.
-    for(thing = sub->sector->thinglist; thing; thing = thing->snext)
+    // Handle all things in the subsector (see R_SortSectorThings)
+    sec = sub->sector;
+
+    if(!sec->thinglist)
+        return;
+
+    if(!sec_frame)
     {
-        int x       = F2INT(thing->x - viewx);
-        int y       = F2INT(thing->y - viewy);
-        int dir1    = F2INT((x * viewsin[0]) - (y * viewcos[0]));
-        int dir2    = F2INT((x * viewcos[0]) + (y * viewsin[0]));
+        // per level (freed with it, the pointers are set back to NULL)
+        sec_frame = Z_Malloc(sizeof(int) * numsectors, PU_LEVEL, (void**)&sec_frame);
+        sub_frame = Z_Malloc(sizeof(int) * numsubsectors, PU_LEVEL, (void**)&sub_frame);
+        sub_head = Z_Malloc(sizeof(int) * numsubsectors, PU_LEVEL, (void**)&sub_head);
+        sub_tail = Z_Malloc(sizeof(int) * numsubsectors, PU_LEVEL, (void**)&sub_tail);
+        memset(sec_frame, 0, sizeof(int) * numsectors);
+        memset(sub_frame, 0, sizeof(int) * numsubsectors);
+    }
 
-        // Widescreen: dir1 = depth, dir2 = lateral distance -> map onto the 90 degree frustum (x 0.8)
-        if(r_clipscale != FRACUNIT)
-            dir2 = (dir2 * 4) / 5;
+    if(ft_frame != validcount)
+    {
+        ft_frame = validcount;
+        ft_count = 0;
+    }
 
-        // 48 units beyond the edge of the view: wide sprites (chaingun, box of rockets) are
-        // only dropped when they are completely outside (16 dropped them while half visible)
-        if((-dir2 - 48) > dir1 || (dir2 - 48) > dir1)
-            continue;
+    if(sec_frame[sec - sectors] != validcount)
+    {
+        if(!R_SortSectorThings(sec))
+        {
+            // lists full: walk the sector list (only the things of this subsector are added)
+            for(thing = sec->thinglist; thing; thing = thing->snext)
+            {
+                if(!R_AddThing(thing, sub))
+                    return;
+            }
 
-        if(!R_AddVisSprite(thing, sub))
+            return;
+        }
+
+        sec_frame[sec - sectors] = validcount;
+    }
+
+    if(sub_frame[num] != validcount)
+        return;     // no things in this subsector
+
+    for(i = sub_head[num]; i >= 0; i = ft_next[i])
+    {
+        if(!R_AddThing(ft_thing[i], sub))
             return;
     }
 }

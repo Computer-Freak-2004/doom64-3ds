@@ -11,13 +11,15 @@
   - Right eye reuses the draw calls of the left eye
   - Faster batch sorting and merging
   - Faster wall, floor and texture setup
-  - Old 3DS, MAP16:
-    - 2D: 38 -> 51 fps (+34%)
-    - 3D: 23 -> 40 fps (+74%)
-  - Old 3DS, MAP37:
-    - 2D: 31 -> 43 fps (+39%)
-    - 3D: 19 -> 34 fps (+79%)
+  - Faster sprite lookup in big rooms with many things
   - Map is drawn by the GPU: no slowdown or stutter at far zoom, drawn at 30 fps
+  - Performance comparison (VSync off, no FPS limit): 
+  
+| | Old 3DS 2D | Old 3DS 3D | New 3DS 2D | New 3DS 3D |
+|---|---|---|---|---|
+| MAP16 | 38 -> 53 (+39%) | 23 -> 41 (+78%) | 118 -> 161 (+36%) | 75 -> 122 (+63%) |
+| MAP36 | 25 -> 35 (+40%) | 15 -> 27 (+80%) | 83 -> 113 (+36%) | 52 -> 86 (+65%) |
+| MAP37 | 31 -> 44 (+42%) | 19 -> 34 (+79%) | 100 -> 139 (+39%) | 65 -> 110 (+69%) |
 - Bugfixes
   - Fixed a crash in Panic (MAP40) when a line special moves things while you cross it
   - Fixed a crash in Panic (MAP40) when monsters look for the player
