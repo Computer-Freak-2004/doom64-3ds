@@ -6,6 +6,9 @@
   `tools/mapcheck.py` found nothing in MAP34-MAP40 the engine does not know (thing types, thing
   options, line and sector specials), so the fixes of Doom 64 Complete Edition (they were for
   the N64 engine) are not needed here.
+- Before the release: update the README, new screenshots (also of the Lost Levels and the
+  map on the bottom screen), redesign the banner, raise the version number, build the
+  release (`tools/make_release.sh`).
 
 ## 1.2
 - Missing sector specials (optional): the log shows "Unknown Sector Special" for 13 (level 7), 18

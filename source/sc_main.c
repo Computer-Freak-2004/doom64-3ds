@@ -142,12 +142,13 @@ int SC_SetData(byte* data, const scdatatable_t* table)
             case 'c':
                 SC_Compare("="); // expect a '='
                 SC_Find(false);
-                rgb[0] = dhtoi(sc_parser.token) >> 3;
+                rgb[0] = dhtoi(sc_parser.token);
                 SC_Find(false);
-                rgb[1] = dhtoi(sc_parser.token) >> 3;
+                rgb[1] = dhtoi(sc_parser.token);
                 SC_Find(false);
-                rgb[2] = dhtoi(sc_parser.token) >> 3;
-                *(rcolor*)pointer = ARGB16(0xff, rgb[0], rgb[1], rgb[2]);
+                rgb[2] = dhtoi(sc_parser.token);
+                // 8 bits per channel (the DS kept 5): sky and fog colors without steps
+                *(rcolor*)pointer = RGB24(rgb[0] & 255, rgb[1] & 255, rgb[2] & 255);
                 break;
             }
 

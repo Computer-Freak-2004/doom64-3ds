@@ -274,9 +274,9 @@ static void R_DrawSwitch(seg_t* seg, dtexture texture, fixed_t top, fixed_t bott
     }
 
     if(nolights)
-        GX_Color15(RGB15(31, 31, 31));
+        GX_ColorRGB(255, 255, 255);
     else
-        GX_Color15(RGB8(r, g, b));
+        GX_ColorRGB(r, g, b);
 
     cenx    = (seg->linedef->v1->x + seg->linedef->v2->x) >> 1;
     ceny    = (seg->linedef->v1->y + seg->linedef->v2->y) >> 1;
@@ -475,12 +475,12 @@ static void R_DrawLine(seg_t* seg, fixed_t top, fixed_t bottom,
 
     GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_BACK | POLY_MODULATION | POLY_FOG);
     GX_Begin(GX_TRISTRIP);
-    GX_Color15(RGB8(r1, g1, b1));
+    GX_ColorRGB(r1, g1, b1);
     GX_TexCoord((float)F2INT(u1), (float)F2INT(v1));
     GX_Vertex3x(x2, y2, z1);
     GX_TexCoord((float)F2INT(u2), (float)F2INT(v1));
     GX_Vertex3x(x1, y1, z1);
-    GX_Color15(RGB8(r2, g2, b2));
+    GX_ColorRGB(r2, g2, b2);
     GX_TexCoord((float)F2INT(u1), (float)F2INT(v2));
     GX_Vertex3x(x2, y2, z2);
     GX_TexCoord((float)F2INT(u2), (float)F2INT(v2));
@@ -896,8 +896,8 @@ static void R_DrawSubsector(subsector_t* ss, fixed_t height,
     g = light->active_g;
     b = light->active_b;
 
-    color = nolights ? RGB15(31, 31, 31) : RGB8(r, g, b);
-    GX_Color15(color);
+    color = nolights ? RGB24(255, 255, 255) : RGB24(r, g, b);
+    GX_Color24(color);
 
     if(texture >= 0)
         R_LoadTexture(texture, false, false, true ^ (ss->sector->flags & MS_LIQUIDFLOOR));
@@ -1248,7 +1248,7 @@ static void R_DrawSprite(mobj_t* thing)
         spritelight = R_SectorLight(thing->subsector->sector);
 
     if(thing->frame & FF_FULLBRIGHT || nolights)
-        color = RGB15(31, 31, 31);
+        color = RGB24(255, 255, 255);
     else
     {
         sector_t* sector = thing->subsector->sector;
@@ -1266,7 +1266,7 @@ static void R_DrawSprite(mobj_t* thing)
         g = light->active_g;
         b = light->active_b;
 
-        color = RGB8(r, g, b);
+        color = RGB24(r, g, b);
     }
 
     if(sprframe->flip[rot])
@@ -1295,7 +1295,7 @@ static void R_DrawSprite(mobj_t* thing)
 
     GX_PolyFormat(POLY_ALPHA(alpha) | POLY_ID(spr_polyid) | POLY_CULL_BACK | POLY_MODULATION | POLY_FOG | POLY_NEW_DEPTH);
 
-    GX_Color15(color);
+    GX_Color24(color);
     GX_SpriteLight(spritelight);
     GX_Begin(GX_QUADS);
     GX_TexCoord((float)tu1, 0);
@@ -1434,7 +1434,7 @@ void R_DrawPSprite(pspdef_t *psp, sector_t* sector, player_t *player)
     }
     
     if(psp->state->frame & FF_FULLBRIGHT || nolights)
-        color = RGB15(31, 31, 31);
+        color = RGB24(255, 255, 255);
     else
     {
         light_t *light;
@@ -1449,7 +1449,7 @@ void R_DrawPSprite(pspdef_t *psp, sector_t* sector, player_t *player)
         g = light->active_g;
         b = light->active_b;
 
-        color = RGB8(r, g, b);
+        color = RGB24(r, g, b);
         spritelight = R_SectorLight(sector);
     }
 
@@ -1465,7 +1465,7 @@ void R_DrawPSprite(pspdef_t *psp, sector_t* sector, player_t *player)
         polyflags |= POLY_DEPTHTEST_EQUAL;
 
     GX_PolyFormat(polyflags);
-    GX_Color15(color);
+    GX_Color24(color);
     GX_SpriteLight(spritelight);
     GX_Begin(GX_QUADS);
     GX_TexCoord(0, 0);
@@ -1608,12 +1608,12 @@ static void R_DrawSkyStrip(gxtex_t* tex, float texw, float texh, float top, floa
         piece_x = piece_texels * SKY_SCALE;
 
         GX_Begin(GX_QUADS);
-        GX_Color15(topcolor);
+        GX_Color24(topcolor);
         GX_TexCoord(piece_u, 0);
         GX_Vertex2(x, top);
         GX_TexCoord(piece_u + piece_texels, 0);
         GX_Vertex2(x + piece_x, top);
-        GX_Color15(bottomcolor);
+        GX_Color24(bottomcolor);
         GX_TexCoord(piece_u + piece_texels, texh);
         GX_Vertex2(x + piece_x, bottom);
         GX_TexCoord(piece_u, texh);
@@ -1681,23 +1681,15 @@ static int R_LightningAmount(void)
     return LIGHTNING_PEAK * lightning_soft / (LIGHTNING_TICS - LIGHTNING_RISE);
 }
 
-// Sets a sky color (BGR555) brightened by the soft lightning (red and green, like the original)
+// Sets a sky color (RGB24) brightened by the soft lightning (red and green, like the original)
 static void R_SkyColor(rcolor color, int amount)
 {
-    int r = (int)(color & 31);
-    int g = (int)((color >> 5) & 31);
-    int b = (int)((color >> 10) & 31);
+    int r = (int)(color & 255);
+    int g = (int)((color >> 8) & 255);
+    int b = (int)((color >> 16) & 255);
 
     if(amount <= 0)
-    {
-        GX_Color15(color);
-        return;
-    }
-
-    // 5 -> 8 bit like GX_Color15
-    r = (r << 3) | (r >> 2);
-    g = (g << 3) | (g >> 2);
-    b = (b << 3) | (b >> 2);
+        amount = 0;
 
     GX_ColorRGB(MIN(r + amount, 255), MIN(g + amount, 255), b);
 }
@@ -1738,13 +1730,13 @@ static void R_CloudThunder(void)
     {
         if((lightningCounter & 1) == 0)
         {
-            sky->skycolor[0] += RGB8(0x11, 0x11, 0);
-            sky->skycolor[2] += RGB8(0x11, 0x11, 0);
+            sky->skycolor[0] += RGB24(0x11, 0x11, 0);
+            sky->skycolor[2] += RGB24(0x11, 0x11, 0);
         }
         else
         {
-            sky->skycolor[0] -= RGB8(0x11, 0x11, 0);
-            sky->skycolor[2] -= RGB8(0x11, 0x11, 0);
+            sky->skycolor[0] -= RGB24(0x11, 0x11, 0);
+            sky->skycolor[2] -= RGB24(0x11, 0x11, 0);
         }
     }
     
@@ -1756,13 +1748,14 @@ static void R_CloudThunder(void)
 // R_DrawCloud
 //
 
-static rcolor R_BlendColor15(rcolor a, rcolor b, int num, int den)
+// a + (b - a) * num / den per channel (RGB24)
+static rcolor R_BlendColor24(rcolor a, rcolor b, int num, int den)
 {
-    int r = (a & 31) + ((((b & 31) - (a & 31)) * num) / den);
-    int g = ((a >> 5) & 31) + (((((b >> 5) & 31) - ((a >> 5) & 31)) * num) / den);
-    int bl = ((a >> 10) & 31) + (((((b >> 10) & 31) - ((a >> 10) & 31)) * num) / den);
+    int r = (int)(a & 255) + ((((int)(b & 255) - (int)(a & 255)) * num) / den);
+    int g = (int)((a >> 8) & 255) + ((((int)((b >> 8) & 255) - (int)((a >> 8) & 255)) * num) / den);
+    int bl = (int)((a >> 16) & 255) + ((((int)((b >> 16) & 255) - (int)((a >> 16) & 255)) * num) / den);
 
-    return RGB15(r, g, bl);
+    return RGB24(r, g, bl);
 }
 
 static void R_DrawCloud(int lump)
@@ -1806,7 +1799,7 @@ static void R_DrawCloud(int lump)
     // up to the camera. The front edge is cut off at z = -0.5
     // (same plane, it lies far above the image there); 1 GL unit = 1024.
     //
-    topcolor = R_BlendColor15(sky->skycolor[0], sky->skycolor[2], 1, 16);
+    topcolor = R_BlendColor24(sky->skycolor[0], sky->skycolor[2], 1, 16);
 
     GX_BeginSkyPlane(45.0f);
     GX_PolyFormat(POLY_ALPHA(18) | POLY_ID(0x3F) | POLY_CULL_NONE | POLY_MODULATION);

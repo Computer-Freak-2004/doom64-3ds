@@ -332,6 +332,14 @@ void GX_SpriteLight(int level)
     cur_light = (u8)((level < 0) ? 0 : (level > 255) ? 255 : level);
 }
 
+// color made with RGB24 (8 bits per channel)
+void GX_Color24(rcolor c)
+{
+    cur_r = (u8)(c & 255);
+    cur_g = (u8)((c >> 8) & 255);
+    cur_b = (u8)((c >> 16) & 255);
+}
+
 void GX_ColorRGB(int r, int g, int b)
 {
     cur_r = (u8)r;
@@ -354,11 +362,18 @@ void GX_SetClearColor(rcolor color)
                   ((u32)Expand5(c >> 10) << 8) | 0xFF;
 }
 
-void GX_SetFog(rcolor color, int nearparam)
+// clear color made with RGB24 (sky colors)
+void GX_SetClearColor24(rcolor color)
 {
     u32 c = (u32)color;
 
-    fog_color = (u32)Expand5(c) | ((u32)Expand5(c >> 5) << 8) | ((u32)Expand5(c >> 10) << 16);
+    clear_color = ((c & 255) << 24) | (((c >> 8) & 255) << 16) | (((c >> 16) & 255) << 8) | 0xFF;
+}
+
+// color made with RGB24
+void GX_SetFog(rcolor color, int nearparam)
+{
+    fog_color = (u32)color & 0xFFFFFF;
     fog_on = 1;
 
     if(nearparam != fog_near)

@@ -6,6 +6,7 @@
   - Added episode select (The Absolution, Fun Levels, The Lost Levels with the remaster WAD)
 - Display
   - Sprites are lit like on the N64 and get brighter in blinking light (example: demon key in level 30)
+  - Light, sky and fog colors use 24-bit colors instead of 15-bit (smoother gradients)
 - Performance
   - Faster BSP culling, especially with 3D
   - Right eye reuses the draw calls of the left eye
@@ -13,8 +14,8 @@
   - Faster wall, floor and texture setup
   - Faster sprite lookup in big rooms with many things
   - Map is drawn by the GPU: no slowdown or stutter at far zoom, drawn at 30 fps
-  - Performance comparison (VSync off, no FPS limit): 
-  
+- Performance comparison (VSync off, no FPS limit): 
+
 | | Old 3DS 2D | Old 3DS 3D | New 3DS 2D | New 3DS 3D |
 |---|---|---|---|---|
 | MAP16 | 38 -> 53 (+39%) | 23 -> 41 (+78%) | 118 -> 161 (+36%) | 75 -> 122 (+63%) |

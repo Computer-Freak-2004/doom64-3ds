@@ -40,6 +40,9 @@
 // ----------------------------------------------------------------------
 #define RGB15(r, g, b)      ((r) | ((g) << 5) | ((b) << 10))
 #define RGB8(r, g, b)       RGB15((r) >> 3, (g) >> 3, (b) >> 3)
+// 8 bits per channel (for GX_Color24): the light colors keep their full precision (the
+// 15-bit colors of the DS gave visible steps in the light of walls, floors and sprites)
+#define RGB24(r, g, b)      ((r) | ((g) << 8) | ((b) << 16))
 #define ARGB16(a, r, g, b)  (((a) << 15) | (r) | ((g) << 5) | ((b) << 10))
 
 // ----------------------------------------------------------------------

@@ -104,6 +104,7 @@ void        GX_EndFrame(void);
 // Background color (DS format: bits 0-14 = BGR555). Must be set before the first
 // draw operation of the frame.
 void        GX_SetClearColor(rcolor color);
+void        GX_SetClearColor24(rcolor color);   // RGB24 (sky colors)
 
 // Fog (DS parameters: color and start offset from sky->fognear)
 void        GX_SetFog(rcolor color, int nearparam);
@@ -133,6 +134,7 @@ void        GX_NoTexture(void);
 void        GX_Begin(int prim);
 void        GX_Alpha8(int a);                       // alpha 0..255, after GX_PolyFormat (POLY_ALPHA 1..30)
 void        GX_Color15(rcolor c);                   // BGR555 (alpha comes from POLY_ALPHA)
+void        GX_Color24(rcolor c);   // RGB24: 8 bits per channel
 void        GX_ColorRGB(int r, int g, int b);       // 0..255
 void        GX_SpriteLight(int level);              // 0..255 added to the texture before the color, 0 = off
 void        GX_TexCoord(float u, float v);          // in Texeln

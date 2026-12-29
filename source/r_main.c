@@ -338,9 +338,9 @@ void R_DrawFrame(void)
     else if(sky != NULL)
     {
         if(sky->flags & SKF_CLOUD)
-            GX_SetClearColor(sky->skycolor[1]);
+            GX_SetClearColor24(sky->skycolor[1]);
         else if(sky->flags & SKF_VOID)
-            GX_SetClearColor(sky->skycolor[2]);
+            GX_SetClearColor24(sky->skycolor[2]);
         else
             GX_SetClearColor(0x1F0000);
 
