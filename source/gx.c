@@ -30,6 +30,7 @@ extern int m_fpslimit;
 
 #define GX_MAX_VERTS        100000      // per buffer
 #define GX_NUM_VBUFS        3           // the GPU may still read the last two frames
+#define GX_MAX_INDICES      65536       // per buffer (16-bit indices: only vertices below 65536)
 #define GX_MAX_RECORDS      12288
 #define GX_MAX_PASSES       256
 #define GX_WORLD_K          (1.0f / 67108864.0f)    // Fixed 16.16 -> GL (1/2^26)
@@ -106,6 +107,9 @@ static int                  uloc_proj = -1;
 
 static gxvtx_t*             vbuf = NULL;        // buffer of the current frame
 static gxvtx_t*             vbuf_base = NULL;   // GX_NUM_VBUFS buffers (the GPU may still be reading the previous frames)
+static u16*                 ibuf_base = NULL;   // index buffers for merged batches, one per vertex buffer
+static u16*                 ibuf = NULL;
+static int                  icount = 0;
 static int                  vcount = 0;
 static int                  vstart = 0;
 static int                  voverflow = 0;
@@ -141,6 +145,7 @@ static int                  fog_on = 0;
 static int                  fog_near = -1;
 static u32                  fog_color = 0;
 static C3D_FogLut           fog_lut;
+static int                  fog_lut_sent = 0;   // fog_lut is on the GPU (128 words, sent once per target)
 
 // ----------------------------------------------------------------------
 // Helper functions
@@ -222,6 +227,7 @@ static void BuildFogLut(int nearparam)
     }
 
     FogLut_FromArray(&fog_lut, data);
+    fog_lut_sent = 0;
 }
 
 static void NewPass(int target, int kind)
@@ -271,6 +277,13 @@ void GX_PolyFormat(uint32 flags)
 
 void GX_Texture(gxtex_t* tex, int texflags)
 {
+    // the same texture again (many walls and floors in a row): only the flags
+    if(tex && tex == cur_tex)
+    {
+        cur_texflags = texflags;
+        return;
+    }
+
     cur_tex = tex;
     cur_texflags = texflags;
 
@@ -518,17 +531,6 @@ void GX_BeginBottom(void)
 // Vertex input
 //
 
-static void PushRaw(const gxvtx_t* v)
-{
-    if(vcount >= GX_MAX_VERTS)
-    {
-        voverflow = 1;
-        return;
-    }
-
-    vbuf[vcount++] = *v;
-}
-
 //
 // Triangle assembly
 //
@@ -537,29 +539,20 @@ static void PushRaw(const gxvtx_t* v)
 // (New and Old 3DS). If they show up, clip at the near plane and a frustum of
 // twice the size here, before the vertices are written.
 //
+// The vertices of the triangles go straight into the vertex buffer (before, every one
+// was first collected in a triangle and copied again). GX_End drops an unfinished
+// triangle at the end of a block.
+//
 
-static gxvtx_t  tri_v[3];
-static int      tri_n = 0;
-
-static void EmitTriangle(const gxvtx_t* t)
+static inline void PushVtx(const gxvtx_t* v)
 {
-    if(curpass < 0)
-        return;
-
-    PushRaw(&t[0]);
-    PushRaw(&t[1]);
-    PushRaw(&t[2]);
-}
-
-static void PushVtx(const gxvtx_t* v)
-{
-    tri_v[tri_n++] = *v;
-
-    if(tri_n == 3)
+    if(vcount >= GX_MAX_VERTS)
     {
-        tri_n = 0;
-        EmitTriangle(tri_v);
+        voverflow = 1;
+        return;
     }
+
+    vbuf[vcount++] = *v;
 }
 
 // A vertex at x/y/z with the current texture coordinates and color
@@ -664,7 +657,6 @@ static int rec_start = 0;
 
 void GX_Begin(int prim)
 {
-    tri_n = 0;
     cur_prim = prim;
     prim_n = 0;
     quad_n = 0;
@@ -748,6 +740,12 @@ static void AddRecord(u32 first, u32 count)
 void GX_End(void)
 {
     if(curpass < 0 || vcount <= rec_start)
+        return;
+
+    // only whole triangles (the buffer may have become full in the middle of one)
+    vcount -= (vcount - rec_start) % 3;
+
+    if(vcount <= rec_start)
         return;
 
     AddRecord((u32)rec_start, (u32)(vcount - rec_start));
@@ -1106,7 +1104,15 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
             {
                 C3D_FogGasMode(GPU_FOG, GPU_PLAIN_DENSITY, false);
                 C3D_FogColor(fog_color);
-                C3D_FogLutBind(&fog_lut);
+
+                // The table stays on the GPU when the fog is switched off and on again.
+                // Binding it marks it for sending again (128 words), and the fog
+                // can change many times per frame between the sorted batches.
+                if(!fog_lut_sent)
+                {
+                    C3D_FogLutBind(&fog_lut);
+                    fog_lut_sent = 1;
+                }
             }
             else
             {
@@ -1144,29 +1150,10 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
 // often. Their order does not matter (depth test), all other batches (blended,
 // decals with equal depth, 2D) keep their order.
 
-typedef struct
-{
-    u64     key;
-    u16     idx;
-} gxsort_t;
-
 static int      vmerge;     // end of the merged vertices in vbuf
-static gxsort_t sortbuf[GX_MAX_RECORDS];
 static u16      order[GX_MAX_RECORDS];
 
 #define SORT_HASH 4096
-
-static int CompareSort(const void* a, const void* b)
-{
-    const gxsort_t* x = (const gxsort_t*)a;
-    const gxsort_t* y = (const gxsort_t*)b;
-
-    if(x->key != y->key)
-        return (x->key < y->key) ? -1 : 1;
-
-    // same key: keep the original order
-    return (int)x->idx - (int)y->idx;
-}
 
 static int IsSortable(const gxrec_t* r)
 {
@@ -1183,14 +1170,49 @@ static u64 SortKey(const gxrec_t* r)
 
 //
 // Groups of equal state for SortRuns: a small hash table (open addressing) from the sort
-// key to the latest batch of the group. A stamp marks the entries of the current run, so
-// the table does not have to be cleared.
+// key to the group. A stamp marks the entries of the current run, so the table does not
+// have to be cleared.
 //
 
 static u64  group_key[SORT_HASH];
-static u16  group_last[SORT_HASH];
+static s16  group_head[SORT_HASH];      // first and last batch of the group in its list
+static s16  group_tail[SORT_HASH];
 static u32  group_stamp[SORT_HASH];
 static u32  stamp = 0;
+static u16  group_order[SORT_HASH];     // the slots of the groups, nearest group first
+static s16  next_in_group[GX_MAX_RECORDS];
+
+static u64  rec_key[GX_MAX_RECORDS];    // SortKey of every batch, taken once per frame
+
+//
+// The batches of every pass and phase (index pass * 2 + defer), in recording order. Built
+// once per frame: before, every pass of both screens searched all batches twice.
+//
+static u16  bucket_recs[GX_MAX_RECORDS];
+static u16  bucket_start[GX_MAX_PASSES * 2 + 1];
+
+static void BuildBuckets(void)
+{
+    static u16 fill[GX_MAX_PASSES * 2];
+    int ri, b, nb = npasses * 2;
+
+    memset(bucket_start, 0, sizeof(u16) * (size_t)(nb + 1));
+
+    for(ri = 0; ri < nrecs; ri++)
+    {
+        bucket_start[recs[ri].pass * 2 + recs[ri].defer + 1]++;
+        rec_key[ri] = SortKey(&recs[ri]);
+    }
+
+    for(b = 0; b < nb; b++)
+    {
+        bucket_start[b + 1] += bucket_start[b];
+        fill[b] = bucket_start[b];
+    }
+
+    for(ri = 0; ri < nrecs; ri++)
+        bucket_recs[fill[recs[ri].pass * 2 + recs[ri].defer]++] = (u16)ri;
+}
 
 // The slot of key in the table, or the free slot where it goes
 static u32 GroupSlot(u64 key)
@@ -1231,34 +1253,47 @@ static void SortRuns(int n)
             // The scene is recorded from the back to the front. The groups of equal state are
             // drawn in the order of their latest batch, the nearest group first, and inside a
             // group the latest batch first. The order does not depend on the texture pointer
-            // (it changes with every load). The latest batch of a group is found with a small
-            // hash table, so one sort is enough.
+            // (it changes with every load). Going through the run from the back gives exactly
+            // this order: a group starts when its latest batch is met, and its batches come
+            // in falling order, so no sort is needed.
             //
+            int ngroups = 0;
+            int g, pos;
+
             stamp++;
 
-            // the latest batch of every group (order is ascending)
-            for(k = i; k < j; k++)
+            for(k = j - 1; k >= i; k--)
             {
-                u64 key = SortKey(&recs[order[k]]);
-                u32 h = GroupSlot(key);
+                int ri = order[k];
+                u32 h = GroupSlot(rec_key[ri]);
 
-                group_stamp[h] = stamp;
-                group_key[h] = key;
-                group_last[h] = order[k];
+                if(group_stamp[h] != stamp)
+                {
+                    group_stamp[h] = stamp;
+                    group_key[h] = rec_key[ri];
+                    group_head[h] = -1;
+                    group_order[ngroups++] = (u16)h;
+                }
+
+                next_in_group[ri] = -1;
+
+                if(group_head[h] < 0)
+                    group_head[h] = (s16)ri;
+                else
+                    next_in_group[group_tail[h]] = (s16)ri;
+
+                group_tail[h] = (s16)ri;
             }
 
-            for(k = i; k < j; k++)
+            pos = i;
+
+            for(g = 0; g < ngroups; g++)
             {
-                u16 last = group_last[GroupSlot(SortKey(&recs[order[k]]))];
+                int ri;
 
-                sortbuf[k - i].key = ((u64)(0xFFFF - last) << 16) | (u64)(0xFFFF - order[k]);
-                sortbuf[k - i].idx = order[k];
+                for(ri = group_head[group_order[g]]; ri >= 0; ri = next_in_group[ri])
+                    order[pos++] = (u16)ri;
             }
-
-            qsort(sortbuf, (size_t)(j - i), sizeof(gxsort_t), CompareSort);
-
-            for(k = i; k < j; k++)
-                order[k] = sortbuf[k - i].idx;
         }
 
         i = j;
@@ -1287,14 +1322,97 @@ static void GXDiag(const char* text)
 
 static float stereo_slider = 0.0f;
 
-static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
+// Stereo: the draw calls of the left eye (batch, vertices). The right eye draws exactly the
+// same with another matrix, so it replays this list instead of collecting, sorting and
+// merging the batches a second time (that took as long as the left eye itself).
+typedef struct
 {
-    int pi, phase, ri, n, k;
+    u16     rec;
+    u8      pass;
+    u8      indexed;    // first is in ibuf, not in vbuf
+    u32     first;
+    u32     count;
+} gxdraw_t;
+
+static gxdraw_t     drawlist[GX_MAX_RECORDS];
+static int          ndraws;
+
+static void SetPassMatrix(const gxpass_t* p, int eye)
+{
+    if(eye != 0 && p->kind == PASS_3D)
+    {
+        C3D_Mtx proj, eyemtx;
+
+        Mtx_PerspStereoTilt(&proj, C3D_AngleFromDegrees(p->fovy),
+            (float)GX_TOP_W / (float)GX_TOP_H, GX_NEAR, GX_FAR,
+            (float)eye * stereo_slider * GX_STEREO_IOD, GX_STEREO_SCREEN, false);
+        Mtx_Multiply(&eyemtx, &proj, &p->view);
+        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &eyemtx);
+    }
+    else
+        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &p->mtx);
+}
+
+static void Draw(int ri, int pi, u32 first, u32 count, int indexed, int record)
+{
+    SetupRecordState(&recs[ri], &passes[pi]);
+
+    if(indexed)
+        C3D_DrawElements(GPU_TRIANGLES, (int)count, C3D_UNSIGNED_SHORT, &ibuf[first]);
+    else
+        C3D_DrawArrays(GPU_TRIANGLES, (int)first, (int)count);
+
+    gx_stat_batches++;
+
+    if(record)
+    {
+        drawlist[ndraws].rec = (u16)ri;
+        drawlist[ndraws].pass = (u8)pi;
+        drawlist[ndraws].indexed = (u8)indexed;
+        drawlist[ndraws].first = first;
+        drawlist[ndraws].count = count;
+        ndraws++;
+    }
+}
+
+// The right eye: the draw calls of the left eye again
+static void ReplayTarget(C3D_RenderTarget* target, int eye)
+{
+    int k;
+    int lastpass = -1;
 
     if(!C3D_FrameDrawOn(target))
         GXDiag("C3D_FrameDrawOn failed");
 
     st_valid = 0;
+    fog_lut_sent = 0;
+
+    for(k = 0; k < ndraws; k++)
+    {
+        const gxdraw_t* d = &drawlist[k];
+
+        if(d->pass != lastpass)
+        {
+            SetPassMatrix(&passes[d->pass], eye);
+            lastpass = d->pass;
+        }
+
+        Draw(d->rec, d->pass, d->first, d->count, d->indexed, 0);
+    }
+}
+
+// eye: -1 = left (its draw calls are kept for ReplayTarget), 1 = right, 0 = no 3D
+static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
+{
+    int pi, phase, n, k;
+    int record = (eye == -1);
+
+    if(!C3D_FrameDrawOn(target))
+        GXDiag("C3D_FrameDrawOn failed");
+
+    st_valid = 0;
+    fog_lut_sent = 0;
+    ndraws = 0;
 
     for(pi = 0; pi < npasses; pi++)
     {
@@ -1303,29 +1421,15 @@ static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
         if(p->target != id)
             continue;
 
-        if(eye != 0 && p->kind == PASS_3D)
-        {
-            C3D_Mtx proj, eyemtx;
-
-            Mtx_PerspStereoTilt(&proj, C3D_AngleFromDegrees(p->fovy),
-                (float)GX_TOP_W / (float)GX_TOP_H, GX_NEAR, GX_FAR,
-                (float)eye * stereo_slider * GX_STEREO_IOD, GX_STEREO_SCREEN, false);
-            Mtx_Multiply(&eyemtx, &proj, &p->view);
-            C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &eyemtx);
-        }
-        else
-            C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &p->mtx);
+        SetPassMatrix(p, eye);
 
         for(phase = 0; phase < 2; phase++)
         {
-            // collect the batches of this pass and phase
-            n = 0;
+            // the batches of this pass and phase (see BuildBuckets)
+            int b = pi * 2 + phase;
 
-            for(ri = 0; ri < nrecs; ri++)
-            {
-                if(recs[ri].pass == pi && recs[ri].defer == phase)
-                    order[n++] = (u16)ri;
-            }
+            n = bucket_start[b + 1] - bucket_start[b];
+            memcpy(order, &bucket_recs[bucket_start[b]], sizeof(u16) * (size_t)n);
 
             if(p->kind == PASS_3D)
                 SortRuns(n);
@@ -1334,19 +1438,50 @@ static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
             {
                 gxrec_t* r = &recs[order[k]];
 
-                // sorted batches with the same state become one draw call: their
-                // vertices are copied behind the used ones (room is left in the buffer)
+                // sorted batches with the same state become one draw call
                 if(p->kind == PASS_3D && IsSortable(r))
                 {
-                    u64 key = SortKey(r);
+                    u64 key = rec_key[order[k]];
                     int e, total = (int)r->count;
+                    u32 end = r->first + r->count;     // highest vertex + 1 of the group
 
-                    for(e = k + 1; e < n && IsSortable(&recs[order[e]]) && SortKey(&recs[order[e]]) == key; e++)
-                        total += (int)recs[order[e]].count;
+                    for(e = k + 1; e < n && IsSortable(&recs[order[e]]) && rec_key[order[e]] == key; e++)
+                    {
+                        const gxrec_t* m = &recs[order[e]];
 
+                        total += (int)m->count;
+
+                        if(m->first + m->count > end)
+                            end = m->first + m->count;
+                    }
+
+                    // Usually an index list: 2 bytes per vertex instead of copying the
+                    // vertices (24 bytes). Needs all vertices below 65536 (16-bit indices).
+                    if(e - k > 1 && end <= 65536 && icount + total <= GX_MAX_INDICES)
+                    {
+                        int first = icount;
+                        int head = order[k];    // the state of the group
+
+                        for(; k < e; k++)
+                        {
+                            const gxrec_t* m = &recs[order[k]];
+                            u32 v;
+
+                            for(v = m->first; v < m->first + m->count; v++)
+                                ibuf[icount++] = (u16)v;
+                        }
+
+                        k--;
+                        Draw(head, pi, (u32)first, (u32)total, 1, record);
+                        continue;
+                    }
+
+                    // otherwise their vertices are copied behind the used ones (room is
+                    // left in the buffer)
                     if(e - k > 1 && vmerge + total <= GX_MAX_VERTS)
                     {
                         int first = vmerge;
+                        int head = order[k];    // the state of the group
 
                         for(; k < e; k++)
                         {
@@ -1357,17 +1492,13 @@ static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
                         }
 
                         k--;
-                        SetupRecordState(r, p);
-                        C3D_DrawArrays(GPU_TRIANGLES, first, total);
-                        gx_stat_batches++;
+                        Draw(head, pi, (u32)first, (u32)total, 0, record);
                         continue;
                     }
                 }
 
                 // all other batches: one draw call each
-                SetupRecordState(r, p);
-                C3D_DrawArrays(GPU_TRIANGLES, (int)r->first, (int)r->count);
-                gx_stat_batches++;
+                Draw(order[k], pi, r->first, r->count, 0, record);
             }
         }
     }
@@ -1505,20 +1636,25 @@ void GX_EndFrame(void)
     C3D_RenderTargetClear(tgt_bot, C3D_CLEAR_ALL, 0x000000FF, 0);
 
     vmerge = vcount;
+    ibuf = ibuf_base + (size_t)(gx_frame % GX_NUM_VBUFS) * GX_MAX_INDICES;
+    icount = 0;
+    BuildBuckets();
 
     if(stereo)
     {
         C3D_RenderTargetClear(tgt_top_r, C3D_CLEAR_ALL, clear_color, 0);
         DrawTarget(tgt_top, 0, -1);
-        DrawTarget(tgt_top_r, 0, 1);
+        ReplayTarget(tgt_top_r, 1);
     }
     else
         DrawTarget(tgt_top, 0, 0);
 
     DrawTarget(tgt_bot, 1, 0);
 
-    // the merged vertices were written after the first flush
+    // the merged vertices and the indices were written after the first flush
     GSPGPU_FlushDataCache(&vbuf[vcount], (u32)(vmerge - vcount) * sizeof(gxvtx_t));
+    if(icount)
+        GSPGPU_FlushDataCache(ibuf, (u32)icount * sizeof(u16));
     tk3 = svcGetSystemTick();
 
     C3D_FrameEnd(0);
@@ -1565,6 +1701,11 @@ void GX_Init(void)
 
     if(!vbuf_base)
         I_Error("GX_Init: no linear memory for vertex buffer");
+
+    ibuf_base = (u16*)linearAlloc(sizeof(u16) * GX_MAX_INDICES * GX_NUM_VBUFS);
+
+    if(!ibuf_base)
+        I_Error("GX_Init: no linear memory for index buffer");
 
     buf = C3D_GetBufInfo();
     BufInfo_Init(buf);
@@ -1639,6 +1780,13 @@ void GX_Shutdown(void)
         linearFree(vbuf_base);
         vbuf_base = NULL;
         vbuf = NULL;
+    }
+
+    if(ibuf_base)
+    {
+        linearFree(ibuf_base);
+        ibuf_base = NULL;
+        ibuf = NULL;
     }
 
     shaderProgramFree(&vsh_prog);

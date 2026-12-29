@@ -334,6 +334,35 @@ static void R_GlowWallOffset(const side_t* side, fixed_t* x1, fixed_t* y1, fixed
 // R_DrawLine
 //
 
+//
+// The colors of a blended wall part: the light colors scaled by the share of the wall
+// height, c * side / height. Before, every channel took a FixedDiv (a slow VFP division
+// on the ARM11): now two divisions for the six channels. Same result as
+// F2INT(FixedMul(FixedDiv(INT2F(c), height), side)) up to rounding in the last step.
+//
+static void R_BlendColors(const light_t* l1, const light_t* l2, fixed_t height,
+                          fixed_t side1, fixed_t side2,
+                          int* r1, int* g1, int* b1, int* r2, int* g2, int* b2)
+{
+    float f1, f2;
+
+    if(height <= 0)
+    {
+        *r1 = *g1 = *b1 = *r2 = *g2 = *b2 = 0;
+        return;
+    }
+
+    f1 = (float)side1 / (float)height;
+    f2 = (float)side2 / (float)height;
+
+    *r1 = (int)((float)l1->active_r * f1);
+    *g1 = (int)((float)l1->active_g * f1);
+    *b1 = (int)((float)l1->active_b * f1);
+    *r2 = (int)((float)l2->active_r * f2);
+    *g2 = (int)((float)l2->active_g * f2);
+    *b2 = (int)((float)l2->active_b * f2);
+}
+
 static void R_DrawLine(seg_t* seg, fixed_t top, fixed_t bottom,
                        dtexture texture, light_t* l1, light_t* l2,
                        fixed_t u1, fixed_t u2, fixed_t v1, fixed_t v2)
@@ -386,12 +415,7 @@ static void R_DrawLine(seg_t* seg, fixed_t top, fixed_t bottom,
                 //
                 if(!nolights)
                 {
-                    r1 = F2INT(FixedMul(FixedDiv(INT2F(l1->active_r), height), sideheight1));
-                    g1 = F2INT(FixedMul(FixedDiv(INT2F(l1->active_g), height), sideheight1));
-                    b1 = F2INT(FixedMul(FixedDiv(INT2F(l1->active_b), height), sideheight1));
-                    r2 = F2INT(FixedMul(FixedDiv(INT2F(l2->active_r), height), sideheight2));
-                    g2 = F2INT(FixedMul(FixedDiv(INT2F(l2->active_g), height), sideheight2));
-                    b2 = F2INT(FixedMul(FixedDiv(INT2F(l2->active_b), height), sideheight2));
+                    R_BlendColors(l1, l2, height, sideheight1, sideheight2, &r1, &g1, &b1, &r2, &g2, &b2);
 
                     r2 = MIN(r1+r2, 255);
                     g2 = MIN(g1+g2, 255);
@@ -422,12 +446,7 @@ static void R_DrawLine(seg_t* seg, fixed_t top, fixed_t bottom,
             //
             if(!nolights)
             {
-                r1 = F2INT(FixedMul(FixedDiv(INT2F(l1->active_r), height), sideheight1));
-                g1 = F2INT(FixedMul(FixedDiv(INT2F(l1->active_g), height), sideheight1));
-                b1 = F2INT(FixedMul(FixedDiv(INT2F(l1->active_b), height), sideheight1));
-                r2 = F2INT(FixedMul(FixedDiv(INT2F(l2->active_r), height), sideheight2));
-                g2 = F2INT(FixedMul(FixedDiv(INT2F(l2->active_g), height), sideheight2));
-                b2 = F2INT(FixedMul(FixedDiv(INT2F(l2->active_b), height), sideheight2));
+                R_BlendColors(l1, l2, height, sideheight1, sideheight2, &r1, &g1, &b1, &r2, &g2, &b2);
 
                 r1 = MIN(r1+r2, 255);
                 g1 = MIN(g1+g2, 255);
@@ -880,13 +899,6 @@ static void R_DrawSubsector(subsector_t* ss, fixed_t height,
     color = nolights ? RGB15(31, 31, 31) : RGB8(r, g, b);
     GX_Color15(color);
 
-    tx      = F2INT(leafs[ss->leaf].vertex->x) & 0x3F;
-    ty      = F2INT(leafs[ss->leaf].vertex->y) & 0x3F;
-    tsx     = leafs[ss->leaf].vertex->x;
-    tsy     = leafs[ss->leaf].vertex->y;
-    mapx    = 0;
-    mapy    = 0;
-
     if(texture >= 0)
         R_LoadTexture(texture, false, false, true ^ (ss->sector->flags & MS_LIQUIDFLOOR));
     else
@@ -904,6 +916,14 @@ static void R_DrawSubsector(subsector_t* ss, fixed_t height,
             return;
         }
     }
+
+    // only needed to build (reading the vertex is a cache miss)
+    tx      = F2INT(leafs[ss->leaf].vertex->x) & 0x3F;
+    ty      = F2INT(leafs[ss->leaf].vertex->y) & 0x3F;
+    tsx     = leafs[ss->leaf].vertex->x;
+    tsy     = leafs[ss->leaf].vertex->y;
+    mapx    = 0;
+    mapy    = 0;
 
     // Texture coordinates in texels; the scroll offsets have 4 fractional bits
 #define SS_U(u) ((float)(u) - ((float)(xoffset & 0x3FF) * (1.0f / 16.0f)))

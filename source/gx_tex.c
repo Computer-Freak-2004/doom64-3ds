@@ -372,6 +372,12 @@ int GXTex_VramFreeKB(void)
 
 void GXTex_Touch(gxtex_t* t)
 {
+    // Once per frame is enough: textures of the current frame are never freed (the eviction
+    // skips them in EvictFor). Moving it in the list every time touched three textures in memory
+    // (slow without L2 cache on the Old 3DS), and floors and ceilings alternate.
+    if(t->frame == gx_frame)
+        return;
+
     t->frame = gx_frame;
 
     if(lru_first != t)

@@ -21,7 +21,8 @@ fixed_t         viewsin[2];
 fixed_t         viewcos[2];
 int             frametic = 0;
 int             r_newtic = 1;
-byte            occludeBuffer[2][SCREENWIDTH];  // per eye (2D only uses [0])
+// per eye (2D only uses [0]); 4-byte aligned for the word-wise scan in r_bsp.c
+byte            occludeBuffer[2][SCREENWIDTH] __attribute__((aligned(4)));
 uint32_t        occludeMask[2][SCREENWIDTH];      // covered sub-slots (32) of each column
 fixed_t         r_stereo_eye = 0;
 

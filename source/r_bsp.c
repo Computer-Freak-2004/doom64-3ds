@@ -23,14 +23,17 @@ fixed_t r_clipscale = FRACUNIT;
 // culling has to use the same projection, or a strip at the edge of the screen is missing.
 //
 
-#define STEREO_SCREEN_DIST  (28 * FRACUNIT)
+// A whole number: FixedDiv(v, STEREO_SCREEN_DIST * FRACUNIT) is exactly v / STEREO_SCREEN_DIST
+// (both truncate toward zero), and a division by a constant is a multiplication for the
+// compiler. The ARM11 has no divide instruction, every FixedDiv is a slow VFP division.
+#define STEREO_SCREEN_DIST  28
 
 static fixed_t R_EyeProject(fixed_t x, fixed_t y, fixed_t off)
 {
     if(!off)
         return FixedDiv(x, y);
 
-    return FixedDiv(x - off, y) + FixedDiv(off, STEREO_SCREEN_DIST);
+    return FixedDiv(x - off, y) + off / STEREO_SCREEN_DIST;
 }
 
 // How far the edge of the view of an eye can be away from the edge of the view of the middle
@@ -42,7 +45,7 @@ static fixed_t R_EyeMargin(fixed_t eye_shift, fixed_t y)
     if(!eye_shift)
         return 0;
 
-    d = FixedDiv(y, STEREO_SCREEN_DIST) - FRACUNIT;
+    d = y / STEREO_SCREEN_DIST - FRACUNIT;
 
     if(d < 0)
         d = -d;
@@ -58,6 +61,38 @@ static int R_EyeOffsets(fixed_t eye_shift, fixed_t eye_offset[2])
     eye_offset[1] = eye_shift;
 
     return eye_shift ? 2 : 1;
+}
+
+// True if one of the columns left..right-1 of an occlusion table is still open. Four columns
+// are tested at once (an occluded column is 1, so four occluded ones are 0x01010101).
+typedef uint32_t __attribute__((may_alias)) occword_t;
+
+static dboolean R_AnyColumnOpen(const byte* occlude, int left, int right)
+{
+    int i = left;
+
+    while(i < right && (i & 3))
+    {
+        if(!occlude[i])
+            return true;
+        i++;
+    }
+
+    while(i + 4 <= right)
+    {
+        if(*(const occword_t*)(occlude + i) != 0x01010101)
+            return true;
+        i += 4;
+    }
+
+    while(i < right)
+    {
+        if(!occlude[i])
+            return true;
+        i++;
+    }
+
+    return false;
 }
 
 // Rotates a vertex into the view space (dx = sideways, dy = depth), once per frame
@@ -138,7 +173,35 @@ static dboolean NOINLINE R_CheckBBox(fixed_t* bspcoord)
             cx[i] = FixedMul(cx[i], r_clipscale);
     }
 
-    for(i = 0; i < 4; i++)
+    // All corners in front of the near plane (the usual case): nothing is clipped, so the
+    // edges below would only project every corner twice. Project each corner once.
+    if(cy[0] >= CLIP_NEAR_Z && cy[1] >= CLIP_NEAR_Z && cy[2] >= CLIP_NEAR_Z && cy[3] >= CLIP_NEAR_Z)
+    {
+        for(i = 0; i < 4; i++)
+        {
+            for(eye = 0; eye < num_eyes; eye++)
+            {
+                int64_t f = (int64_t)R_EyeProject(cx[i], cy[i], eye_offset[eye]) * CLIPSPACE;
+
+                if(!i)
+                    lo[eye] = hi[eye] = f;
+                else
+                {
+                    if(f < lo[eye])
+                        lo[eye] = f;
+                    if(f > hi[eye])
+                        hi[eye] = f;
+                }
+            }
+        }
+
+        any = 1;
+        i = 4;      // skip the edges
+    }
+    else
+        i = 0;
+
+    for(; i < 4; i++)
     {
         fixed_t ax = cx[i];
         fixed_t ay = cy[i];
@@ -199,9 +262,8 @@ static dboolean NOINLINE R_CheckBBox(fixed_t* bspcoord)
         if(right > SCREENWIDTH)
             right = SCREENWIDTH;
 
-        for(i = left; i < right; i++)
-            if(!eye_occlude[i])
-                return true;    // part of it is visible for this eye
+        if(R_AnyColumnOpen(eye_occlude, left, right))
+            return true;    // part of it is visible for this eye
     }
 
     return false;
@@ -303,8 +365,6 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
     {
         int left = F2INT(left_frac[eye]) - (eye_shift ? 1 : 0);
         int right = F2INT(right_frac[eye] + FRACUNIT - 1) + (eye_shift ? 1 : 0);
-        const byte* occlude;
-        int i;
 
         if(left < 0)
             left = 0;
@@ -314,21 +374,15 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
         if(left >= right)
             continue; // off-screen for this eye
 
-        occlude = occludeBuffer[eye] + left;
+        if(!R_AnyColumnOpen(occludeBuffer[eye], left, right))
+            continue; // completely behind what is already drawn for this eye
 
-        for(i = left; i < right; i++)
+        occluded = false; // part of seg is visible
+
+        if(seg->linedef->validcount != validcount)
         {
-            if(*occlude++)
-                continue; // touching occluded point
-
-            occluded = false; // part of seg is visible
-
-            if(seg->linedef->validcount == validcount)
-                continue;
-
             seg->linedef->validcount = validcount;
             seg->linedef->flags |= ML_MAPPED; // flag as visible in automap
-            break;
         }
     }
 
@@ -393,6 +447,7 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
         {
             fixed_t lo = i * FRACUNIT;
             fixed_t hi = lo + FRACUNIT;
+            uint32_t open;
 
             if(leftfrac > lo)
                 lo = leftfrac;
@@ -415,7 +470,11 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
                     occludeMask[eye][i] |= (uint32_t)((((uint64_t)1 << c1) - 1) & ~(((uint64_t)1 << c0) - 1));
             }
 
-            if(__builtin_popcount(occludeMask[eye][i]) >= 31)   // at most 1/32 of the column open
+            // at most 1/32 of the column open: at most one bit of the mask is 0 (the ARM11 has
+            // no popcount instruction, __builtin_popcount was a library call per column)
+            open = ~occludeMask[eye][i];
+
+            if((open & (open - 1)) == 0)
                 occludeBuffer[eye][i] = 1; // anything falling on this point will be occluded
         }
     }

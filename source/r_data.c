@@ -466,12 +466,17 @@ static byte* R_TextureLump(int texture)
 // R_LoadTexture
 //
 
-// the texture of the last R_LoadTexture call
-static int      last_texture = -1;
-static int      last_pal = -1;
-static int      last_masked = -1;
-static int      last_gen = -1;
-static gxtex_t* last_tex = NULL;
+// The GPU texture of every texture (masked and not), valid while the palette frame and
+// gxtex_gen are the same. Before, only the last call was kept: floors and ceilings
+// alternate, so almost every call searched the texture table.
+typedef struct
+{
+    gxtex_t*    tex;
+    int         gen;
+    short       pal;
+} texslot_t;
+
+static texslot_t*   tex_slots = NULL;   // numtextures * 2 (masked = second half)
 
 void R_LoadTexture(dtexture texture, dboolean flip_s, dboolean flip_t, dboolean masked)
 {
@@ -482,14 +487,18 @@ void R_LoadTexture(dtexture texture, dboolean flip_s, dboolean flip_t, dboolean 
     int palframe;
     int texflags = (flip_s ? GXT_FLIP_S : 0) | (flip_t ? GXT_FLIP_T : 0);
     gxtex_t* tex;
+    texslot_t* slot;
 
     texture = texturetranslation[texture];
 
-    // same texture as the previous call (the usual case: many floors in a row)
-    if(texture == last_texture && palettetranslation[texture] == last_pal &&
-        (int)masked == last_masked && gxtex_gen == last_gen && last_tex)
+    if(!tex_slots)
+        tex_slots = (texslot_t*)Z_Calloc(sizeof(texslot_t) * numtextures * 2, PU_STATIC, NULL);
+
+    slot = &tex_slots[texture + (masked ? numtextures : 0)];
+
+    if(slot->tex && slot->gen == gxtex_gen && slot->pal == palettetranslation[texture])
     {
-        GX_Texture(last_tex, texflags);
+        GX_Texture(slot->tex, texflags);
         return;
     }
 
@@ -507,11 +516,9 @@ void R_LoadTexture(dtexture texture, dboolean flip_s, dboolean flip_t, dboolean 
 
     GX_Texture(tex, texflags);
 
-    last_texture = texture;
-    last_pal = palframe;
-    last_masked = (int)masked;
-    last_gen = gxtex_gen;
-    last_tex = tex;
+    slot->tex = tex;
+    slot->gen = gxtex_gen;
+    slot->pal = (short)palframe;
 }
 
 //

@@ -81,9 +81,15 @@
     30 and 60 can be selected (the frame always starts at the vblank)
 - Stereoscopic 3D:
   - Switched on and off by the 3D slider of the console
-  - The 3D scene is drawn twice (once per eye); HUD, menu and sky stay at screen depth.
-    Costs frame time, mostly on the Old 3DS
+  - The 3D scene is drawn twice (once per eye); HUD, menu and sky stay at screen depth
+  - Right eye reuses the draw calls of the left eye: same batches, only another matrix
+    (no second sorting and merging)
   - The culling has one occlusion table per eye, so nothing is missing in one eye
+- Faster BSP culling, especially with 3D:
+  - No divisions by constants (the ARM11 has no divide instruction, every division is a slow
+    VFP division)
+  - Each corner of a node box is projected once
+  - The occlusion table is checked 4 columns at a time
 - Bottom screen map:
   - Lines are drawn by the GPU as thin rectangles
   - Vertices are rebuilt every second tic (15 Hz), in the lighter frame after the tic
@@ -93,9 +99,14 @@
   - The CPU cannot write there, so they are copied over by the GPU
   - Textures that do not fit (or fonts) stay in normal memory
   - Freed when a new level starts
-- Fewer draw calls:
-  - Opaque batches are sorted by texture
-  - Batches with the same texture and state are merged into one draw call
+- Fewer draw calls, faster batch sorting and merging:
+  - Opaque batches are sorted by texture, in one pass per frame (no qsort)
+  - Batches with the same texture and state are merged into one draw call through an index
+    list (the vertices are not copied)
+- Faster wall, floor and texture setup:
+  - The GPU texture of every texture is kept, no search in the texture table
+  - Vertices are written straight into the vertex buffer
+  - Blended wall colors with two divisions instead of six
 - Floors and ceilings:
   - Cheaper texture lookups and texture coordinates
   - The finished vertices of each floor and ceiling are kept between frames and only rebuilt when texture, height, scrolling or light changes

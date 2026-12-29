@@ -6,6 +6,17 @@
   - Added episode select (The Absolution, Fun Levels, The Lost Levels with the remaster WAD)
 - Display
   - Sprites are lit like on the N64 and get brighter in blinking light (example: demon key in level 30)
+- Performance
+  - Faster BSP culling, especially with 3D
+  - Right eye reuses the draw calls of the left eye
+  - Faster batch sorting and merging
+  - Faster wall, floor and texture setup
+  - Old 3DS, MAP16:
+    - 2D: 38 -> 51 fps (+34%)
+    - 3D: 23 -> 40 fps (+74%)
+  - Old 3DS, MAP37:
+    - 2D: 31 -> 43 fps (+39%)
+    - 3D: 19 -> 34 fps (+79%)
 - Bugfixes
   - Fixed a crash in Panic (MAP40) when a line special moves things while you cross it
   - Fixed a crash in Panic (MAP40) when monsters look for the player

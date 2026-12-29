@@ -1,33 +1,8 @@
 # TODO list
 
 ## 1.1
-- Old 3DS performance, goal: 30 fps with 3D also in large areas. Measured in level 16
-  (fps with Developer Mode off, times from Developer Mode):
-
-  | | fps | Bsp | Scene |
-  |---|---|---|---|
-  | New 3DS 2D | 96 | 2.7 ms | 2.5 ms |
-  | New 3DS 3D | 65 | 5.5 ms | 2.5 ms |
-  | Old 3DS 2D | 34 | 8.3 ms | 7.0 ms |
-  | Old 3DS 3D | 22 | 17.1 ms | 7.1 ms |
-
-  - With 3D the BSP time doubles exactly, Scene stays the same: the cost is the per-eye work in
-    `r_bsp.c`. The tree is walked once, but every wall and node is projected and checked
-    against two occlusion tables (`occludeBuffer[2]`), and the eye margin (`R_EyeMargin`)
-    keeps more nodes open. Ideas:
-    - Project a point once for the middle and derive both eyes from it (the eye shift is a
-      simple term per depth) instead of the full projection per eye (`R_ScreenColumn`).
-    - A combined table "closed for both eyes" for a quick reject of nodes and walls; check the
-      single eyes only where it is open.
-    - Check that the eye margin is not larger than needed.
-  - Also without 3D the Old 3DS spends 8 ms in the BSP and 7 ms in Scene (about 3x the New 3DS,
-    as the clock speed): node bounding box checks, the divisions in the projection, and building
-    the vertices are the places to look at.
-  - Measure each step on the Old 3DS in level 16 with 3D, and check for missing walls at the
-    screen edge in both eyes after every change.
-  - MAP37 (the biggest map, 395 KB) loads fine on the Old 3DS: 30 fps without 3D, 19 fps
-    with 3D.
-- Lost Levels: play through MAP34-MAP40 and check that switches look and work right.
+- Lost Levels: play through MAP37-MAP39 and check that switches look and work right (MAP34,
+  MAP35, MAP36 and MAP40 are done).
   `tools/mapcheck.py` found nothing in MAP34-MAP40 the engine does not know (thing types, thing
   options, line and sector specials), so the fixes of Doom 64 Complete Edition (they were for
   the N64 engine) are not needed here.
@@ -54,6 +29,11 @@
   and sprites following the pitch, and the autoaim matching the view. Would fit well with gyro
   aiming. Optional, off by default.
 - Old 3DS: faster music mixing (`tsf.h`), so the full rate (32 kHz) fits into the 40% of core 1.
+- More rendering speed (optional, 1.1 reached 30 fps with 3D on the Old 3DS also in MAP37):
+  - Floors and ceilings: one cached block per texture and light instead of one per subsector
+    (the cost is the memory accesses per subsector, the Old 3DS has no L2 cache)
+  - BSP: keep the projected column of each vertex for the frame (walls share their vertices)
+  - Fewer draw calls with a texture atlas (citro3d costs about 15 us per draw call)
 - Remove unused includes (needs the real compiler to be sure).
 
 ## Code guidelines
