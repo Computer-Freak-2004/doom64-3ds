@@ -730,24 +730,89 @@ void I_SetSubPalette(int index, int r, int g, int b)
                                ((u32)(b & 255) << 8) | 0xFF;
 }
 
+// Map off or new level: no walls until they are built again
 void I_ClearSubBG(void)
 {
-    GX_LinesClear();
+    GX_WallsClear();
 }
 
-// Adds a line to the map (target pixels, c = color of the sub palette)
-void I_AddMapLine(int x0, int y0, int x1, int y1, int c)
+// Walls of the map (map units, see GX_WallsBegin)
+static float map_view[6];
+static int   map_view_set = 0;
+
+int I_MapWallsBegin(int scale)
+{
+    return GX_WallsBegin((float)scale / 65536.0f);
+}
+
+int I_AddMapWall(int x0, int y0, int x1, int y1, int c)
 {
     u32 col = sub_palette[c & 255];
 
-    GX_LineAdd(x0, y0, x1, y1, (int)(col >> 24), (int)((col >> 16) & 255), (int)((col >> 8) & 255));
+    return GX_WallAdd((float)x0 / 65536.0f, (float)y0 / 65536.0f, (float)x1 / 65536.0f, (float)y1 / 65536.0f,
+        (int)(col >> 24), (int)((col >> 16) & 255), (int)((col >> 8) & 255));
 }
 
-// Draws the lines of the map on the bottom screen (every frame)
+int I_AppendMapWall(int x0, int y0, int x1, int y1, int c)
+{
+    u32 col = sub_palette[c & 255];
+
+    return GX_WallAppend((float)x0 / 65536.0f, (float)y0 / 65536.0f, (float)x1 / 65536.0f, (float)y1 / 65536.0f,
+        (int)(col >> 24), (int)((col >> 16) & 255), (int)((col >> 8) & 255));
+}
+
+void I_MapWallColor(int n, int c)
+{
+    u32 col = sub_palette[c & 255];
+
+    GX_WallColor(n, (int)(col >> 24), (int)((col >> 16) & 255), (int)((col >> 8) & 255));
+}
+
+void I_MapWallsEnd(void)
+{
+    GX_WallsEnd();
+}
+
+void I_MapMarksBegin(void)
+{
+    GX_MarksBegin();
+}
+
+// A thing as a triangle of radius 32 (cosine/sine of its angle, fixed point; see
+// GX_MarkTriangle)
+void I_AddMapThing(int x, int y, int cosine, int sine, int filled, int c)
+{
+    u32 col = sub_palette[c & 255];
+
+    GX_MarkTriangle((float)x / 65536.0f, (float)y / 65536.0f, (float)cosine / 65536.0f,
+        (float)sine / 65536.0f, 32.0f, filled,
+        (int)(col >> 24), (int)((col >> 16) & 255), (int)((col >> 8) & 255));
+}
+
+void I_MapMarksEnd(void)
+{
+    GX_MarksEnd();
+}
+
+// map units -> bottom screen pixels for this frame (see GX_WallsDraw)
+void I_SetMapView(const float* m)
+{
+    int i;
+
+    for(i = 0; i < 6; i++)
+        map_view[i] = m[i];
+
+    map_view_set = 1;
+}
+
+// Starts the bottom screen with the walls of the map (every frame); the player arrow and
+// the things follow (AM_Drawer)
 void I_RefreshBG(void)
 {
     GX_BeginBottom();
-    GX_LinesDraw();
+
+    if(map_view_set)
+        GX_WallsDraw(map_view);
 }
 
 // ----------------------------------------------------------------------

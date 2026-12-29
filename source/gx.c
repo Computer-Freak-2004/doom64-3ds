@@ -792,41 +792,82 @@ void GX_DrawCached(const void* verts, int count)
 }
 
 //
-// Map lines (bottom screen)
-// The lines are turned into thin rectangles (1 pixel wide, 2 triangles) once
-// when they change and kept in a cache; every frame the cache is copied into the
-// vertex buffer as one batch. Pixel centers are at +0.5. The bottom screen
-// pass has the scale 1 and no offset (native 320x240).
+// Map walls (bottom screen)
+// The walls are built once in map coordinates (thin rectangles, half a pixel wide at the
+// current zoom) and the GPU turns, moves and scales them with a matrix every frame
+// (GX_WallsDraw), so they are only rebuilt when the zoom or the shown walls change. They
+// stay in linear memory and are drawn from there (Draw switches the vertex buffer for this
+// one batch). Two buffers: a rebuild writes into the one the GPU has not used for the last
+// GX_NUM_VBUFS frames (GX_WallsBegin says when that is not the case yet).
 //
 
-#define GX_MAX_MAPLINES 3072
+#define GX_MAX_MAPWALLS 12288
 
-static gxvtx_t  line_cache[GX_MAX_MAPLINES * 6];
-static int      line_count = 0;
+static gxvtx_t* wall_bufs = NULL;       // 2 buffers of GX_MAX_MAPWALLS * 4 vertices
+static u16*     wall_index = NULL;      // 0 1 2 0 2 3 for every rectangle (linear memory)
+static gxvtx_t* wall_build = NULL;      // buffer being built
+static gxvtx_t* wall_cache = NULL;      // buffer with the finished walls
+static int      wall_count = 0;         // walls in wall_cache
+static int      wall_building = 0;      // walls in wall_build
+static int      wall_dirty_lo = 0;      // walls of wall_cache not flushed yet: lo..hi-1
+static int      wall_dirty_hi = 0;
+static float    wall_half = 0.5f;       // half width in map units
+static u32      wall_used[2];           // last frame that drew each buffer
+static int      wall_rec = -1;          // batch of the walls in this frame (see Draw)
+static int      marks_rec = -1;         // batch of the marks (player arrow, things) in this frame
+static int      marks_first = -1;       // first vertex of the marks while they are added
+static C3D_Mtx  wall_mtx;               // map -> bottom screen pixels of this frame
 
-void GX_LinesClear(void)
+static void WallDirty(int lo, int hi)
 {
-    line_count = 0;
+    if(wall_dirty_hi <= wall_dirty_lo)
+    {
+        wall_dirty_lo = lo;
+        wall_dirty_hi = hi;
+        return;
+    }
+
+    if(lo < wall_dirty_lo)
+        wall_dirty_lo = lo;
+    if(hi > wall_dirty_hi)
+        wall_dirty_hi = hi;
 }
 
-void GX_LineAdd(int x0, int y0, int x1, int y1, int r, int g, int b)
+static int WallBuf(const gxvtx_t* b)
 {
-    gxvtx_t v[4];
-    gxvtx_t* o;
-    float ax = (float)x0 + 0.5f;
-    float ay = (float)y0 + 0.5f;
-    float bx = (float)x1 + 0.5f;
-    float by = (float)y1 + 0.5f;
-    float dx = bx - ax;
-    float dy = by - ay;
+    return (b == wall_bufs) ? 0 : 1;
+}
+
+// Starts a rebuild; scale = pixels per map unit. Returns 0 when the free buffer may still
+// be in use by the GPU (then try again later).
+int GX_WallsBegin(float scale)
+{
+    gxvtx_t* b;
+
+    if(!wall_bufs)
+        return 0;
+
+    b = (wall_cache == wall_bufs) ? wall_bufs + GX_MAX_MAPWALLS * 4 : wall_bufs;
+
+    if(gx_frame - wall_used[WallBuf(b)] < GX_NUM_VBUFS)
+        return 0;
+
+    wall_build = b;
+    wall_building = 0;
+    wall_half = 0.5f / scale;
+    return 1;
+}
+
+// The corners of a line as a thin rectangle (map units, wall_half wide on each side):
+// o[0..3] go around it
+static void MapRect(gxvtx_t* o, float x0, float y0, float x1, float y1, int r, int g, int b)
+{
+    float dx = x1 - x0;
+    float dy = y1 - y0;
     float len = sqrtf((dx * dx) + (dy * dy));
     float nx, ny;
     int k;
 
-    if(line_count >= GX_MAX_MAPLINES)
-        return;
-
-    // a single pixel: a point is drawn as a short horizontal line
     if(len < 0.001f)
     {
         dx = 1.0f;
@@ -834,56 +875,244 @@ void GX_LineAdd(int x0, int y0, int x1, int y1, int r, int g, int b)
         len = 1.0f;
     }
 
-    // half width 0.5 perpendicular to the direction
-    nx = (-dy / len) * 0.5f;
-    ny = (dx / len) * 0.5f;
+    nx = (-dy / len) * wall_half;
+    ny = (dx / len) * wall_half;
 
-    v[0].x = ax + nx; v[0].y = ay + ny;
-    v[1].x = ax - nx; v[1].y = ay - ny;
-    v[2].x = bx - nx; v[2].y = by - ny;
-    v[3].x = bx + nx; v[3].y = by + ny;
+    o[0].x = x0 + nx; o[0].y = y0 + ny;
+    o[1].x = x0 - nx; o[1].y = y0 - ny;
+    o[2].x = x1 - nx; o[2].y = y1 - ny;
+    o[3].x = x1 + nx; o[3].y = y1 + ny;
 
     for(k = 0; k < 4; k++)
     {
-        v[k].z = 0.0f;
-        v[k].u = 0.0f;
-        v[k].v = 0.0f;
-        v[k].r = (u8)r;
-        v[k].g = (u8)g;
-        v[k].b = (u8)b;
-        v[k].a = 255;
+        o[k].z = 0.0f;
+        o[k].u = 0.0f;
+        o[k].v = 0.0f;
+        o[k].r = (u8)r;
+        o[k].g = (u8)g;
+        o[k].b = (u8)b;
+        o[k].a = 255;
     }
-
-    o = &line_cache[line_count * 6];
-    o[0] = v[0];
-    o[1] = v[1];
-    o[2] = v[2];
-    o[3] = v[0];
-    o[4] = v[2];
-    o[5] = v[3];
-    line_count++;
 }
 
-// copies the cached lines into the vertex buffer (call after GX_BeginBottom)
-void GX_LinesDraw(void)
+// A wall in map units (between GX_WallsBegin and GX_WallsEnd). Returns its number for
+// GX_WallColor, -1 if there is no room.
+int GX_WallAdd(float x0, float y0, float x1, float y1, int r, int g, int b)
 {
-    int n = line_count * 6;
+    if(!wall_build || wall_building >= GX_MAX_MAPWALLS)
+        return -1;
 
-    if(curpass < 0 || n == 0)
+    MapRect(&wall_build[wall_building * 4], x0, y0, x1, y1, r, g, b);
+    return wall_building++;
+}
+
+// A newly seen wall without a rebuild: added behind the shown walls. The GPU of the last
+// frames only reads the walls before it. Returns its number, -1 if there is no room.
+int GX_WallAppend(float x0, float y0, float x1, float y1, int r, int g, int b)
+{
+    if(!wall_cache || wall_build || wall_count >= GX_MAX_MAPWALLS)
+        return -1;
+
+    MapRect(&wall_cache[wall_count * 4], x0, y0, x1, y1, r, g, b);
+    WallDirty(wall_count, wall_count + 1);
+    return wall_count++;
+}
+
+// New color of a shown wall (n from GX_WallAdd or GX_WallAppend)
+void GX_WallColor(int n, int r, int g, int b)
+{
+    gxvtx_t* o;
+    int k;
+
+    if(!wall_cache || n < 0 || n >= wall_count)
         return;
 
-    if(vcount + n > GX_MAX_VERTS)
+    o = &wall_cache[n * 4];
+
+    for(k = 0; k < 4; k++)
     {
-        voverflow = 1;
-        return;
+        o[k].r = (u8)r;
+        o[k].g = (u8)g;
+        o[k].b = (u8)b;
     }
+
+    WallDirty(n, n + 1);
+}
+
+// The new walls are shown from now on
+void GX_WallsEnd(void)
+{
+    if(!wall_build)
+        return;
+
+    if(wall_building >= GX_MAX_MAPWALLS)
+        GXDiag("too many map walls");
+
+    wall_cache = wall_build;
+    wall_count = wall_building;
+    wall_build = NULL;
+    wall_dirty_lo = 0;
+    wall_dirty_hi = wall_count;
+}
+
+// No walls (map off, new level)
+void GX_WallsClear(void)
+{
+    wall_count = 0;
+}
+
+// Adds the walls as one batch (after GX_BeginBottom). m: screen x = m[0] * x + m[1] * y + m[2],
+// screen y = m[3] * x + m[4] * y + m[5] (map units to pixels).
+void GX_WallsDraw(const float* m)
+{
+    C3D_Mtx a;
+
+    if(curpass < 0)
+        return;
+
+    // the matrix is also used by the marks
+    Mtx_Identity(&a);
+    a.r[0].x = m[0];
+    a.r[0].y = m[1];
+    a.r[0].w = m[2];
+    a.r[1].x = m[3];
+    a.r[1].y = m[4];
+    a.r[1].w = m[5];
+    Mtx_Multiply(&wall_mtx, &passes[curpass].mtx, &a);
+
+    if(!wall_cache || wall_count == 0)
+        return;
 
     GX_NoTexture();
     GX_PolyFormat(POLY_ALPHA(31) | POLY_CULL_NONE);
-    GX_Begin(GX_TRIANGLES);
-    memcpy(&vbuf[vcount], line_cache, (size_t)n * sizeof(gxvtx_t));
-    vcount += n;
-    GX_End();
+
+    // The vertices are not in vbuf: a first far behind it, so that no other batch
+    // is merged with this one (AddRecord merges contiguous batches).
+    AddRecord(0x80000000u, (u32)wall_count * 6);
+
+    if(nrecs > 0 && recs[nrecs - 1].first == 0x80000000u)
+    {
+        wall_rec = nrecs - 1;
+        wall_used[WallBuf(wall_cache)] = gx_frame;
+    }
+}
+
+// Marks (player arrow, things): triangles in map units with the matrix of the walls, built
+// every frame into the vertex buffer (after GX_WallsDraw). One vertex is left free before
+// and after them, so that AddRecord does not merge them with other batches (those use
+// another matrix).
+void GX_MarksBegin(void)
+{
+    if(curpass < 0 || vcount + 2 > GX_MAX_VERTS)
+        return;
+
+    GX_NoTexture();
+    GX_PolyFormat(POLY_ALPHA(31) | POLY_CULL_NONE);
+    vcount++;
+    marks_first = vcount;
+}
+
+// A thing as a triangle (map units): corners at radius r around x/y at the angle (cosine ca,
+// sine sa) and 135 degrees to each side. filled = one triangle (3 vertices, for far zoom
+// where it is only a few pixels), otherwise its outline (3 thin rectangles). The edge
+// lengths are fixed, so this needs no square root.
+void GX_MarkTriangle(float x, float y, float ca, float sa, float r, int filled, int cr, int cg, int cb)
+{
+    static const float ct[3] = { 1.0f, -0.70710678f, -0.70710678f };    // 0, 225, 135 degrees
+    static const float st[3] = { 0.0f, -0.70710678f, 0.70710678f };
+    // 1 / edge length (for r = 1): 0-225 and 135-0 are 1.847759, 225-135 is 1.414214
+    static const float il[3] = { 0.5411961f, 0.70710678f, 0.5411961f };
+    float px[3], py[3];
+    gxvtx_t* o;
+    int k;
+
+    if(marks_first < 0 || vcount + (filled ? 3 : 18) + 1 > GX_MAX_VERTS)
+        return;
+
+    for(k = 0; k < 3; k++)
+    {
+        px[k] = x + r * (ca * ct[k] - sa * st[k]);
+        py[k] = y + r * (sa * ct[k] + ca * st[k]);
+    }
+
+    o = &vbuf[vcount];
+
+    if(filled)
+    {
+        for(k = 0; k < 3; k++)
+        {
+            o[k].x = px[k];
+            o[k].y = py[k];
+            o[k].z = 0.0f;
+            o[k].u = 0.0f;
+            o[k].v = 0.0f;
+            o[k].r = (u8)cr;
+            o[k].g = (u8)cg;
+            o[k].b = (u8)cb;
+            o[k].a = 255;
+        }
+
+        vcount += 3;
+        return;
+    }
+
+    for(k = 0; k < 3; k++)
+    {
+        int j = (k + 1) % 3;
+        float f = wall_half * il[k] / r;
+        float nx = -(py[j] - py[k]) * f;
+        float ny = (px[j] - px[k]) * f;
+        gxvtx_t q[4];
+        int v;
+
+        q[0].x = px[k] + nx; q[0].y = py[k] + ny;
+        q[1].x = px[k] - nx; q[1].y = py[k] - ny;
+        q[2].x = px[j] - nx; q[2].y = py[j] - ny;
+        q[3].x = px[j] + nx; q[3].y = py[j] + ny;
+
+        for(v = 0; v < 4; v++)
+        {
+            q[v].z = 0.0f;
+            q[v].u = 0.0f;
+            q[v].v = 0.0f;
+            q[v].r = (u8)cr;
+            q[v].g = (u8)cg;
+            q[v].b = (u8)cb;
+            q[v].a = 255;
+        }
+
+        o[0] = q[0];
+        o[1] = q[1];
+        o[2] = q[2];
+        o[3] = q[0];
+        o[4] = q[2];
+        o[5] = q[3];
+        o += 6;
+    }
+
+    vcount += 18;
+}
+
+void GX_MarksEnd(void)
+{
+    int n;
+
+    if(marks_first < 0)
+        return;
+
+    n = vcount - marks_first;
+
+    if(n > 0)
+    {
+        AddRecord((u32)marks_first, (u32)n);
+
+        if(nrecs > 0 && recs[nrecs - 1].first == (u32)marks_first)
+            marks_rec = nrecs - 1;
+
+        vcount++;
+    }
+
+    marks_first = -1;
 }
 
 void GX_ScreenRect(void)
@@ -1357,7 +1586,29 @@ static void Draw(int ri, int pi, u32 first, u32 count, int indexed, int record)
 {
     SetupRecordState(&recs[ri], &passes[pi]);
 
-    if(indexed)
+    if(ri == marks_rec)
+    {
+        // player arrow and things: in map units like the walls (see GX_MarksBegin)
+        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &wall_mtx);
+        C3D_DrawArrays(GPU_TRIANGLES, (int)first, (int)count);
+        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &passes[pi].mtx);
+    }
+    else if(ri == wall_rec)
+    {
+        // the map walls: their own buffer and matrix (see GX_WallsDraw)
+        C3D_BufInfo* bufinfo = C3D_GetBufInfo();
+
+        BufInfo_Init(bufinfo);
+        BufInfo_Add(bufinfo, wall_cache, sizeof(gxvtx_t), 3, 0x210);
+        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &wall_mtx);
+        C3D_DrawElements(GPU_TRIANGLES, (int)count, C3D_UNSIGNED_SHORT, wall_index);
+
+        bufinfo = C3D_GetBufInfo();
+        BufInfo_Init(bufinfo);
+        BufInfo_Add(bufinfo, vbuf, sizeof(gxvtx_t), 3, 0x210);
+        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &passes[pi].mtx);
+    }
+    else if(indexed)
         C3D_DrawElements(GPU_TRIANGLES, (int)count, C3D_UNSIGNED_SHORT, &ibuf[first]);
     else
         C3D_DrawArrays(GPU_TRIANGLES, (int)first, (int)count);
@@ -1506,6 +1757,16 @@ static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
 
 static u64 frame_start = 0;     // system tick at the start of the last frame
 
+//
+// VSync off: the bottom screen tore (the moving map shows it most). The new picture can be
+// copied into the buffer that is still shown, before the vblank has switched the buffers.
+// So the bottom screen is only sent again when two of its vblanks have passed since it was
+// last sent: the switch of the buffers then surely happened (it is requested when the GPU
+// has finished, a few ms after the frame end). Otherwise it keeps its picture for a frame.
+//
+static u32 bot_vblank = 0;      // vblank counter of the bottom screen when it was last sent
+static int bot_sent = 0;
+
 void GX_BeginFrame(void)
 {
     gx_frame++;
@@ -1514,6 +1775,9 @@ void GX_BeginFrame(void)
     frame_open = 1;
     vcount = 0;
     nrecs = 0;
+    wall_rec = -1;
+    marks_rec = -1;
+    marks_first = -1;
     npasses = 0;
     curpass = -1;
     voverflow = 0;
@@ -1584,6 +1848,7 @@ void GX_EndFrame(void)
     unsigned long long tk0, tk1, tk2, tk3, tk4;     // system ticks between the steps, for gx_tk
     C3D_BufInfo* bufinfo;
     int stereo;
+    int draw_bot;
 
     // from here on nothing is recorded any more (see NewPass)
     frame_open = 0;
@@ -1596,6 +1861,10 @@ void GX_EndFrame(void)
 
     tk0 = svcGetSystemTick();
     GSPGPU_FlushDataCache(vbuf, (u32)vcount * sizeof(gxvtx_t));
+
+    if(wall_cache && wall_dirty_hi > wall_dirty_lo)
+        GSPGPU_FlushDataCache(&wall_cache[wall_dirty_lo * 4], (u32)(wall_dirty_hi - wall_dirty_lo) * 4 * sizeof(gxvtx_t));
+    wall_dirty_lo = wall_dirty_hi = 0;
     tk1 = svcGetSystemTick();
 
     // bulk texture copies (level load) need the running GX queue
@@ -1633,7 +1902,10 @@ void GX_EndFrame(void)
     BufInfo_Add(bufinfo, vbuf, sizeof(gxvtx_t), 3, 0x210);
 
     C3D_RenderTargetClear(tgt_top, C3D_CLEAR_ALL, clear_color, 0);
-    C3D_RenderTargetClear(tgt_bot, C3D_CLEAR_ALL, 0x000000FF, 0);
+    draw_bot = (m_vsync == 0 || !bot_sent || C3D_FrameCounter(1) - bot_vblank >= 2);
+
+    if(draw_bot)
+        C3D_RenderTargetClear(tgt_bot, C3D_CLEAR_ALL, 0x000000FF, 0);
 
     vmerge = vcount;
     ibuf = ibuf_base + (size_t)(gx_frame % GX_NUM_VBUFS) * GX_MAX_INDICES;
@@ -1649,7 +1921,8 @@ void GX_EndFrame(void)
     else
         DrawTarget(tgt_top, 0, 0);
 
-    DrawTarget(tgt_bot, 1, 0);
+    if(draw_bot)
+        DrawTarget(tgt_bot, 1, 0);
 
     // the merged vertices and the indices were written after the first flush
     GSPGPU_FlushDataCache(&vbuf[vcount], (u32)(vmerge - vcount) * sizeof(gxvtx_t));
@@ -1658,6 +1931,12 @@ void GX_EndFrame(void)
     tk3 = svcGetSystemTick();
 
     C3D_FrameEnd(0);
+
+    if(draw_bot)
+    {
+        bot_vblank = C3D_FrameCounter(1);
+        bot_sent = 1;
+    }
     tk4 = svcGetSystemTick();
 
     gx_tk[0] += (tk1 - tk0);
@@ -1674,6 +1953,7 @@ void GX_Init(void)
 {
     C3D_AttrInfo* attr;
     C3D_BufInfo* buf;
+    int i;
 
     C3D_Init(C3D_DEFAULT_CMDBUF_SIZE * 4);
 
@@ -1706,6 +1986,27 @@ void GX_Init(void)
 
     if(!ibuf_base)
         I_Error("GX_Init: no linear memory for index buffer");
+
+    wall_bufs = (gxvtx_t*)linearAlloc(sizeof(gxvtx_t) * GX_MAX_MAPWALLS * 4 * 2);
+    wall_index = (u16*)linearAlloc(sizeof(u16) * GX_MAX_MAPWALLS * 6);
+
+    if(!wall_bufs || !wall_index)
+        I_Error("GX_Init: no linear memory for the map walls");
+
+    for(i = 0; i < GX_MAX_MAPWALLS; i++)
+    {
+        u16 v = (u16)(i * 4);
+
+        wall_index[i * 6 + 0] = v;
+        wall_index[i * 6 + 1] = (u16)(v + 1);
+        wall_index[i * 6 + 2] = (u16)(v + 2);
+        wall_index[i * 6 + 3] = v;
+        wall_index[i * 6 + 4] = (u16)(v + 2);
+        wall_index[i * 6 + 5] = (u16)(v + 3);
+    }
+
+    GSPGPU_FlushDataCache(wall_index, sizeof(u16) * GX_MAX_MAPWALLS * 6);
+    wall_used[0] = wall_used[1] = 0;
 
     buf = C3D_GetBufInfo();
     BufInfo_Init(buf);
@@ -1787,6 +2088,19 @@ void GX_Shutdown(void)
         linearFree(ibuf_base);
         ibuf_base = NULL;
         ibuf = NULL;
+    }
+
+    if(wall_bufs)
+    {
+        linearFree(wall_bufs);
+        wall_bufs = NULL;
+        wall_cache = wall_build = NULL;
+    }
+
+    if(wall_index)
+    {
+        linearFree(wall_index);
+        wall_index = NULL;
     }
 
     shaderProgramFree(&vsh_prog);

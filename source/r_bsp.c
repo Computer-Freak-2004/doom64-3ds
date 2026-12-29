@@ -382,7 +382,12 @@ static dboolean NOINLINE R_AddClipLine(seg_t *seg)
         if(seg->linedef->validcount != validcount)
         {
             seg->linedef->validcount = validcount;
-            seg->linedef->flags |= ML_MAPPED; // flag as visible in automap
+
+            if(!(seg->linedef->flags & ML_MAPPED))
+            {
+                seg->linedef->flags |= ML_MAPPED; // flag as visible in automap
+                am_newwalls = 1;                  // the map adds the new wall
+            }
         }
     }
 

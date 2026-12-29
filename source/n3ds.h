@@ -151,9 +151,20 @@ int         I_TimingEnd(void);
 #define timerTicks2msec(x)      (x)
 
 void        I_SetSubPalette(int index, int r, int g, int b);
-void        I_AddMapLine(int x0, int y0, int x1, int y1, int c);
 void        I_RefreshBG(void);
 void        I_ClearSubBG(void);
+// Map in map units, turned/moved/scaled by the GPU (fixed point values as int: fixed_t is
+// not known here). Walls: built when they change (see GX_WallsBegin). Marks (player arrow,
+// things): every frame after I_RefreshBG, between I_MapMarksBegin and I_MapMarksEnd.
+int         I_MapWallsBegin(int scale);
+int         I_AddMapWall(int x0, int y0, int x1, int y1, int c);
+int         I_AppendMapWall(int x0, int y0, int x1, int y1, int c);
+void        I_MapWallColor(int n, int c);
+void        I_MapWallsEnd(void);
+void        I_SetMapView(const float* m);
+void        I_MapMarksBegin(void);
+void        I_AddMapThing(int x, int y, int cosine, int sine, int filled, int c);
+void        I_MapMarksEnd(void);
 
 // Loading screen (blocking, renders a frame immediately)
 void        I_ShowLoading(const byte* indexed, int w, int h, const uint16* pal,

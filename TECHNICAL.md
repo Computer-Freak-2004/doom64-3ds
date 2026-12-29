@@ -77,6 +77,8 @@
   - A frame that needs more than 16.7 ms from the vblank to its end is shown at 30 fps
   - *Options > Display > VSync*: On (default) or Off (no waiting: can be faster in heavy scenes,
     but the picture may tear)
+  - With VSync off the bottom screen is only sent again after its buffers have switched (two
+    vblanks), so the map does not tear; it may keep its picture for a frame
   - *Options > Display > FPS Limit*: 30, 40, 50, 60 (default) or Off (no limit). With VSync on only
     30 and 60 can be selected (the frame always starts at the vblank)
 - Stereoscopic 3D:
@@ -91,9 +93,11 @@
   - Each corner of a node box is projected once
   - The occlusion table is checked 4 columns at a time
 - Bottom screen map:
-  - Lines are drawn by the GPU as thin rectangles
-  - Vertices are rebuilt every second tic (15 Hz), in the lighter frame after the tic
-  - Every frame the cached vertices are copied into the vertex buffer (one batch)
+  - Walls are built once in map units; the GPU turns, moves and scales them with a matrix every frame
+  - Rebuilt only for a new zoom, the Computer Map or the cheat; newly seen walls are added
+  - Player arrow and things are built every frame and turned with the same matrix
+  - Only things on the screen are built
+  - At far zoom (whole level, far) things are filled triangles, otherwise outlines
 - Textures in VRAM:
   - World and sprite textures are stored in VRAM, which the GPU reads faster
   - The CPU cannot write there, so they are copied over by the GPU
@@ -137,7 +141,7 @@
   - Bsp: walk through the BSP tree, finds the visible walls and sectors
   - Scene: turns the visible parts into vertices
   - Game tic: one run of the game logic (30 Hz)
-- **HUD / Map:** status bar and bottom screen map (average per frame, ms); Map includes collecting the lines (draw) and sending them to the GPU
+- **HUD / Map:** status bar and bottom screen map (average per frame, ms); draw is building the player arrow and things
 - **GPU:** drawing time on the GPU in milliseconds per frame (only reliable on real hardware)
 - **Logic / Build / Submit:** how a frame is split (average of the last second, ms)
   - Logic: game logic; Build: frame assembled on the CPU; Submit: handed to the GPU

@@ -295,7 +295,10 @@ static void P_EndFadeBottom(void)
         return;
 
     if(am_visible)
+    {
         I_RefreshBG();
+        AM_Drawer();
+    }
 
     ST_DrawMapInfo();
 }
@@ -494,27 +497,10 @@ void P_Drawer(void)
 
     if(am_bottom)
     {
-        // The map lines are rebuilt every second logic tic (15 Hz), but not in the
-        // frame that runs the tic (it already has the logic and the full scene)
-        // but in the following interpolated frame, which is lighter. If no such
-        // frame comes (30 fps), the rebuild happens in the next tic frame.
-        // The lines are drawn in every frame.
-        static int map_pending = 0;
-        int redraw = 0;
-
+        // The map: the GPU turns, moves and scales the walls in every frame, they are
+        // only rebuilt when they change (AM_UpdateWalls). The player arrow and the things
+        // are built in every frame (AM_Drawer, cheap: no turning and clipping on the CPU).
         t0 = I_GetSysTick();
-
-        // every second tic only: the map is hardly noticeable at this rate
-        if(r_newtic)
-        {
-            redraw = map_pending;
-            map_pending = (leveltime & 1);
-        }
-        else if(map_pending)
-        {
-            redraw = 1;
-            map_pending = 0;
-        }
 
         if(!am_visible)
         {
@@ -523,19 +509,14 @@ void P_Drawer(void)
         }
         else
         {
-            if(redraw)
-                redraw = AM_NeedRedraw();
+            unsigned long long t1;
 
-            if(redraw)
-            {
-                unsigned long long t1 = I_GetSysTick();
-
-                I_ClearSubBG();
-                AM_Drawer();
-                acc_mapdraw += I_GetSysTick() - t1;
-            }
-
+            AM_UpdateWalls();
             I_RefreshBG();
+
+            t1 = I_GetSysTick();
+            AM_Drawer();
+            acc_mapdraw += I_GetSysTick() - t1;
         }
 
         ST_DrawMapInfo();

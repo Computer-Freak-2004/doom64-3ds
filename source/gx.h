@@ -150,11 +150,23 @@ int         GX_LastBatch(const void** verts);
 int         GX_VertexSize(void);
 void        GX_DrawCached(const void* verts, int count);
 
-// Map lines of the bottom screen (target pixels): collected with GX_LineAdd, kept
-// between frames and drawn as one batch by GX_LinesDraw (after GX_BeginBottom)
-void        GX_LinesClear(void);
-void        GX_LineAdd(int x0, int y0, int x1, int y1, int r, int g, int b);
-void        GX_LinesDraw(void);
+// Map walls of the bottom screen in map units: built once (GX_WallsBegin returns 0 while
+// the free buffer may still be in use, then try again later), turned, moved and scaled
+// by the GPU every frame (GX_WallsDraw with screen x = m[0]x + m[1]y + m[2],
+// y = m[3]x + m[4]y + m[5], after GX_BeginBottom)
+int         GX_WallsBegin(float scale);
+int         GX_WallAdd(float x0, float y0, float x1, float y1, int r, int g, int b);
+// newly seen walls and new colors without a rebuild (n from GX_WallAdd/GX_WallAppend)
+int         GX_WallAppend(float x0, float y0, float x1, float y1, int r, int g, int b);
+void        GX_WallColor(int n, int r, int g, int b);
+void        GX_WallsEnd(void);
+void        GX_WallsClear(void);
+void        GX_WallsDraw(const float* m);
+// Player arrow and things: triangles in map units with the matrix of GX_WallsDraw (every frame,
+// after it)
+void        GX_MarksBegin(void);
+void        GX_MarkTriangle(float x, float y, float ca, float sa, float r, int filled, int cr, int cg, int cb);
+void        GX_MarksEnd(void);
 
 // Full-screen rectangle (target pixels of the current screen) in current color/alpha
 void        GX_ScreenRect(void);

@@ -5,6 +5,7 @@
 #include "m_fixed.h"
 #include "tables.h"
 #include "g_game.h"
+#include "z_zone.h"
 
 // automap flags
 
@@ -96,6 +97,17 @@ static mpoint_t f_oldloc;
 static player_t *plr = NULL;    // the player represented by an arrow
 static dboolean stopped = true;
 
+// The walls are kept in map units relative to the middle of the level (smaller numbers
+// for the float math of the GPU) and only rebuilt when they change (see AM_UpdateWalls).
+static fixed_t  am_origin_x, am_origin_y;
+int             am_newwalls = 0;            // set by the renderer (r_bsp.c)
+static int      am_walls_force = 1;         // rebuild at the next frame
+static fixed_t  am_walls_scale = 0;         // zoom of the built walls
+static int      am_walls_all = -1;          // Computer Map or cheat when they were built
+static int      am_walls_time = -1000;      // leveltime of the last check for new walls
+static int*     am_wallnum = NULL;          // per line: its wall on the map, -1 = not shown
+static byte*    am_wallcolor = NULL;        // per line: color of its wall
+
 
 //
 // AM_ActivateNewScale()
@@ -113,32 +125,6 @@ static void AM_ActivateNewScale(void)
     m_y -= m_h/2;
     m_x2 = m_x + m_w;
     m_y2 = m_y + m_h;
-}
-
-//
-// AM_rotate()
-//
-// Rotation in 2D.
-// Used to rotate player arrow line character.
-//
-// Passed the coordinates of a point, and an angle
-// Returns the coordinates rotated by the angle
-//
-// CPhipps - made static & enhanced for automap rotation
-
-static void AM_Rotate(fixed_t* x,  fixed_t* y, angle_t a, fixed_t xorig, fixed_t yorig)
-{
-    fixed_t tmpx;
-
-    tmpx =
-        FixedMul(*x - xorig,finecosine[a>>ANGLETOFINESHIFT])
-        - FixedMul(*y - yorig,finesine[a>>ANGLETOFINESHIFT]);
-
-    *y = yorig +
-        FixedMul(*x - xorig,finesine[a>>ANGLETOFINESHIFT])
-        + FixedMul(*y - yorig,finecosine[a>>ANGLETOFINESHIFT]);
-
-    *x = tmpx + xorig;
 }
 
 //
@@ -176,6 +162,9 @@ static void AM_ComputeZoomSteps(void)
     fit_scale = MIN(fit_w, fit_h);
 
     am_steps[0] = MIN(fit_scale, am_steps[1] * 3 / 5);   // whole level
+
+    am_origin_x = min_x / 2 + max_x / 2;
+    am_origin_y = min_y / 2 + max_y / 2;
 }
 
 //
@@ -195,156 +184,6 @@ static void AM_DoFollowPlayer(void)
         f_oldloc.x = plr->mo->x;
         f_oldloc.y = plr->mo->y;
     }
-}
-
-//
-// AM_ClipMline()
-//
-// Automap clipping of lines.
-//
-// Based on Cohen-Sutherland clipping algorithm but with a slightly
-// faster reject and precalculated slopes. If the speed is needed,
-// use a hash algorithm to handle the common cases.
-//
-// Passed the line's coordinates on map and in the frame buffer performs
-// clipping on them in the lines frame coordinates.
-// Returns true if any part of line was not clipped
-//
-
-static dboolean ITCM_CODE AM_ClipMline(mline_t* ml, fline_t* fl)
-{
-    register int outcode1 = 0;
-    register int outcode2 = 0;
-    register int outside;
-    fpoint_t tmp;
-    int dx;
-    int dy;
-
-    enum
-    {
-        LEFT    =1,
-        RIGHT   =2,
-        BOTTOM  =4,
-        TOP     =8
-    };
-
-#define DOOUTCODE(oc, mx, my)                   \
-    (oc) = 0;                                   \
-    if((my) < f_y) (oc) |= TOP;                 \
-    else if((my) >= f_y + f_h) (oc) |= BOTTOM;  \
-    if((mx) < f_x) (oc) |= LEFT;                \
-    else if((mx) >= f_x + f_w) (oc) |= RIGHT;
-
-
-    // do trivial rejects and outcodes
-    if(ml->a.y > m_y2)
-        outcode1 = TOP;
-    else if(ml->a.y < m_y)
-        outcode1 = BOTTOM;
-
-    if(ml->b.y > m_y2)
-        outcode2 = TOP;
-    else if(ml->b.y < m_y)
-        outcode2 = BOTTOM;
-
-    if(outcode1 & outcode2)
-        return false; // trivially outside
-
-    if(ml->a.x < m_x)
-        outcode1 |= LEFT;
-    else if(ml->a.x > m_x2)
-        outcode1 |= RIGHT;
-
-    if(ml->b.x < m_x)
-        outcode2 |= LEFT;
-    else if (ml->b.x > m_x2)
-        outcode2 |= RIGHT;
-
-    if(outcode1 & outcode2)
-        return false; // trivially outside
-
-    // transform to frame-buffer coordinates.
-    fl->a.x = CXMTOF(ml->a.x);
-    fl->a.y = CYMTOF(ml->a.y);
-    fl->b.x = CXMTOF(ml->b.x);
-    fl->b.y = CYMTOF(ml->b.y);
-
-    DOOUTCODE(outcode1, fl->a.x, fl->a.y);
-    DOOUTCODE(outcode2, fl->b.x, fl->b.y);
-
-    if(outcode1 & outcode2)
-        return false;
-
-    while(outcode1 | outcode2)
-    {
-        // may be partially inside box
-        // find an outside point
-        if(outcode1)
-            outside = outcode1;
-        else
-            outside = outcode2;
-
-        // clip to each side
-        if(outside & TOP)
-        {
-            dy = fl->a.y - fl->b.y;
-            dx = fl->b.x - fl->a.x;
-            tmp.x = fl->a.x + div32(dx*(fl->a.y), dy);
-            tmp.y = f_y;
-        }
-        else if(outside & BOTTOM)
-        {
-            dy = fl->a.y - fl->b.y;
-            dx = fl->b.x - fl->a.x;
-            tmp.x = fl->a.x + div32(dx*(fl->a.y-(f_y+f_h)), dy);
-            tmp.y = f_y + f_h-1;
-        }
-        else if(outside & RIGHT)
-        {
-            dy = fl->b.y - fl->a.y;
-            dx = fl->b.x - fl->a.x;
-            tmp.y = fl->a.y + div32(dy*(f_x+f_w-1 - fl->a.x), dx);
-            tmp.x = f_x + f_w-1;
-        }
-        else if(outside & LEFT)
-        {
-            dy = fl->b.y - fl->a.y;
-            dx = fl->b.x - fl->a.x;
-            tmp.y = fl->a.y + div32(dy*(f_x-fl->a.x), dx);
-            tmp.x = f_x;
-        }
-
-        if(outside == outcode1)
-        {
-            fl->a = tmp;
-            DOOUTCODE(outcode1, fl->a.x, fl->a.y);
-        }
-        else
-        {
-            fl->b = tmp;
-            DOOUTCODE(outcode2, fl->b.x, fl->b.y);
-        }
-
-        if(outcode1 & outcode2)
-            return false; // trivially outside
-    }
-
-    return true;
-}
-#undef DOOUTCODE
-
-//
-// AM_DrawLine
-//
-
-static fline_t fl DTCM_DATA;
-
-static void ITCM_CODE AM_DrawLine(mline_t* ml, int c)
-{
-    if(!AM_ClipMline(ml, &fl))
-        return;
-
-    I_AddMapLine(fl.a.x, fl.a.y, fl.b.x, fl.b.y, c);
 }
 
 //
@@ -371,73 +210,165 @@ static int AM_SpecialColor(int special)
 // AM_DrawWalls
 //
 
-static mline_t l DTCM_DATA;
+// Color of the wall of a line, 0 = not shown
+static int AM_WallColor(line_t* line, dboolean all)
+{
+    if(line->flags & ML_DONTDRAW)
+        return 0;
 
+    if(!(line->flags & ML_MAPPED) && !all)
+        return 0;
+
+    if(all && !(line->flags & ML_MAPPED))
+        return 4;
+
+    if(line->flags & ML_SECRET)
+        return 2;
+
+    if(line->special)
+        return AM_SpecialColor(line->special);
+
+    if(!(line->flags & ML_TWOSIDED))
+        return 2;
+
+    return 3;
+}
+
+// All walls again (between I_MapWallsBegin and I_MapWallsEnd)
 static void AM_DrawWalls(void)
 {
     int i;
-    line_t* line;
+    dboolean all = (plr->powers[pw_allmap] || amCheating);
 
     for(i = 0; i < numlines; i++)
     {
-        byte c = 0;
+        line_t* line = &lines[i];
+        int c = AM_WallColor(line, all);
 
-        line = &lines[i];
+        am_wallnum[i] = -1;
+        am_wallcolor[i] = (byte)c;
 
-        if(line->flags & ML_DONTDRAW)
+        if(!c)
             continue;
 
-        l.a.x = line->v1->x;
-        l.a.y = line->v1->y;
-        l.b.x = line->v2->x;
-        l.b.y = line->v2->y;
+        am_wallnum[i] = I_AddMapWall(line->v1->x - am_origin_x, line->v1->y - am_origin_y,
+            line->v2->x - am_origin_x, line->v2->y - am_origin_y, c);
+    }
+}
 
-        AM_Rotate(&l.a.x, &l.a.y, ANG90 - plr->mo->angle, plr->mo->x, plr->mo->y);
-        AM_Rotate(&l.b.x, &l.b.y, ANG90 - plr->mo->angle, plr->mo->x, plr->mo->y);
+// Newly seen walls are added and changed colors set, without building all walls again
+// (that took several ms in big levels and was felt as a short hang)
+static void AM_SyncWalls(void)
+{
+    int i;
+    dboolean all = (plr->powers[pw_allmap] || amCheating);
 
-        if(line->flags & ML_MAPPED || plr->powers[pw_allmap] || amCheating)
+    for(i = 0; i < numlines; i++)
+    {
+        line_t* line = &lines[i];
+        int c = AM_WallColor(line, all);
+
+        if(!c || c == am_wallcolor[i])
+            continue;
+
+        if(am_wallnum[i] < 0)
         {
-            c = 3;
+            am_wallnum[i] = I_AppendMapWall(line->v1->x - am_origin_x, line->v1->y - am_origin_y,
+                line->v2->x - am_origin_x, line->v2->y - am_origin_y, c);
+        }
+        else
+            I_MapWallColor(am_wallnum[i], c);
 
-            if((plr->powers[pw_allmap] || amCheating) && !(line->flags & ML_MAPPED))
-                c = 4;
-            else if(line->flags & ML_SECRET)
-                c = 2;
-            else if(line->special)
-                c = AM_SpecialColor(line->special);
-            else if(!(line->flags & ML_TWOSIDED))
-                c = 2;
+        am_wallcolor[i] = (byte)c;
+    }
+}
 
-            AM_DrawLine(&l, c);
+//
+// AM_UpdateWalls
+// Every frame: the walls are rebuilt when the zoom, the Computer Map or the cheat changed,
+// newly seen walls are added, and the GPU gets the view of this frame (position, angle,
+// zoom). Before, all walls were turned and clipped on the CPU every second tic while
+// moving, which made the frames uneven with the whole level shown.
+//
+
+void AM_UpdateWalls(void)
+{
+    int all;
+    fixed_t vx, vy;
+    angle_t va;
+    float s, c, sn, ox, oy, cx, cy, qx, qy;
+    float m[6];
+
+    if(!am_bottom || !plr || !plr->mo)
+        return;
+
+    all = (plr->powers[pw_allmap] || amCheating) ? 1 : 0;
+
+    if(!am_wallnum)
+        return;
+
+    // zoom, Computer Map or cheat changed: all walls again
+    if(am_walls_force || am_walls_scale != scale_mtof || am_walls_all != all)
+    {
+        // waits while the free buffer may still be used by the GPU (next frame)
+        if(I_MapWallsBegin(scale_mtof))
+        {
+            AM_DrawWalls();
+            I_MapWallsEnd();
+            am_walls_force = 0;
+            am_newwalls = 0;
+            am_walls_scale = scale_mtof;
+            am_walls_all = all;
+            am_walls_time = leveltime;
         }
     }
+    // Newly seen walls: added every 4 tics (while exploring, new walls are seen in almost
+    // every frame)
+    else if(am_newwalls && (leveltime - am_walls_time >= 4 || leveltime < am_walls_time))
+    {
+        AM_SyncWalls();
+        am_newwalls = 0;
+        am_walls_time = leveltime;
+    }
+
+    // the view: the player at the last tic (30 Hz). The interpolated camera of the 3D view
+    // was smoother, but on the slow screens of the 3DS that looked too fast and blurry.
+    vx = plr->mo->x;
+    vy = plr->mo->y;
+    va = plr->mo->angle;
+
+    // screen = middle + scale * (rotated (p - view)), y downward; pixel centers at +0.5
+    va = ANG90 - va;
+    s = (float)scale_mtof / 65536.0f;
+    c = (float)finecosine[va >> ANGLETOFINESHIFT] / 65536.0f;
+    sn = (float)finesine[va >> ANGLETOFINESHIFT] / 65536.0f;
+    ox = (float)(vx - am_origin_x) / 65536.0f;
+    oy = (float)(vy - am_origin_y) / 65536.0f;
+    cx = (float)f_x + (float)(f_w / 2) + 0.5f;
+    cy = (float)f_y + (float)(f_h / 2) + 0.5f;
+
+    // earthquakes shake the map, along the screen (as before: quakeviewx >> 7, quakeviewy)
+    qx = (float)(quakeviewx >> 7) / 65536.0f;
+    qy = (float)quakeviewy / 65536.0f;
+
+    m[0] = s * c;
+    m[1] = -s * sn;
+    m[2] = cx - s * (c * ox - sn * oy) - s * qx;
+    m[3] = -s * sn;
+    m[4] = -s * c;
+    m[5] = cy + s * (sn * ox + c * oy) + s * qy;
+    I_SetMapView(m);
 }
 
 //
 // AM_DrawTriangle
 //
 
-static void AM_DrawTriangle(fixed_t x, fixed_t y, angle_t angle, int c)
+static void AM_DrawTriangle(fixed_t x, fixed_t y, angle_t angle, int c, int filled)
 {
-    l.a.x = (dcos(angle) << 5) + x;
-    l.a.y = (dsin(angle) << 5) + y;
-    l.b.x = (dcos(angle + 0xA0000000) << 5) + x;
-    l.b.y = (dsin(angle + 0xA0000000) << 5) + y;
-    AM_Rotate(&l.a.x, &l.a.y, ANG90 - plr->mo->angle, plr->mo->x, plr->mo->y);
-    AM_Rotate(&l.b.x, &l.b.y, ANG90 - plr->mo->angle, plr->mo->x, plr->mo->y);
-    AM_DrawLine(&l, c);
-    l.a.x = l.b.x;
-    l.a.y = l.b.y;
-    l.b.x = (dcos(angle + 0x60000000) << 5) + x;
-    l.b.y = (dsin(angle + 0x60000000) << 5) + y;
-    AM_Rotate(&l.b.x, &l.b.y, ANG90 - plr->mo->angle, plr->mo->x, plr->mo->y);
-    AM_DrawLine(&l, c);
-    l.a.x = l.b.x;
-    l.a.y = l.b.y;
-    l.b.x = (dcos(angle) << 5) + x;
-    l.b.y = (dsin(angle) << 5) + y;
-    AM_Rotate(&l.b.x, &l.b.y, ANG90 - plr->mo->angle, plr->mo->x, plr->mo->y);
-    AM_DrawLine(&l, c);
+    // in map units like the walls, the GPU turns them with the walls (see AM_UpdateWalls)
+    I_AddMapThing(x - am_origin_x, y - am_origin_y, finecosine[angle >> ANGLETOFINESHIFT],
+        finesine[angle >> ANGLETOFINESHIFT], filled, c);
 }
 
 //
@@ -447,7 +378,14 @@ static void AM_DrawTriangle(fixed_t x, fixed_t y, angle_t angle, int c)
 static void AM_DrawThings(void)
 {
     mobj_t* m;
-    
+    // Only things on the screen: the GPU would clip the others, but building them cost
+    // more than the old clipping with near zoom. The screen fits in a circle of 200 pixels
+    // around the player (half the diagonal of 320x240), plus the size of a thing.
+    // (in whole map units: differences of fixed point values could overflow)
+    int range = (FixedDiv(200 << FRACBITS, scale_mtof) >> FRACBITS) + 32;
+    int vx = plr->mo->x >> FRACBITS;
+    int vy = plr->mo->y >> FRACBITS;
+
     for(m = mobjhead.next; m != &mobjhead; m = m->next)
     {
         int c;
@@ -455,12 +393,16 @@ static void AM_DrawThings(void)
         if(m->type == MT_PLAYER || m->flags & (MF_NOSECTOR|MF_RENDERLASER))
             continue;
 
+        if(D_abs((m->x >> FRACBITS) - vx) > range || D_abs((m->y >> FRACBITS) - vy) > range)
+            continue;
+
         if(m->flags & (MF_SHOOTABLE|MF_MISSILE))
             c = 2;
         else
             c = 6;
 
-        AM_DrawTriangle(m->x, m->y, m->angle, c);
+        // with the whole level or far zoom a thing is only a few pixels: filled (cheaper)
+        AM_DrawTriangle(m->x, m->y, m->angle, c, am_zoomstep <= 1);
     }
 }
 
@@ -480,7 +422,7 @@ static void AM_DrawPlayer(player_t* player)
     // Color 1 (green), always. The DS version drew color 0 (invisible here) every
     // 4th frame, which made the arrow blink; with the map redrawn once per tic
     // that looked like flickering while moving.
-    AM_DrawTriangle(x, y, angle, 1);
+    AM_DrawTriangle(x, y, angle, 1, 0);
 }
 
 //
@@ -544,6 +486,13 @@ void AM_Start(void)
     AM_ComputeZoomSteps();
     scale_mtof = am_steps[am_zoomstep];
 
+    am_walls_force = 1;
+    I_ClearSubBG();
+
+    // per line: its wall on the map (freed with the level)
+    am_wallnum = Z_Malloc(sizeof(int) * numlines, PU_LEVEL, (void**)&am_wallnum);
+    am_wallcolor = Z_Malloc(numlines, PU_LEVEL, (void**)&am_wallcolor);
+
     scale_ftom = FixedDiv(FRACUNIT, scale_mtof);
     m_w = FTOM(f_w);
     m_h = FTOM(f_h);
@@ -554,7 +503,6 @@ void AM_Start(void)
 //
 
 int am_visible = 1;
-static int am_force = 1;        // redraw at the next opportunity
 
 //
 // AM_Responder
@@ -566,7 +514,7 @@ dboolean AM_Responder(event_t* ev)
     {
         buttons &= ~DKEY_MAPTOGGLE;
         am_visible ^= 1;
-        am_force = 1;
+        am_walls_force = 1;     // the walls were cleared while the map was off
         return true;
     }
 
@@ -613,47 +561,19 @@ void AM_Ticker(void)
 // AM_Drawer
 //
 
-//
-// AM_NeedRedraw
-// The map only changes when position, view angle or zoom change
-// (or occasionally, because of newly discovered walls / items).
-//
-
-dboolean AM_NeedRedraw(void)
-{
-    static fixed_t lx, ly, ls;
-    static angle_t la;
-    static int lt = -1000;
-    dboolean changed;
-
-    if(!am_bottom || !plr || !plr->mo)
-        return false;
-
-    changed = am_force || (lx != plr->mo->x || ly != plr->mo->y || la != plr->mo->angle ||
-               ls != scale_mtof || leveltime < lt || (leveltime - lt) >= 15);
-
-    if(changed)
-    {
-        am_force = 0;
-        lx = plr->mo->x;
-        ly = plr->mo->y;
-        la = plr->mo->angle;
-        ls = scale_mtof;
-        lt = leveltime;
-    }
-
-    return changed;
-}
-
+// The player arrow and the things, every frame after I_RefreshBG (in map units: they are
+// turned with the walls by the GPU, so building them is cheap)
 void AM_Drawer(void)
 {
-    if(!am_bottom || !plr)
+    if(!am_bottom || !plr || !plr->mo)
         return;
 
-    AM_DrawWalls();
+    I_MapMarksBegin();
     AM_DrawPlayer(plr);
 
     if(plr->powers[pw_allmap] || amCheating)
         AM_DrawThings();
+
+    I_MapMarksEnd();
 }
 
