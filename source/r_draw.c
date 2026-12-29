@@ -249,7 +249,9 @@ static void R_DrawSwitch(seg_t* seg, dtexture texture, fixed_t top, fixed_t bott
     int g;
     int b;
 
-    if(texture <= 0)
+    // 1 is BLANK (see the middle texture in R_DrawSeg): fully transparent, but drawn here
+    // as a black square (doors in MAP36 have switch flags with BLANK as plate)
+    if(texture <= 1)
         return;
 
     I_CheckGFX();
