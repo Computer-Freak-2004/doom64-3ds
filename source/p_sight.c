@@ -104,6 +104,10 @@ static dboolean P_SightBlockLinesIterator(int x, int y)
         if(!ld->backsector)
             return false;   // stop checking
 
+        // too many lines: count the target as not visible (writing on overran intercepts[])
+        if((intercept_p - intercepts) >= MAXINTERCEPTS)
+            return false;
+
         // store the line for later intersection testing
         intercept_p->d.line = ld;
         intercept_p++;
@@ -266,6 +270,10 @@ static dboolean P_SightPathTraverse(fixed_t x1, fixed_t y1, fixed_t x2, fixed_t 
 
     for(count = 0; count < 64; count++)
     {
+        // rounding can step past the end block and out of the blockmap (MAP40 Panic)
+        if(mapx < 0 || mapy < 0 || mapx >= bmapwidth || mapy >= bmapheight)
+            break;
+
         if(!P_SightBlockLinesIterator(mapx, mapy))
             return false;   // early out
 
