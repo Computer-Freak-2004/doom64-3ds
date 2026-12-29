@@ -90,7 +90,7 @@ All 2D graphics (HUD, weapon, menus, logos, loading image) are rendered at their
 | Select | Cycle map zoom (whole level / far / medium / near) |
 | Touch screen: drag | Turn |
 | Touch screen: `1`-`8` | Select weapon |
-| Touch screen: `M` | Toggle map |
+| Touch screen: `MAP` | Toggle map |
 | Start | Menu |
 
 ### Settings

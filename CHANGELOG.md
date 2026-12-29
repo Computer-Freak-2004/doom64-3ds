@@ -7,6 +7,7 @@
 - Display
   - Sprites are lit like on the N64 and get brighter in blinking light (example: demon key in level 30)
   - Light, sky and fog colors use 24-bit colors instead of 15-bit (smoother gradients)
+  - The touch button for the map is labeled "MAP" instead of "M"
 - Performance
   - Faster BSP culling, especially with 3D
   - Right eye reuses the draw calls of the left eye

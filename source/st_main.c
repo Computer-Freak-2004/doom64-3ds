@@ -728,7 +728,7 @@ int ST_DrawBigFont(int x, int y, rcolor color, const char* string)
 
 //
 // ST_DrawTouch - touch buttons for the weapon change (bottom screen): a row of
-// small boxes along the lower edge (1 2 3 4 5 6 7 8 M), below the level text. The
+// small boxes along the lower edge (1 2 3 4 5 6 7 8 MAP), below the level text. The
 // boxes are dark and semi-transparent so the white numbers stay readable and the
 // map is still visible; the box of the current weapon is red, the numbers of
 // weapons the player does not have yet are gray.
@@ -803,7 +803,10 @@ void ST_DrawTouch(void)
             ST_DrawMessage(gx, gy, ST_SlotOwned(pl, k) ? ARGB16(31, 31, 31, 31) : ARGB16(31, 12, 12, 12),
                 "%i", k + 1);
         else
-            ST_DrawMessage(gx, gy, ARGB16(31, 31, 31, 31), "M");
+        {
+            // "MAP" (three glyphs) instead of "M": many players did not see that it is a button
+            ST_DrawMessage(gx - 8, gy, ARGB16(31, 31, 31, 31), "MAP");
+        }
     }
 }
 
