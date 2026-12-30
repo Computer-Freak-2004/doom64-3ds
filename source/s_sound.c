@@ -38,6 +38,7 @@ typedef struct
 {
     int handle;
     int starttic;
+    int volume;         // volume it was started with (in the tic starttic)
     fixed_t org_x;
     fixed_t org_y;
 } sfxchannel_t;
@@ -309,10 +310,23 @@ void S_StartSound(mobj_t* origin, int sfx_id)
 
         sfxchan = &sfxchannels[sfx_id];
 
+        // A sound plays once per tic. Started again in the same tic, the louder one is kept:
+        // a teleport plays its sound at the start and at the destination, and the start is
+        // far away from the player, who was already moved.
         if(sfxchan->starttic == gametic)
-            return;
+        {
+            if(volume <= sfxchan->volume)
+                return;
+
+            if(sfxchan->handle >= 0 && sfxchan->handle < 16 && sfxchan_ptr[sfxchan->handle] == sfxchan)
+            {
+                sfxchan_ptr[sfxchan->handle] = NULL;
+                I_SoundKill(sfxchan->handle);
+            }
+        }
 
         sfxchan->starttic = gametic;
+        sfxchan->volume = volume;
         if(origin)
         {
             sfxchan->org_x = origin->x;

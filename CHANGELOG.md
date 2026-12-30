@@ -26,6 +26,7 @@
   - Fixed a crash in Panic (MAP40) when a line special moves things while you cross it
   - Fixed a crash in Panic (MAP40) when monsters look for the player
   - Fixed floors disappearing on real hardware in some places, like in MAP3 and MAP38 (the fog is no longer switched off for the glow, and the batches are drawn from back to front)
+  - The teleport sound was missing or very quiet (the sound at the start of the teleport took the place of the one at the destination)
   - Loading a save of a level that is not in the WAD shows a message instead of an error
   - The intermission after the Lost Levels showed "TITLE" instead of the level name
   - The intermission plays the sound for the next level again, as on the N64
