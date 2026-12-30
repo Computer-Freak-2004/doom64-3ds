@@ -1,15 +1,5 @@
 # TODO list
 
-## 1.1
-- Lost Levels: play through MAP37-MAP39 and check that switches look and work right (MAP34,
-  MAP35, MAP36 and MAP40 are done).
-  `tools/mapcheck.py` found nothing in MAP34-MAP40 the engine does not know (thing types, thing
-  options, line and sector specials), so the fixes of Doom 64 Complete Edition (they were for
-  the N64 engine) are not needed here.
-- Before the release: update the README, new screenshots (also of the Lost Levels and the
-  map on the bottom screen), redesign the banner, raise the version number, build the
-  release (`tools/make_release.sh`).
-
 ## 1.2
 - Missing sector specials (optional): the log shows "Unknown Sector Special" for 13 (level 7), 18
   (level 10) and 207 (level 21); `P_AddSectorSpecial` only knows 1, 2, 3, 8, 9, 11, 17, 202, 204,
@@ -31,6 +21,10 @@
   Needs a pitch in the projection, the BSP culling for the larger view, the sky
   and sprites following the pitch, and the autoaim matching the view. Would fit well with gyro
   aiming. Optional, off by default.
+- Sprites disappear a bit too early behind pillars and edges: they are collected by the
+  subsector of their center, so a sprite whose center is hidden is not drawn even if a part of
+  it would be visible. A fix (adding hidden things after the BSP walk) cost about 1 fps at the
+  start of MAP36 on the Old 3DS.
 - Old 3DS: faster music mixing (`tsf.h`), so the full rate (32 kHz) fits into the 40% of core 1.
 - More rendering speed (optional, 1.1 reached 30 fps with 3D on the Old 3DS also in MAP37):
   - Floors and ceilings: one cached block per texture and light instead of one per subsector

@@ -5,7 +5,9 @@ This port for the 3DS is based on [svkaiser/doom64DS](https://github.com/svkaise
 
 ## Screenshots
 
-![Level 1](/screenshots/lvl1.png) ![Level 13](/screenshots/lvl13.png) ![Level 4 display menu](/screenshots/lvl4_menu.png) ![Level 23 buttons menu](/screenshots/lvl23_menu.png)
+![Level 1](/screenshots/lvl1.png) ![Level 13](/screenshots/lvl13.png) 
+![Level 34](/screenshots/lvl34.png) ![Level 37](/screenshots/lvl37.png) 
+![Level 4 display menu](/screenshots/lvl4_menu.png) ![Level 23 buttons menu](/screenshots/lvl23_menu.png)
 
 ## How this was made
 
@@ -15,14 +17,14 @@ I compile it in WSL and give test results with logs, screenshots and crash dumps
 
 ## Quick Start
 
-1. Download the zip from the latest Release. 
-2. Extract the zip archive on your computer. 
+1. Download the zip from the latest release.
+2. Extract the zip on your computer.
 3. Copy the `/3ds` folder to the root of your SD card.
-4. Optionally copy the doom64.cia file to the `/cias` folder on your SD card.
-5. Go into the `/wadgen` folder and run `WadGen.exe` (on Windows) or `WadGen` (on Linux). You need to give it the *US 1.0 version of the Doom 64 N64 ROM in Z64 format*.
-6. If on Windows: select the ROM in the file picker dialog and press Open.
-7. If on Linux: add the path to the ROM as an argument, like `./WadGen /path/to/rom.z64`
-8. Wait for it to extract. If you get an error, check that you are using the correct ROM file (see the Data section of this README).
+4. Optionally copy the `doom64.cia` file to the `/cias` folder on your SD card.
+5. Go into the `/wadgen` folder and run `WadGen.exe` (on Windows) or `WadGen` (on Linux). You need the *US 1.0 Doom 64 N64 ROM in Z64 format* or the *`DOOM64.WAD` from the folder of the 2020 Nightdive Remaster* (the other remaster files must stay next to it).
+6. On Windows: select the ROM or WAD in the file picker and press Open.
+7. On Linux: give the path to the ROM or WAD as an argument, like `./WadGen /path/to/rom.z64`
+8. Wait until WadGen is done. If you get an error, check that you are using the correct ROM or WAD (see *Data* section).
 9. Copy `DOOM64.WAD` and `DOOMSND.SF2` to your SD card in `sdmc:/3ds/doom64`.
 10. Run the game from the Homebrew Launcher or install the CIA to play it from the HOME Menu. Enjoy!
 
@@ -30,24 +32,38 @@ I compile it in WSL and give test results with logs, screenshots and crash dumps
 
 - New 3DS: constant 60 fps with or without stereoscopic 3D
 - Old 3DS: mostly 60 fps without 3D, 30-60 fps with 3D
+- 3 episodes: The Absolution, Fun Levels and The Lost Levels (The Lost Levels need the 2020 Remaster)
 - Stereoscopic 3D support
 - Gyro aiming
 - Touch controls
-- Music playback using original SoundFont
-- Save Game support
+- Music with the original instruments (SoundFont)
+- Saving and loading (6 slots)
 - Additional settings for Controls (Button Remapping) and Display (FPS Limit, Reduced Flashing)
 - Bottom screen integration with map, weapon selection and stats
 
 ## Data
 
-The game requires two data files generated from your own copy of the *US 1.0 Doom 64 N64 ROM in Z64 format* using the tool included in `wadgen/`. Build instructions can be found in `wadgen/README.md`. The `Content` folder must be located next to the WadGen executable.
+The game needs two data files, which you generate from your own copy of the game.
+You can use either:
+
+ - the US 1.0 Doom 64 N64 ROM in Z64 format
+ - `DOOM64.WAD` 1.1 from the Nightdive 2020 Remaster (Steam, GOG, ...), in the game folder together with `Doom64.kpf` and `DOOMSND.DLS`
+
+The Lost Levels are only included when you use the Remaster.
+
+The tool included in `wadgen/` will generate the data files. Build instructions can be found in `wadgen/README.md`. The `Content` folder must be located next to the WadGen executable.
+
+WadGen writes these files next to the program:
 
 - `DOOM64.WAD`: graphics, levels, sound effects, music tracks
 - `DOOMSND.SF2`: SoundFont with the instruments of the music
 
-WadGen writes both files next to the program. Without `DOOMSND.SF2` the game runs without music. Copy both files to `sdmc:/3ds/doom64/`.
+Without `DOOMSND.SF2` the game runs without music. Copy both files to `sdmc:/3ds/doom64/`.
 
-The required ROM has the following SHA256 checksum: `d3404a7e8ca9d20ba034651932e67aa90c6c475c5f4738f222cd1e3056df935f`.
+SHA256 Checksums:
+
+- N64 ROM: `d3404a7e8ca9d20ba034651932e67aa90c6c475c5f4738f222cd1e3056df935f`
+- Nightdive `DOOM64.WAD` 1.1: `05ec0118cc130036d04bf6e6f7fe4792dfafc2d4bd98de349dd63e2022925365`
 
 No game data from Doom 64 is included in this repository, except the logo and sound effect for the CIA.
 
@@ -83,7 +99,7 @@ All 2D graphics (HUD, weapon, menus, logos, loading image) are rendered at their
 | D-Pad | Forward/back, turn (in *Pad Mode: Turn*: forward/back, strafe) |
 | R / ZR | Fire |
 | A | Use |
-| B | Gyro Aim |
+| B | Gyro Hold (aim with gyro while held) |
 | L / ZL | Run (*Run Mode*: toggle or hold) |
 | X | Next weapon |
 | Y | Previous weapon |
@@ -107,8 +123,8 @@ Fire, use, run, strafe left/right, next/previous weapon, map zoom and the gyro b
 
 - No sound at all: dump the DSP firmware to `sdmc:/3ds/dspfirm.cdc` (Rosalina menu: Misc. options > Dump DSP firmware)
 - No music: put a valid `DOOMSND.SF2` in `sdmc:/3ds/doom64`
-- DOOM64.WAD not found: copy the WAD from wadgen to `sdmc:/3ds/doom64`
-- DOOM64.WAD is corrupted: create it again with wadgen and copy it to `sdmc:/3ds/doom64`
+- `DOOM64.WAD` not found: copy the `DOOM64.WAD` made by WadGen to `sdmc:/3ds/doom64`
+- `DOOM64.WAD` is corrupted: create it again with WadGen and copy it to `sdmc:/3ds/doom64`
 - Game crashed: open an issue with a photo of the exception screen and your log from `sdmc:/3ds/doom64/log.txt`
 
 ## Building (Linux/WSL)

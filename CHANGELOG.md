@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.1 - The Lost Levels and performance improvements
 
 - Menu
   - Added episode select (The Absolution, Fun Levels, The Lost Levels with the remaster WAD)
