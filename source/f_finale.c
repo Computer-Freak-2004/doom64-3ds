@@ -133,6 +133,30 @@ void IN_Stop(void)
 }
 
 //
+// IN_TextX
+//
+// x for a centered line. ST_CenterString centers on 124 and leaves out the
+// 1 pixel gap after each glyph, so long lines were too far right.
+//
+
+static int IN_TextX(const char* s)
+{
+    int glyphs = 0;
+    int i;
+
+    for(i = 0; s[i]; i++)
+    {
+        if(s[i] != ' ')
+            glyphs++;
+    }
+
+    if(glyphs == 0)
+        return 0;
+
+    return ST_CenterString(s) + 4 - (glyphs - 1) / 2;
+}
+
+//
 // IN_Drawer
 //
 
@@ -192,7 +216,7 @@ void IN_Drawer(void)
         else
             alpha = 0xff;
         
-        ST_DrawBigFont(-1, y - fTextOffset, ARGB16((alpha >> 3), 31, 31, 31), fInterString[i]);
+        ST_DrawBigFont(IN_TextX(fInterString[i]), y - fTextOffset, ARGB16((alpha >> 3), 31, 31, 31), fInterString[i]);
         y += 14;
         
         if(i == fInterSlot || !fInterString[i][0])
