@@ -38,6 +38,7 @@
   - Can make `DOOM64.WAD` and `DOOMSND.SF2` from the 2020 remaster (Steam, GOG, ...) instead of the N64 ROM
   - The WAD from the remaster includes the Lost Levels (MAP34-MAP39) and the fun level Panic (MAP40)
   - `DOOMSND.SF2` is about 2 MB smaller: sound effects removed, the game plays them from the WAD
+  - Errors are shown with an error icon, and a missing `Doom64.kpf` or `DOOMSND.DLS` stops WadGen right at the start
 
 ## v1.0.2 - Control enhancements
 

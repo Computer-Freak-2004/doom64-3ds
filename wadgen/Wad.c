@@ -70,7 +70,7 @@ dPalette_t pngpal[256];
 //
 //	Doom64 only uses this on the Sprites and GFX lumps, but uses
 //	a more sophisticated algorithm for everything else, which is
-//	why only the sprites and gfx are gathered from the rom as
+//	why only the sprites and gfx are gathered from the ROM as
 //	I have yet to understand the new compression method used.
 //**************************************************************
 //**************************************************************
@@ -247,7 +247,7 @@ static uint Wad_FindIwadLocation(void)
 //**************************************************************
 //	Wad_CheckIwad
 //
-//	Verify the IWAD's location inside the N64 rom.
+//	Verify the IWAD's location inside the N64 ROM.
 //**************************************************************
 //**************************************************************
 
@@ -264,7 +264,7 @@ void Wad_CheckIwad(void)
 //**************************************************************
 //	Wad_GetIwad
 //
-//	Begins caching the IWAD file from the rom
+//	Begins caching the IWAD file from the ROM
 //**************************************************************
 //**************************************************************
 

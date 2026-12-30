@@ -13,7 +13,7 @@ typedef struct
 extern wgenfile_t wgenfile;
 
 #ifdef _WIN32
-#define FILEDLGTYPE		"Doom64 Rom or remaster WAD (.n64;.z64;.v64;.wad) \0*.n64;*.z64;*.v64;*.wad\0All Files (*.*)\0*.*\0"
+#define FILEDLGTYPE		"Doom64 ROM or remaster WAD (.n64;.z64;.v64;.wad) \0*.n64;*.z64;*.v64;*.wad\0All Files (*.*)\0*.*\0"
 
 bool File_Dialog(wgenfile_t *wgenfile, const char *type, const char *title, HWND hwnd);
 #else

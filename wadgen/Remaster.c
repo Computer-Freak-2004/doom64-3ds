@@ -1042,7 +1042,7 @@ static int Dls_ReadWaves(const riff_t* wvpl, dlswave_t* waves)
             continue;
 
         if(count == DLS_MAXWAVES)
-            WGen_Complain("Remaster: DOOMSND.DLS has too many samples");
+            WGen_Complain("DOOMSND.DLS of the remaster could not be read\n(it has too many samples)");
 
         w = &waves[count++];
         memset(w, 0, sizeof(*w));
@@ -1058,7 +1058,7 @@ static int Dls_ReadWaves(const riff_t* wvpl, dlswave_t* waves)
                 if(sub.len < 16 || Get16(sub.body) != 1 || Get16(sub.body + 2) != 1 ||
                     Get32(sub.body + 4) != 22050 || Get16(sub.body + 14) != 16)
                 {
-                    WGen_Complain("Remaster: sample %d of DOOMSND.DLS is not 16 bit mono 22050 Hz", count - 1);
+                    WGen_Complain("DOOMSND.DLS of the remaster could not be read\n(sample %d is not 16 bit mono 22050 Hz)", count - 1);
                 }
             }
             else if(Riff_Is(&sub, "data"))
@@ -1071,7 +1071,7 @@ static int Dls_ReadWaves(const riff_t* wvpl, dlswave_t* waves)
         }
 
         if(!w->pcm)
-            WGen_Complain("Remaster: sample %d of DOOMSND.DLS has no data", count - 1);
+            WGen_Complain("DOOMSND.DLS of the remaster could not be read\n(sample %d has no data)", count - 1);
     }
 
     return count;
@@ -1223,13 +1223,10 @@ static void R_AddSounds(const char* dlsfile)
     int numwaves;
     int i;
 
-    if(!File_Poke(dlsfile))
-        WGen_Complain("Remaster: %s not found", dlsfile);
-
     size = File_Read(dlsfile, &dls);
 
     if(size < 12 || memcmp(dls, "RIFF", 4) || memcmp(dls + 8, "DLS ", 4))
-        WGen_Complain("Remaster: %s is not a DLS file", dlsfile);
+        WGen_Complain("DOOMSND.DLS of the remaster could not be read\n(it is not a DLS file)");
 
     memset(&lins, 0, sizeof(lins));
     memset(&wvpl, 0, sizeof(wvpl));
@@ -1252,7 +1249,7 @@ static void R_AddSounds(const char* dlsfile)
     }
 
     if(!lins.body || !wvpl.body)
-        WGen_Complain("Remaster: %s has no instruments or samples", dlsfile);
+        WGen_Complain("DOOMSND.DLS of the remaster could not be read\n(it has no instruments or samples)");
 
     waves = (dlswave_t*)Mem_Alloc(sizeof(dlswave_t) * DLS_MAXWAVES);
     numwaves = Dls_ReadWaves(&wvpl, waves);

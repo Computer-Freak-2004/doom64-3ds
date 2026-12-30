@@ -49,7 +49,7 @@ static const romLumpSpecial_t GfxNames[] =
 //**************************************************************
 //	Gfx_CreateRomLump
 //
-//	Creates a gfx lump from the N64 rom. Width and height are padded
+//	Creates a gfx lump from the N64 ROM. Width and height are padded
 //**************************************************************
 //**************************************************************
 

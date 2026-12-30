@@ -21,7 +21,7 @@
 // $Revision: 1100 $
 // $Date: 2012-04-08 14:17:31 -0500 (Sun, 08 Apr 2012) $
 //
-// DESCRIPTION: Rom handling stuff
+// DESCRIPTION: ROM handling stuff
 //
 //-----------------------------------------------------------------------------
 #ifdef RCSID
@@ -52,12 +52,12 @@ void Rom_Open(void)
     
     RomFile.length = File_Read(wgenfile.filePath, &RomFile.data);
     if(RomFile.length <= 0)
-        WGen_Complain("Rom_Open: Rom file length <= 0");
+        WGen_Complain("Rom_Open: ROM file length <= 0");
     
     id = Rom_Verify();
     
     if(!id)
-        WGen_Complain("VGen_RomOpen: Not a valid n64 rom..");
+        WGen_Complain("VGen_RomOpen: Not a valid N64 ROM..");
     
     Rom_SwapBigEndian(id);
 
@@ -158,7 +158,7 @@ void Rom_VerifyChecksum(void)
             return;
     }
 
-    WGen_Complain("Rom checksum verification failed. Rom is either broken or corrupted");
+    WGen_Complain("ROM checksum verification failed. ROM is either broken or corrupted");
 }
 
 //**************************************************************
@@ -196,8 +196,8 @@ void Rom_SwapBigEndian(int swaptype)
 //**************************************************************
 //	Rom_Verify
 //
-//	Checks the beginning of a rom to verify if its a valid N64
-//	rom and that its a Doom64 rom.
+//	Checks the beginning of a ROM to verify if its a valid N64
+//	ROM and that its a Doom64 ROM.
 //**************************************************************
 //**************************************************************
 

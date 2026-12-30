@@ -30,7 +30,7 @@ if(WIN32)
 	target_include_directories(WadGen PRIVATE msvc6)
 	target_link_libraries(WadGen comctl32 comdlg32)
 else()
-	# other systems: command line, WadGen <rom>
+	# other systems: command line, WadGen <ROM>
 	add_executable(WadGen ${WADGEN_SOURCES})
 	target_link_libraries(WadGen m)
 endif()

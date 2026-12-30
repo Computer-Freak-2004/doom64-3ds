@@ -58,7 +58,7 @@ typedef struct
 
 typedef struct
 {
-    uint            start;          // start of rom offset
+    uint            start;          // start of ROM offset
     uint            size;           // size of sfx
     uint            wavsize;        // suppose to be pad1 but used as temp size for wavdata
     uint            pitch;          // correction pitch
@@ -81,7 +81,7 @@ typedef struct
 {
     uint            loopstart;
     uint            loopend;
-    uint            data[10];       // its nothing but pure initialized garbage in rom but changed/set in game
+    uint            data[10];       // its nothing but pure initialized garbage in ROM but changed/set in game
 } looptable_t;
 
 extern looptable_t* looptable;

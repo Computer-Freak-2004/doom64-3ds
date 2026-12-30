@@ -216,53 +216,75 @@ static void WGen_AddRemasterMaps(void)
 
 //**************************************************************
 //**************************************************************
+//	WGen_ReadLostLevelsText
+//
+//	With the Lost Levels, the text at their end (cluster 7) comes
+//	from the English texts of the remaster (localization/loc_english.txt
+//	in Doom64.kpf next to its DOOM64.WAD), so it does not have to be
+//	part of this project. It is read at the start, so that a missing
+//	or damaged KPF stops WadGen before any work is done.
+//**************************************************************
+//**************************************************************
+
+static byte* lostlevelstext = NULL;     // loc_english.txt of the remaster, NULL without the Lost Levels
+
+static void WGen_ReadLostLevelsText(const char* dir)
+{
+    static const char* const kpfnames[] = { "Doom64.kpf", "DOOM64.KPF", "doom64.kpf", "DOOM64.kpf" };
+    path file;
+    int size = 0;
+    int i;
+
+    for(i = 0; i < 4; i++)
+    {
+        sprintf(file, "%s" PATH_SEP "%s", dir, kpfnames[i]);
+
+        if(File_Poke(file))
+            break;
+    }
+
+    if(i == 4)
+        WGen_Complain("Doom64.kpf of the remaster not found in\n%s", dir);
+
+    lostlevelstext = Kpf_ReadFile(file, "localization/loc_english.txt", &size);
+
+    if(!lostlevelstext)
+        WGen_Complain("Doom64.kpf of the remaster could not be read\n(localization/loc_english.txt is missing or damaged)");
+
+    if(!strstr((char*)lostlevelstext, "cluster_text_7"))
+        WGen_Complain("Doom64.kpf of the remaster has no text for the end of the Lost Levels\n(cluster_text_7 is missing in localization/loc_english.txt)");
+}
+
+//**************************************************************
+//**************************************************************
 //	WGen_AddMapInfo
 //
 //	MAPINFO.TXT of the Content folder. With the Lost Levels, the
-//	text at their end (cluster 7) is added from the English texts
-//	of the remaster (localization/loc_english.txt in its KPF file),
-//	so it does not have to be part of this project. The text there is
-//	one line "cluster_text_7 = "...\n..."", our MAPINFO wants one
-//	quoted string per line.
+//	text at their end (cluster 7) is added from the remaster (see
+//	WGen_ReadLostLevelsText). The text there is one line
+//	"cluster_text_7 = "...\n..."", our MAPINFO wants one quoted
+//	string per line.
 //**************************************************************
 //**************************************************************
 
 static void WGen_AddMapInfo(void)
 {
-    static const char* const kpfnames[] = { "Doom64.kpf", "DOOM64.KPF", "doom64.kpf", "DOOM64.kpf" };
     path file;
     cache mapinfo = NULL;
-    byte* loc = NULL;
     char* out;
     char* text;
     int size;
-    int locsize = 0;
     int pos;
-    int i;
 
     sprintf(file, "%s" PATH_SEP "Content" PATH_SEP "MAPINFO.TXT", wgenfile.basePath);
     size = File_Read(file, &mapinfo);
 
-    if(remastermaps > 0)
-    {
-        for(i = 0; i < 4 && !loc; i++)
-        {
-            sprintf(file, "%s" PATH_SEP "%s", remasterdir, kpfnames[i]);
-
-            if(File_Poke(file))
-                loc = Kpf_ReadFile(file, "localization/loc_english.txt", &locsize);
-        }
-
-        if(!loc)
-            WGen_LogLine("No text for the end of the Lost Levels (Doom64.kpf not found or not readable)");
-    }
-
     // room for the text twice (quotes and commas per line) and the cluster block
-    out = (char*)Mem_Alloc(size + locsize * 2 + 512);
+    out = (char*)Mem_Alloc(size + (lostlevelstext ? (int)strlen((char*)lostlevelstext) * 2 : 0) + 512);
     memcpy(out, mapinfo, size);
     pos = size;
 
-    text = loc ? strstr((char*)loc, "cluster_text_7") : NULL;
+    text = (remastermaps > 0 && lostlevelstext) ? strstr((char*)lostlevelstext, "cluster_text_7") : NULL;
 
     if(text)
         text = strchr(text, '"');
@@ -298,23 +320,21 @@ static void WGen_AddMapInfo(void)
         sprintf(file, "Lost Levels: text for the end added (%i lines)", lines);
         WGen_LogLine(file);
     }
-    else if(loc)
-        WGen_LogLine("No text for the end of the Lost Levels (cluster_text_7 not in loc_english.txt)");
 
     Wad_AddOutputLump("MAPINFO", pos, (byte*)out);
 
     Mem_Free((void**)&out);
     Mem_Free((void**)&mapinfo);
 
-    if(loc)
-        Mem_Free((void**)&loc);
+    if(lostlevelstext)
+        Mem_Free((void**)&lostlevelstext);
 }
 
 //**************************************************************
 //**************************************************************
 //	WGen_Process
 //
-//	The heart of the application. Opens the N64 rom and begins
+//	The heart of the application. Opens the N64 ROM and begins
 //	extracting all the sprite and gfx data from it and begins
 //	converting them into the ex format (Doom64 PC).
 //
@@ -356,6 +376,7 @@ void WGen_Process(void)
 {
     int i = 0;
     char name[9];
+    path file;
 
     if(WGen_IsRemasterWad())
     {
@@ -365,6 +386,15 @@ void WGen_Process(void)
 
     WGen_LogLine("Input: US Doom 64 N64 ROM");
     WGen_SetTitle("Creating game files from N64 ROM");
+
+    // with the Lost Levels (remaster/DOOM64.WAD, see WGen_AddRemasterMaps) the KPF must be there too
+    sprintf(file, "%s" PATH_SEP "remaster" PATH_SEP "DOOM64.WAD", wgenfile.basePath);
+
+    if(File_Poke(file))
+    {
+        sprintf(file, "%s" PATH_SEP "remaster", wgenfile.basePath);
+        WGen_ReadLostLevelsText(file);
+    }
 
     Rom_Open();
     
@@ -517,6 +547,7 @@ void WGen_Process(void)
 static void WGen_ProcessRemaster(void)
 {
     path outFile;
+    path dlsFile;
     char* sep;
 
     strcpy(remasterdir, wgenfile.filePath);
@@ -532,6 +563,14 @@ static void WGen_ProcessRemaster(void)
 
     if(!strcmp(outFile, wgenfile.filePath))
         WGen_Complain("The remaster's DOOM64.WAD must not be in the folder of WadGen (the result is written there)");
+
+    // the files next to the remaster's WAD, checked before any work is done
+    sprintf(dlsFile, "%s" PATH_SEP "DOOMSND.DLS", remasterdir);
+
+    if(!File_Poke(dlsFile))
+        WGen_Complain("DOOMSND.DLS of the remaster not found in\n%s", remasterdir);
+
+    WGen_ReadLostLevelsText(remasterdir);
 
     WGen_LogLine("Input: DOOM64.WAD of the 2020 remaster");
     WGen_SetTitle("Creating game files from Remaster files");
@@ -584,7 +623,7 @@ static void WGen_Finish(void)
     DestroyWindow(hwndWait);
     hwndWait = NULL;
 #endif
-    WGen_Printf("Successfully created:\n%s" PATH_SEP "DOOM64.WAD\n%s" PATH_SEP "DOOMSND.SF2\n(log: %s" PATH_SEP "WadGen.log)", wgenfile.outPath, wgenfile.outPath, wgenfile.outPath);
+    WGen_Printf("Successfully created:\n%s" PATH_SEP "DOOM64.WAD\n%s" PATH_SEP "DOOMSND.SF2\n\nLog: %s" PATH_SEP "WadGen.log", wgenfile.outPath, wgenfile.outPath, wgenfile.outPath);
 
 #ifdef _DEBUG
     {
@@ -666,7 +705,7 @@ int __stdcall WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
     
     InitCommonControls();
     
-    // Start looking for the rom..
+    // Start looking for the ROM..
     if(File_Dialog(&wgenfile, FILEDLGTYPE, "Select the Doom64 ROM or the DOOM64.WAD of the remaster game directory...", hwnd))
     {
         hwndWait = CreateDialog(hAppInst, MAKEINTRESOURCE(IDD_DIALOG2), NULL, (DLGPROC)LoadingDlgProc);
@@ -741,6 +780,22 @@ void WGen_Log(const char* s, ...)
     WGen_LogLine(msg);
 }
 
+// Writes msg to the log and shows it (on Windows in a message box, as an error or as info)
+static void WGen_Show(const char* msg, int error)
+{
+    WGen_LogLine(msg);
+
+#ifdef _WIN32
+    if(error)
+        MessageBox(NULL, msg, "Error", MB_OK | MB_ICONERROR);
+    else
+        MessageBox(NULL, msg, "Info", MB_OK | MB_ICONINFORMATION);
+#else
+    (void)error;
+    printf("\r%-70s\r%s\n", "", msg);     // replaces the progress line
+#endif
+}
+
 void WGen_Printf(char* s, ...)
 {
     char msg[1024];
@@ -750,13 +805,7 @@ void WGen_Printf(char* s, ...)
     vsprintf(msg,s,v);
     va_end(v);
 
-    WGen_LogLine(msg);
-    
-#ifdef _WIN32
-    MessageBox(NULL ,msg, "Info", MB_OK | MB_ICONINFORMATION);
-#else
-    printf("\r%-70s\r%s\n", "", msg);     // replaces the progress line
-#endif
+    WGen_Show(msg, 0);
 }
 
 //**************************************************************
@@ -769,6 +818,7 @@ void WGen_Complain(char *fmt, ...)
 {
     va_list	va;
     char	buff[1024];
+    char	msg[1024 + MAX_PATH + 32];     // buff, the folder of the log and the text around them
     
 #ifdef _WIN32
     if(hwndWait) EndDialog(hwndWait, FALSE);
@@ -778,9 +828,11 @@ void WGen_Complain(char *fmt, ...)
     vsprintf(buff, fmt, va);
     va_end(va);
     if(wgenfile.outPath[0])
-        WGen_Printf("ERROR: %s\n(log: %s" PATH_SEP "WadGen.log)", buff, wgenfile.outPath);
+        sprintf(msg, "ERROR: %s\n\nLog: %s" PATH_SEP "WadGen.log", buff, wgenfile.outPath);
     else
-        WGen_Printf("ERROR: %s", buff);
+        sprintf(msg, "ERROR: %s", buff);
+
+    WGen_Show(msg, 1);
 
     exit(1);
 }
