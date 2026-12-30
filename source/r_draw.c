@@ -1584,25 +1584,28 @@ static gxtex_t* R_ImageTexture(int lump, int mode)
 //
 
 #define SKY_SCALE       1.25f
+#define SKY_MARGIN      32.0f   // pixels beyond each side of the screen (3D shift)
 
 static void R_DrawSkyStrip(gxtex_t* tex, float texw, float texh, float top, float bottom,
                            rcolor topcolor, rcolor bottomcolor)
 {
-    float x = 0.0f;
-    float u = (float)(-(int)((viewangle >> 22) & 0xff)) - 32.0f;   // texel at the left edge
+    // starts SKY_MARGIN pixels left of the screen and ends as far right of it: in 3D the
+    // sky is shifted to the side for each eye (see GX_Begin2DSky)
+    float x = -SKY_MARGIN;
+    float u = (float)(-(int)((viewangle >> 22) & 0xff)) - 32.0f - (SKY_MARGIN / SKY_SCALE);   // texel at x
 
-    GX_Begin2DTopLeft();
+    GX_Begin2DSky();
     GX_PolyFormat(POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_NONE | POLY_MODULATION);
     GX_Texture(tex, GXT_CLAMP_S | GXT_CLAMP_T);
 
-    while(x < 400.0f)
+    while(x < 400.0f + SKY_MARGIN)
     {
         float piece_u = u - texw * floorf(u / texw);    // 0..texw
         float piece_texels = texw - piece_u;
         float piece_x;
 
-        if(piece_texels > (400.0f - x) / SKY_SCALE)
-            piece_texels = (400.0f - x) / SKY_SCALE;
+        if(piece_texels > (400.0f + SKY_MARGIN - x) / SKY_SCALE)
+            piece_texels = (400.0f + SKY_MARGIN - x) / SKY_SCALE;
 
         piece_x = piece_texels * SKY_SCALE;
 

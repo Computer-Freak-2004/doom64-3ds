@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Bugfixes
+  - The sky is drawn behind the walls in 3D (it looked like it was in front of them)
+
 ## v1.1 - The Lost Levels and performance improvements
 
 - Menu

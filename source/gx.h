@@ -121,6 +121,7 @@ int         GX_CaptureTop(uint32* rgb);
 
 // 2D passes. Later calls are drawn over earlier ones.
 void        GX_Begin2DTopLeft(void);    // top: 1:1, origin at the top left of the screen edge
+void        GX_Begin2DSky(void);        // top: like GX_Begin2DTopLeft, but behind the walls in 3D
 void        GX_Begin2DCenter(void);     // top: 256x192 unscaled, centered
 void        GX_Begin2DHud(void);        // top: 256x192 unscaled, bottom center
 void        GX_BeginBottom(void);       // bottom screen: native 320x240

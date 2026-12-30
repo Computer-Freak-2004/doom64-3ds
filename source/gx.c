@@ -78,7 +78,7 @@ typedef struct
 {
     u8          target;         // 0 = top, 1 = bottom
     u8          kind;           // PASS_3D, PASS_2D or PASS_SKYPLANE
-    u8          hud;            // 2D layout: 0 = scaled, 1 = HUD, 2 = top left, 3 = centered (see Begin2DPass)
+    u8          hud;            // 2D layout: 0 = scaled, 1 = HUD, 2 = top left, 3 = centered, 4 = sky (see Begin2DPass)
     C3D_Mtx     mtx;
     C3D_Mtx     view;           // 3D pass: view matrix and field of view (for the second eye)
     float       fovy;
@@ -97,6 +97,7 @@ int     gx_prev_verts = 0;
 int     gx_prev_batches = 0;
 unsigned long long gx_tk[4];     // ticks: flush, FrameBegin (wait time), draw commands, FrameEnd
 
+static float stereo_fovy = 45.0f;   // field of view of the last 3D pass (sky in 3D, see InfinityParallax)
 static C3D_RenderTarget*    tgt_top = NULL;
 static C3D_RenderTarget*    tgt_top_r = NULL;       // right eye, only created when 3D is switched on
 static C3D_RenderTarget*    tgt_bot = NULL;
@@ -520,6 +521,7 @@ void GX_Begin3D(fixed_t x, fixed_t y, fixed_t z, unsigned yaw, unsigned pitch)
 
     pass->view = view;
     pass->fovy = fov_y;
+    stereo_fovy = fov_y;
 }
 
 // Cloud plane: perspective without camera (coordinates in GL space, 1 unit = 1024)
@@ -573,8 +575,9 @@ static void Begin2DPass(int target, int hud)
         // hud 1: HUD/weapon 1:1 pixels (256x192), bottom center of the 400x240 screen
         // hud 2: messages 1:1, top left at the screen edge
         // hud 3: menus 1:1, centered (256x192 in 400x240)
-        pass->ox = (hud == 2) ? 0.0f : (float)((GX_TOP_W - 256) / 2);
-        pass->oy = (hud == 2) ? 0.0f : (hud == 3) ? (float)((GX_TOP_H - 192) / 2) : (float)(GX_TOP_H - 192);
+        // hud 4: sky 1:1, top left like hud 2, but with the parallax of infinity in 3D (see SetPassMatrix)
+        pass->ox = (hud == 2 || hud == 4) ? 0.0f : (float)((GX_TOP_W - 256) / 2);
+        pass->oy = (hud == 2 || hud == 4) ? 0.0f : (hud == 3) ? (float)((GX_TOP_H - 192) / 2) : (float)(GX_TOP_H - 192);
         pass->w = (float)GX_TOP_W;
         pass->sc = 1.0f;
         pass->h = (float)GX_TOP_H;
@@ -605,6 +608,11 @@ void GX_Begin2DCenter(void)
 void GX_Begin2DTopLeft(void)
 {
     Begin2DPass(0, 2);
+}
+
+void GX_Begin2DSky(void)
+{
+    Begin2DPass(0, 4);
 }
 
 void GX_BeginBottom(void)
@@ -1638,9 +1646,10 @@ static void GXDiag(const char* text)
     }
 }
 
-// Stereoscopic 3D: eye = -1 (left), +1 (right), 0 = normal. Only the 3D scene gets a
-// parallax (shifted camera, zero parallax at GX_STEREO_SCREEN); the HUD, the menu and the
-// sky stay at screen depth.
+// Stereoscopic 3D: eye = -1 (left), +1 (right), 0 = normal. The 3D scene gets a parallax
+// (shifted camera, zero parallax at GX_STEREO_SCREEN). The sky (sky picture, fire, clouds)
+// is shifted as a whole by the parallax of a point at infinity, so it lies behind all walls;
+// the HUD and the menu stay at screen depth.
 #define GX_STEREO_IOD_MAP       1.7f                // eye distance at full slider (map units)
 #define GX_STEREO_SCREEN_MAP    28.0f               // distance with zero parallax (map units)
 #define GX_STEREO_IOD           (GX_STEREO_IOD_MAP / 1024.0f)
@@ -1663,6 +1672,23 @@ typedef struct
 static gxdraw_t     drawlist[GX_MAX_RECORDS];
 static int          ndraws;
 
+// Where a point straight ahead at infinity lands for this eye (normalized device coordinates;
+// without 3D it is the middle, 0,0). The clip position of the direction (0,0,-1,0) is minus
+// the z column of the projection.
+static void InfinityParallax(int eye, float* dx, float* dy)
+{
+    C3D_Mtx proj;
+    float w;
+
+    Mtx_PerspStereoTilt(&proj, C3D_AngleFromDegrees(stereo_fovy),
+        (float)GX_TOP_W / (float)GX_TOP_H, GX_NEAR, GX_FAR,
+        (float)eye * stereo_slider * GX_STEREO_IOD, GX_STEREO_SCREEN, false);
+
+    w = -proj.r[3].z;
+    *dx = -proj.r[0].z / w;
+    *dy = -proj.r[1].z / w;
+}
+
 static void SetPassMatrix(const gxpass_t* p, int eye)
 {
     if(eye != 0 && p->kind == PASS_3D)
@@ -1674,6 +1700,25 @@ static void SetPassMatrix(const gxpass_t* p, int eye)
             (float)eye * stereo_slider * GX_STEREO_IOD, GX_STEREO_SCREEN, false);
         Mtx_Multiply(&eyemtx, &proj, &p->view);
         C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &eyemtx);
+    }
+    else if(eye != 0 && (p->kind == PASS_SKYPLANE || (p->kind == PASS_2D && p->hud == 4)))
+    {
+        // the sky: shifted by dx, dy in device coordinates (x + dx * w, so that it also
+        // works for the perspective of the cloud plane)
+        C3D_Mtx skymtx = p->mtx;
+        float dx, dy;
+
+        InfinityParallax(eye, &dx, &dy);
+
+        skymtx.r[0].x += dx * skymtx.r[3].x;
+        skymtx.r[0].y += dx * skymtx.r[3].y;
+        skymtx.r[0].z += dx * skymtx.r[3].z;
+        skymtx.r[0].w += dx * skymtx.r[3].w;
+        skymtx.r[1].x += dy * skymtx.r[3].x;
+        skymtx.r[1].y += dy * skymtx.r[3].y;
+        skymtx.r[1].z += dy * skymtx.r[3].z;
+        skymtx.r[1].w += dy * skymtx.r[3].w;
+        C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &skymtx);
     }
     else
         C3D_FVUnifMtx4x4(GPU_VERTEX_SHADER, uloc_proj, &p->mtx);
