@@ -1163,6 +1163,7 @@ static int      st_blend = -1;
 static int      st_cull = -1;
 static int      st_depth = -1;
 static int      st_fog = -1;
+static int      st_fogcolor = -1;  // fog color that is set (valid while the fog is on)
 static int      st_light = -1;
 static int      st_stage2 = -1;     // second texture combiner stage: 0 = passes the result on, 1 = lit sprites
 
@@ -1340,18 +1341,24 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
             st_depth = key;
         }
 
-        key = (fog_on && (rf & POLY_FOG)) ? 1 : 0;
+        //
+        // The fog stays on in the whole 3D scene. Switched off and on again for the batches
+        // without fog (the glow), whole floor areas went missing on the real hardware (MAP3,
+        // MAP38). The glow (added, without fog) gets a black fog instead: black
+        // adds nothing, so the glow fades into the fog like the surface below it.
+        //
+        key = fog_on ? 1 : 0;
 
         if(st_fog != key)
         {
             if(key)
             {
                 C3D_FogGasMode(GPU_FOG, GPU_PLAIN_DENSITY, false);
-                C3D_FogColor(fog_color);
+                st_fogcolor = -1;
 
-                // The table stays on the GPU when the fog is switched off and on again.
-                // Binding it marks it for sending again (128 words), and the fog
-                // can change many times per frame between the sorted batches.
+                // The table stays on the GPU when the fog is switched off and on again
+                // (between the passes). Binding it marks it for sending again (128 words),
+                // so it is only bound once per frame.
                 if(!fog_lut_sent)
                 {
                     C3D_FogLutBind(&fog_lut);
@@ -1364,6 +1371,17 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
             }
 
             st_fog = key;
+        }
+
+        if(key)
+        {
+            int color = (int)((!(rf & POLY_FOG) && (rf & POLY_ADDITIVE)) ? 0 : fog_color);
+
+            if(st_fogcolor != color)
+            {
+                C3D_FogColor((u32)color);
+                st_fogcolor = color;
+            }
         }
     }
     else
@@ -1495,18 +1513,19 @@ static void SortRuns(int n)
         {
             //
             // The scene is recorded from the back to the front. The groups of equal state are
-            // drawn in the order of their latest batch, the nearest group first, and inside a
-            // group the latest batch first. The order does not depend on the texture pointer
-            // (it changes with every load). Going through the run from the back gives exactly
-            // this order: a group starts when its latest batch is met, and its batches come
-            // in falling order, so no sort is needed.
+            // drawn in the order of their first batch, the farthest group first, and inside a
+            // group in the recorded order. The order does not depend on the texture pointer
+            // (it changes with every load). Going through the run from the front gives exactly
+            // this order: a group starts when its first batch is met, and its batches come in
+            // rising order, so no sort is needed. The nearest group first (the other way round)
+            // made floors near the camera go missing on the real hardware (MAP3, MAP38).
             //
             int ngroups = 0;
             int g, pos;
 
             stamp++;
 
-            for(k = j - 1; k >= i; k--)
+            for(k = i; k < j; k++)
             {
                 int ri = order[k];
                 u32 h = GroupSlot(rec_key[ri]);

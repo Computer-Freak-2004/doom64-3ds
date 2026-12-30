@@ -52,19 +52,38 @@ static int      linear_total_kb = 0;        // size of the linear memory, taken 
 // Log (log.txt next to the WAD) - very helpful for debugging
 // ----------------------------------------------------------------------
 
+// The music thread logs too: a line is written in one piece under a lock, otherwise its
+// text could land between the text and the line break of the main thread.
+static LightLock log_lock;
+
 void I_Log(const char* s, ...)
 {
     va_list v;
+    char line[512];
+    int n;
 
     if(!logfile)
         return;
 
     va_start(v, s);
-    vfprintf(logfile, s, v);
+    n = vsnprintf(line, sizeof(line) - 1, s, v);
     va_end(v);
 
-    fputc('\n', logfile);
+    if(n < 0)
+        n = 0;
+    else if(n > (int)sizeof(line) - 2)
+        n = (int)sizeof(line) - 2;
+
+    // one line per call: the newline is added unless the text already ends with one
+    if(n == 0 || line[n - 1] != '\n')
+        line[n++] = '\n';
+
+    line[n] = 0;
+
+    LightLock_Lock(&log_lock);
+    fputs(line, logfile);
     fflush(logfile);
+    LightLock_Unlock(&log_lock);
 }
 
 // ----------------------------------------------------------------------
@@ -271,6 +290,7 @@ void I_Init(void)
     mkdir("sdmc:/3ds", 0777);
     mkdir(DATA_DIR, 0777);
 
+    LightLock_Init(&log_lock);
     logfile = fopen(DATA_DIR "/log.txt", "w");
     I_Log("Doom 64 3DS v%s - start", PORT_VERSION);
     LogDevice();

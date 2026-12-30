@@ -25,11 +25,13 @@
 - Bugfixes
   - Fixed a crash in Panic (MAP40) when a line special moves things while you cross it
   - Fixed a crash in Panic (MAP40) when monsters look for the player
+  - Fixed floors disappearing on real hardware in some places, like in MAP3 and MAP38 (the fog is no longer switched off for the glow, and the batches are drawn from back to front)
   - Loading a save of a level that is not in the WAD shows a message instead of an error
   - The intermission after the Lost Levels showed "TITLE" instead of the level name
   - The intermission plays the sound for the next level again, as on the N64
   - Fixed black squares on doors (MAP36)
   - Bottom screen: Fixed tearing with VSync off
+  - Log lines from the music thread no longer run into other lines
 - WadGen
   - Can make `DOOM64.WAD` and `DOOMSND.SF2` from the 2020 remaster (Steam, GOG, ...) instead of the N64 ROM
   - The WAD from the remaster includes the Lost Levels (MAP34-MAP39) and the fun level Panic (MAP40)

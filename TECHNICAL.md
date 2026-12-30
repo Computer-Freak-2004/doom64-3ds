@@ -105,6 +105,7 @@
   - Freed when a new level starts
 - Fewer draw calls, faster batch sorting and merging:
   - Opaque batches are sorted by texture, in one pass per frame (no qsort)
+  - The groups are drawn from back to front, the farthest group first (see Real hardware)
   - Batches with the same texture and state are merged into one draw call through an index
     list (the vertices are not copied)
 - Faster wall, floor and texture setup:
@@ -117,6 +118,27 @@
   - No clipping on the CPU: the GPU clips the triangles itself (no artifacts seen on real hardware)
 - Text:
   - Small text is drawn from one font texture in one batch
+
+## Real hardware
+
+Some errors only show on the real 3DS, not in Azahar (it does not copy the GPU exactly).
+Changes to the drawing must be tested on the console.
+
+- Floors near the camera went missing, you could see what is below them (e.g. MAP3, MAP38). Two causes, both had to be changed:
+  - Fog:
+    - Before: switched off and on within the 3D scene for the glow
+    - Now: stays on in the whole 3D scene
+    - The glow gets a black fog instead (black adds nothing -> the glow fades into the fog like
+      the surface below it)
+  - Order of the opaque batches:
+    - Before: nearest group first
+    - Now: farthest group first (the scene is recorded from back to front)
+    - Still merged by texture -> same number of draw calls
+  - Reason in the GPU: unknown
+  - Also gone without fog or without sorting, but that changes the look or costs about 20% fps
+- Sprites are drawn after walls and floors: sorted among the walls, distant sprites flickered
+- The glow lies 1/16 map unit in front of the surface; closer, it went missing or showed errors
+- The glow is collected and drawn at the end; drawn in between, walls went missing
 
 ## CIA
 

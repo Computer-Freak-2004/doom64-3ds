@@ -1396,8 +1396,7 @@ void R_DrawScene(void)
             R_DrawSprite(mobj);
     }
 
-    // The glow is drawn after the sprites. Drawn before them, whole floor areas went missing
-    // on the real hardware (with fog and sorted batches); the reason is not known.
+    // the glow is drawn after the sprites
     R_FlushGlow();
 }
 
