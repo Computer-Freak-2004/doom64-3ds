@@ -3,7 +3,7 @@
 ## Structure
 
 - `source/gx.c`, `gx_tex.c`, `shaders/gx.v.pica`: immediate-mode layer on citro3d:
-  - Collects vertices, bundles them by state, draws transparent geometry after opaque geometry, fog via LUT.
+  - Collects vertices, bundles them by state, draws transparent geometry after opaque geometry, fog via a texture (see Real hardware).
   - Textures from the DS palettes are expanded to RGBA5551 and kept in an LRU cache.
 - `source/n3ds.c`, `n3ds_snd.c`, `n3ds_mus.c`: startup, SD access, input, timing, map sub-screen, sound (ndsp), music (TinySoundFont).
 - `source/g_save.c`: save games (state is written to the file and re-created on loading)
@@ -105,7 +105,6 @@
   - Freed when a new level starts
 - Fewer draw calls, faster batch sorting and merging:
   - Opaque batches are sorted by texture, in one pass per frame (no qsort)
-  - The groups are drawn from back to front, the farthest group first (see Real hardware)
   - Batches with the same texture and state are merged into one draw call through an index
     list (the vertices are not copied)
 - Faster wall, floor and texture setup:
@@ -124,18 +123,20 @@
 Some errors only show on the real 3DS, not in Azahar (it does not copy the GPU exactly).
 Changes to the drawing must be tested on the console.
 
-- Floors near the camera went missing, you could see what is below them (e.g. MAP3, MAP38). Two causes, both had to be changed:
-  - Fog:
-    - Before: switched off and on within the 3D scene for the glow
-    - Now: stays on in the whole 3D scene
-    - The glow gets a black fog instead (black adds nothing -> the glow fades into the fog like
-      the surface below it)
-  - Order of the opaque batches:
-    - Before: nearest group first
-    - Now: farthest group first (the scene is recorded from back to front)
-    - Still merged by texture -> same number of draw calls
-  - Reason in the GPU: unknown
-  - Also gone without fog or without sorting, but that changes the look or costs about 20% fps
+- The fog unit of the GPU is not used:
+  - With it, parts of walls and floors went missing, you could see what is behind them (e.g.
+    MAP3, MAP38)
+  - Where it happened depended on:
+    - the glow
+    - the order of the batches
+    - switching the fog on and off
+  - Changing one of them only moved the errors to other places
+  - Without fog or without glow everything was fine
+  - Now: the vertex shader puts the distance into texture coordinate 1, texture unit 1 looks up
+    the fog in a texture (1024x8, alpha = how much of the color stays), the third texture combiner stage mixes the color with the fog color
+  - The texture holds what the fog unit made of the DS fog curve (its table: 128 entries indexed by the depth value) -> the fog looks the same
+  - Same fps as with the fog unit
+  - The glow gets a black fog (black adds nothing -> the glow fades into the fog like the surface below it)
 - Sprites are drawn after walls and floors: sorted among the walls, distant sprites flickered
 - The glow lies 1/16 map unit in front of the surface; closer, it went missing or showed errors
 - The glow is collected and drawn at the end; drawn in between, walls went missing

@@ -104,6 +104,7 @@ static C3D_RenderTarget*    tgt_bot = NULL;
 static DVLB_s*              vsh_dvlb = NULL;
 static shaderProgram_s      vsh_prog;
 static int                  uloc_proj = -1;
+static int                  uloc_fog = -1;          // fog coordinate per GL unit of distance
 
 static gxvtx_t*             vbuf = NULL;        // buffer of the current frame
 static gxvtx_t*             vbuf_base = NULL;   // GX_NUM_VBUFS buffers (the GPU may still be reading the previous frames)
@@ -144,8 +145,9 @@ static u32                  clear_color = 0x000000FF;
 static int                  fog_on = 0;
 static int                  fog_near = -1;
 static u32                  fog_color = 0;
-static C3D_FogLut           fog_lut;
-static int                  fog_lut_sent = 0;   // fog_lut is on the GPU (128 words, sent once per target)
+static C3D_Tex              fog_tex;            // fog texture (see BuildFogTexture)
+static int                  fog_tex_ok = 0;
+static float                fog_tex_scale = 1.0f;   // texture coordinate per GL unit of distance
 
 // ----------------------------------------------------------------------
 // Helper functions
@@ -207,27 +209,95 @@ static float DSFogAmount(float z, int nearparam)
     return v / 128.0f;
 }
 
-static void BuildFogLut(int nearparam)
+//
+// Fog
+// The fog unit of the GPU is not used: with it, parts of walls and floors went missing on the
+// real hardware (MAP3, MAP38, not in Azahar), depending on the glow, the order of the batches
+// and the fog switches. Instead the vertex shader puts the distance into texture coordinate 1,
+// texture unit 1 looks up the fog in a texture (alpha = how much of the color stays) and
+// the third texture combiner stage mixes the color with the fog color (SetupRecordState).
+//
+#define FOG_TEX_W   1024
+
+// The fog that the fog unit made of the DS fog curve at the distance z (GL units): its table had
+// 128 entries indexed by the depth value (1 = near, 0 = far), linearly interpolated, so the look
+// stays the same. t holds the 129 values at the depths 0, 1/128, ... 1.
+static float UnitFog(const float* t, float z)
 {
-    float data[256];
-    int i;
+    float d;
+    int k;
+
+    if(z <= GX_NEAR)
+        return t[128];
+
+    d = (GX_NEAR * (GX_FAR - z)) / (z * (GX_FAR - GX_NEAR)) * 128.0f;
+
+    if(d <= 0.0f)
+        return t[0];
+
+    k = (int)d;
+
+    if(k >= 128)
+        return t[128];
+
+    return t[k] + ((t[k + 1] - t[k]) * (d - (float)k));
+}
+
+static void BuildFogTexture(int nearparam)
+{
+    float t[129];
+    float range, last, diff;
+    u8* data;
+    int i, x, y;
 
     for(i = 0; i <= 128; i++)
     {
         float depth = (float)i / 128.0f;
-        // citro3d: depth 0 = far, 1 = near
         float z = (GX_FAR * GX_NEAR) / ((depth * (GX_FAR - GX_NEAR)) + GX_NEAR);
-        float t = 1.0f - DSFogAmount(z, nearparam);
 
-        if(i < 128)
-            data[i] = t;
-
-        if(i > 0)
-            data[127 + i] = t - data[i - 1];
+        t[i] = 1.0f - DSFogAmount(z, nearparam);
     }
 
-    FogLut_FromArray(&fog_lut, data);
-    fog_lut_sent = 0;
+    // the distance from which on the fog hardly changes (farther away the texture is clamped)
+    last = UnitFog(t, GX_FAR);
+
+    for(range = GX_FAR; range > 0.3f; range *= 0.97f)
+    {
+        diff = UnitFog(t, range * 0.97f) - last;
+
+        if(diff > 0.5f / 255.0f || diff < -0.5f / 255.0f)
+            break;
+    }
+
+    if(!fog_tex_ok)
+    {
+        if(!C3D_TexInit(&fog_tex, FOG_TEX_W, 8, GPU_A8))
+            return;
+
+        C3D_TexSetFilter(&fog_tex, GPU_LINEAR, GPU_LINEAR);
+        C3D_TexSetWrap(&fog_tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+        fog_tex_ok = 1;
+    }
+
+    data = (u8*)fog_tex.data;
+
+    for(x = 0; x < FOG_TEX_W; x++)
+    {
+        float z = ((float)x + 0.5f) / (float)FOG_TEX_W * range;
+        float f = UnitFog(t, z);
+        u8 a = (u8)((f < 0.0f ? 0.0f : (f > 1.0f ? 1.0f : f)) * 255.0f + 0.5f);
+
+        // 8x8 tiles, the texels of a tile in Morton order; all 8 rows are the same
+        for(y = 0; y < 8; y++)
+        {
+            int m = (x & 1) | ((y & 1) << 1) | ((x & 2) << 1) | ((y & 2) << 2) | ((x & 4) << 2) | ((y & 4) << 3);
+            data[(x >> 3) * 64 + m] = a;
+        }
+    }
+
+    GSPGPU_FlushDataCache(data, FOG_TEX_W * 8);
+    fog_tex_scale = 1.0f / range;
+    C3D_TexBind(1, &fog_tex);
 }
 
 static void NewPass(int target, int kind)
@@ -379,7 +449,7 @@ void GX_SetFog(rcolor color, int nearparam)
     if(nearparam != fog_near)
     {
         fog_near = nearparam;
-        BuildFogLut(nearparam);
+        BuildFogTexture(nearparam);
     }
 }
 
@@ -1163,7 +1233,7 @@ static int      st_blend = -1;
 static int      st_cull = -1;
 static int      st_depth = -1;
 static int      st_fog = -1;
-static int      st_fogcolor = -1;  // fog color that is set (valid while the fog is on)
+static int      st_fogcolor = -1;  // color of the fog stage (valid while the fog is on)
 static int      st_light = -1;
 static int      st_stage2 = -1;     // second texture combiner stage: 0 = passes the result on, 1 = lit sprites
 
@@ -1342,32 +1412,26 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
         }
 
         //
-        // The fog stays on in the whole 3D scene. Switched off and on again for the batches
-        // without fog (the glow), whole floor areas went missing on the real hardware (MAP3,
-        // MAP38). The glow (added, without fog) gets a black fog instead: black
-        // adds nothing, so the glow fades into the fog like the surface below it.
+        // Fog (see BuildFogTexture): the stage stays on in the whole 3D scene. The added
+        // batches without fog (the glow) get a black fog: black adds nothing, so the glow
+        // fades into the fog like the surface below it.
         //
-        key = fog_on ? 1 : 0;
+        key = (fog_on && fog_tex_ok) ? 1 : 0;
 
         if(st_fog != key)
         {
+            C3D_TexEnv* env = C3D_GetTexEnv(2);
+
+            C3D_TexEnvInit(env);
+
             if(key)
             {
-                C3D_FogGasMode(GPU_FOG, GPU_PLAIN_DENSITY, false);
+                // color * alpha of the fog texture + fog color * (1 - alpha)
+                C3D_TexEnvSrc(env, C3D_RGB, GPU_PREVIOUS, GPU_CONSTANT, GPU_TEXTURE1);
+                C3D_TexEnvOpRgb(env, GPU_TEVOP_RGB_SRC_COLOR, GPU_TEVOP_RGB_SRC_COLOR, GPU_TEVOP_RGB_SRC_ALPHA);
+                C3D_TexEnvFunc(env, C3D_RGB, GPU_INTERPOLATE);
+                C3D_FVUnifSet(GPU_VERTEX_SHADER, uloc_fog, fog_tex_scale, 0.0f, 0.0f, 0.0f);
                 st_fogcolor = -1;
-
-                // The table stays on the GPU when the fog is switched off and on again
-                // (between the passes). Binding it marks it for sending again (128 words),
-                // so it is only bound once per frame.
-                if(!fog_lut_sent)
-                {
-                    C3D_FogLutBind(&fog_lut);
-                    fog_lut_sent = 1;
-                }
-            }
-            else
-            {
-                C3D_FogGasMode(GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
             }
 
             st_fog = key;
@@ -1379,7 +1443,7 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
 
             if(st_fogcolor != color)
             {
-                C3D_FogColor((u32)color);
+                C3D_TexEnvColor(C3D_GetTexEnv(2), 0xFF000000 | (u32)color);
                 st_fogcolor = color;
             }
         }
@@ -1400,7 +1464,7 @@ static void SetupRecordState(const gxrec_t* r, const gxpass_t* p)
 
         if(st_fog != STATE_2D)
         {
-            C3D_FogGasMode(GPU_NO_FOG, GPU_PLAIN_DENSITY, false);
+            C3D_TexEnvInit(C3D_GetTexEnv(2));   // no fog
             st_fog = STATE_2D;
         }
     }
@@ -1513,19 +1577,18 @@ static void SortRuns(int n)
         {
             //
             // The scene is recorded from the back to the front. The groups of equal state are
-            // drawn in the order of their first batch, the farthest group first, and inside a
-            // group in the recorded order. The order does not depend on the texture pointer
-            // (it changes with every load). Going through the run from the front gives exactly
-            // this order: a group starts when its first batch is met, and its batches come in
-            // rising order, so no sort is needed. The nearest group first (the other way round)
-            // made floors near the camera go missing on the real hardware (MAP3, MAP38).
+            // drawn in the order of their latest batch, the nearest group first, and inside a
+            // group the latest batch first. The order does not depend on the texture pointer
+            // (it changes with every load). Going through the run from the back gives exactly
+            // this order: a group starts when its latest batch is met, and its batches come
+            // in falling order, so no sort is needed.
             //
             int ngroups = 0;
             int g, pos;
 
             stamp++;
 
-            for(k = i; k < j; k++)
+            for(k = j - 1; k >= i; k--)
             {
                 int ri = order[k];
                 u32 h = GroupSlot(rec_key[ri]);
@@ -1670,7 +1733,6 @@ static void ReplayTarget(C3D_RenderTarget* target, int eye)
         GXDiag("C3D_FrameDrawOn failed");
 
     st_valid = 0;
-    fog_lut_sent = 0;
 
     for(k = 0; k < ndraws; k++)
     {
@@ -1696,7 +1758,6 @@ static void DrawTarget(C3D_RenderTarget* target, int id, int eye)
         GXDiag("C3D_FrameDrawOn failed");
 
     st_valid = 0;
-    fog_lut_sent = 0;
     ndraws = 0;
 
     for(pi = 0; pi < npasses; pi++)
@@ -2003,6 +2064,7 @@ void GX_Init(void)
     C3D_BindProgram(&vsh_prog);
 
     uloc_proj = shaderInstanceGetUniformLocation(vsh_prog.vertexShader, "projection");
+    uloc_fog = shaderInstanceGetUniformLocation(vsh_prog.vertexShader, "fogparam");
 
     attr = C3D_GetAttrInfo();
     AttrInfo_Init(attr);
