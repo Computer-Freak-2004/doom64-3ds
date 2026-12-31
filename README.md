@@ -15,6 +15,12 @@ This port was created with AI assistance: the code was written by Claude Sonnet/
 The code is only syntax-checked in the AI's workspace.
 I compile it in WSL and give test results with logs, screenshots and crash dumps.
 
+## Universal-DB
+
+This port is also available on [Universal-DB](https://db.universal-team.net/3ds/doom-64-3ds), so you can install and update it with Universal-Updater. You still need the zip from the latest release for WadGen: follow the Quick Start section, but skip steps 3 and 4.
+
+To install the 3DSX in the same place as the manual installation (`/3ds/doom64/` instead of `/3ds/`), turn on *Settings > Directory settings... > Put 3DSX files in folder* in Universal-Updater.
+
 ## Quick Start
 
 1. Download the zip from the latest release.
