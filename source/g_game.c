@@ -585,8 +585,8 @@ void G_PlayerReborn(int player)
     memcpy(pammo, players[player].ammo, sizeof(int)*NUMAMMO);
     memcpy(pmaxammo, players[player].maxammo, sizeof(int)*NUMAMMO);
 
-    backpack = players[player].backpack;
     artifacts = players[player].artifacts;
+    backpack = players[player].backpack;
     killcount = players[player].killcount;
     itemcount = players[player].itemcount;
     secretcount = players[player].secretcount;
@@ -612,8 +612,11 @@ void G_PlayerReborn(int player)
     p->ammo[am_clip] = 50;
     p->recoilpitch = 0;
     
+    // the demon keys and the backpack stay after dying (as in Doom64EX); with the backpack
+    // the maximum ammo stays doubled too (before, only the flag stayed, so the maximum was
+    // normal and the next backpack did not double it)
     for(i = 0; i < NUMAMMO; i++)
-        p->maxammo[i] = maxammo[i];
+        p->maxammo[i] = backpack ? maxammo[i] * 2 : maxammo[i];
 
     p->artifacts = artifacts;
     p->backpack = backpack;
@@ -1026,9 +1029,15 @@ void G_InitNew(skill_t skill, int map)
     if(skill > sk_nightmare)
         skill = sk_nightmare;
     
-    // force players to be initialized upon first level load
+    // force players to be initialized upon first level load. G_PlayerReborn keeps the
+    // demon keys and the backpack (they stay after dying), so a new game clears them here
+    // (otherwise they came along from a loaded save)
     for(i = 0; i < MAXPLAYERS; i++)
+    {
         players[i].playerstate = PST_REBORN;
+        players[i].artifacts = 0;
+        players[i].backpack = false;
+    }
     
     usergame		= true;				// will be set false if a demo
     paused			= false;

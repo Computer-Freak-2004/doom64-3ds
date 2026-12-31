@@ -4,6 +4,8 @@
 
 - Bugfixes
   - The sky is drawn behind the walls in 3D (it looked like it was in front of them)
+  - A new game no longer keeps the demon keys and the backpack of a loaded save
+  - After dying with a backpack, the maximum ammo stays doubled (it was reset, and a new backpack did not double it again)
 
 ## v1.1 - The Lost Levels and performance improvements
 
