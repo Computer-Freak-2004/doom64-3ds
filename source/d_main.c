@@ -1079,6 +1079,53 @@ static void Credits_Image(const char* name, int x, int y, int alpha)
 }
 
 //
+// Credits_Fans
+// Third page: the people behind Doom64 EX (as in wadgen/Content/FANCRED.PNG) and the
+// 3DS port, as text, so the WADs made with 1.0 keep working. Role NULL: one more name.
+//
+
+static const char* const fancred[][2] =
+{
+    { "Programming",        "Samuel Villarreal" },
+    { "Config System",      "Paul Brook" },
+    { "Additional Code",    "Lee Killough" },
+    { NULL,                 "James Haley" },
+    { "Linux Support",      "Urchlay B.Watson" },
+    { "Network System",     "Simon Howard" },
+    { "Special Thanks",     "Adam Gashlin" },
+    { NULL,                 "Josh V." },
+    { NULL,                 "Elbryan42" },
+    { NULL,                 "Doomworld.com" },
+    { NULL,                 "Andrew Apted" },
+    { "3DS Port",           "Computer-Freak-2004" },
+    { NULL,                 "Claude" }
+};
+
+#define NUMFANCRED  ((int)(sizeof(fancred) / sizeof(fancred[0])))
+
+static void Credits_Fans(void)
+{
+    int i;
+    int y = 17;     // the 158 pixels high list centered (192 high pass)
+    int a1 = (cred_alpha1 * 31) / 255;
+    int a2 = (cred_alpha2 * 31) / 255;
+
+    GX_SetClearColor(0);
+
+    for(i = 0; i < NUMFANCRED; i++)
+    {
+        if(i > 0)
+            y += fancred[i][0] ? 15 : 10;
+
+        if(fancred[i][0] && a1 > 0)
+            ST_DrawMessage(-20, y, ARGB16(a1, 24, 24, 24), fancred[i][0]);
+
+        if(a2 > 0)
+            ST_DrawMessage(140, y, ARGB16(a2, 24, 24, 24), fancred[i][1]);
+    }
+}
+
+//
 // Credits_Drawer
 //
 
@@ -1100,6 +1147,8 @@ static void Credits_Drawer(void)
         Credits_Image("IDCRED1", 42, 0, cred_alpha1);
         Credits_Image("IDCRED2", 6, 20, cred_alpha2);
     }
+    else if(cred_next == 2)
+        Credits_Fans();
     else
     {
         // dark gray background
@@ -1124,12 +1173,13 @@ static void Credits_Drawer(void)
 //
 // Credits_Ticker
 // Same timing as the N64 game: fade in both images, hold for 6 seconds, fade out,
-// first the id logo, then the Midway logo. A button press ends it (GS_SKIPPABLE).
+// first the id logo, then the Midway logo, then the fan credits (roles, then names).
+// A button press ends it (GS_SKIPPABLE).
 //
 
 static int Credits_Ticker(void)
 {
-    if(cred_next >= 2)
+    if(cred_next >= 3)
         return 1;
 
     if(cred_step == 0)

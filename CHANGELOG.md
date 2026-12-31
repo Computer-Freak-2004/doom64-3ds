@@ -12,7 +12,7 @@
   - "You found a secret area!" and the new "You found a secret item!" are shown in yellow on their own line, other messages below them (as in the remaster)
   - Lightning brightens the sky more
   - Debug menu: show messages for all toggles
-
+  - The credits have a new page with the Doom64 EX fan credits and the 3DS port
 
 ## v1.1 - The Lost Levels and performance improvements
 
