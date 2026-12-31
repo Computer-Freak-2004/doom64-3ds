@@ -1097,7 +1097,7 @@ static const char* const fancred[][2] =
     { NULL,                 "Elbryan42" },
     { NULL,                 "Doomworld.com" },
     { NULL,                 "Andrew Apted" },
-    { "3DS Port",           "Computer-Freak-2004" },
+    { "3DS Port",           "Computer_Freak_2004" },
     { NULL,                 "Claude" }
 };
 

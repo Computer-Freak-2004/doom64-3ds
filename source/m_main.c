@@ -61,6 +61,7 @@ extern int p_noendfade;          // p_tick.c
 int m_runstate = 0;             // toggle mode: running is switched on (saved)
 int m_padturn = 0;              // Circle Pad: 0 = forward/back and strafe, 1 = forward/back and turn
 int m_deadzone = 8;             // Circle Pad deadzone, slider 0..M_SLIDERMAX (8 = 15 of about 155, see n3ds.c)
+int m_cdeadzone = 8;            // C-Stick deadzone, like m_deadzone
 int m_gyro = 0;                 // gyro aiming: 0 = Off, 1 = On (see n3ds.c)
 int m_gyrostrength = 16;        // gyro aiming strength, slider 0..M_SLIDERMAX: low to high
 int m_gyroaxis = 1;             // only in the settings file: gyro axis for turning, 0 = x, 1 = y, 2 = z
@@ -209,6 +210,7 @@ static const struct { const char* name; int* var; int def; int max; } m_settings
     { "runstate",    &m_runstate,      0, 1 },
     { "padturn",     &m_padturn,       0, 1 },
     { "deadzone",    &m_deadzone,      8, M_SLIDERMAX },
+    { "cdeadzone",   &m_cdeadzone,     8, M_SLIDERMAX },
     { "gyroon",      &m_gyro,          0, 1 },
     { "gyrostrength", &m_gyrostrength, 16, M_SLIDERMAX },
     { "gyroaxis",    &m_gyroaxis,      1, 2 },
@@ -395,6 +397,7 @@ enum
     menu_runmode,
     menu_padmode,
     menu_deadzone,
+    menu_cdeadzone,
     menu_gyro,
     menu_remap,
     menu_ctrldefault,
@@ -439,7 +442,7 @@ enum
 #define MENU_DISPLAY        menu_brightness
 #define MENU_VOLUME         menu_musicvolume
 #define MENU_CONTROLS       menu_turnspeed
-#define NUM_CONTROLS_ITEMS  8
+#define NUM_CONTROLS_ITEMS  9
 #define MENU_BUTTONS        menu_bind_fire
 #define NUM_BUTTONS_ITEMS   11
 #define MENU_SKILL          menu_skbaby
@@ -500,6 +503,7 @@ static menuitem_t menulist[NUM_MENU_ITEMS] =
     { "Run Mode:", 16, 46 },
     { "Pad Mode:", 16, 61 },
     { "Pad Deadzone", 16, 66 },
+    { "C-Stick Deadzone", 16, 69 },
     { "Gyro Aim:", 16, 72 },
     { "Remap Buttons", 16, 98 },
     { "Default", 16, 128 },
@@ -838,9 +842,9 @@ static int M_SliderVisible(int i, int listtop, int listbottom)
 static void M_ControlsDrawer(void)
 {
     static const char* const values[] = { "Toggle", "Hold", "Turn", "Strafe", "On", "Off" };
-    // Turn Speed, Pad Deadzone and Gyro have a slider below them
-    static const int rowy[] = { 0, 36, 54, 72, 108, 152, 178, 196 };
-    static const int rowh[] = { 34, 16, 16, 34, 34, 16, 16, 16 };
+    // Turn Speed, the two deadzones and Gyro have a slider below them
+    static const int rowy[] = { 0, 36, 54, 72, 108, 144, 188, 214, 232 };
+    static const int rowh[] = { 34, 16, 16, 34, 34, 34, 16, 16, 16 };
     int i;
     int x;
     int width = 110;        // the slider
@@ -899,6 +903,10 @@ static void M_ControlsDrawer(void)
         case menu_deadzone:
             if(slider)
                 M_DrawSlider(item, m_deadzone);
+            break;
+        case menu_cdeadzone:
+            if(slider)
+                M_DrawSlider(item, m_cdeadzone);
             break;
         case menu_gyro:
             // On/Off (A) and the strength as a slider below (Left/Right)
@@ -1159,6 +1167,7 @@ void M_Ticker(void)
         case menu_runmode:     m_runtoggle ^= 1; break;
         case menu_padmode:     m_padturn ^= 1; break;
         case menu_deadzone:    m_deadzone = M_Slide(m_deadzone, dir); break;
+        case menu_cdeadzone:   m_cdeadzone = M_Slide(m_cdeadzone, dir); break;
         case menu_gyro:        m_gyrostrength = M_Slide(m_gyrostrength, dir); break;
         default: handled = 0; break;
         }
@@ -1443,7 +1452,7 @@ void M_Ticker(void)
             S_StartSound(NULL, sfx_switch2);
             break;
         case menu_ctrldefault:
-            m_turnspeed = 24; m_runtoggle = 1; m_padturn = 0; m_deadzone = 8; m_gyro = 0; m_gyrostrength = 16;
+            m_turnspeed = 24; m_runtoggle = 1; m_padturn = 0; m_deadzone = 8; m_cdeadzone = 8; m_gyro = 0; m_gyrostrength = 16;
             M_ResetBindings();
             S_StartSound(NULL, sfx_switch2);
             M_ApplySettings();

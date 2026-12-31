@@ -119,6 +119,7 @@ All 2D graphics (HUD, weapon, menus, logos, loading image) are rendered at their
 
 - *Pad Mode* sets what the Circle Pad does when pressing left/right: strafe or turn (for the Old 3DS without C-Stick)
 - *Pad Deadzone*: how far the Circle Pad must be pushed before it moves the player (helps against stick drift)
+- *C-Stick Deadzone*: the same for the C-Stick (New 3DS)
 - *Gyro Aim*: turning the console turns the view while the gyro button is held. A toggles it on and off, Left/Right sets the strength. Without a gyro button it's always on.
 
 Fire, use, run, strafe left/right, next/previous weapon, map zoom and the gyro button can be reassigned with *Remap Buttons*:
