@@ -10,6 +10,7 @@
 #include "d_englsh.h"
 #include "s_sound.h"
 #include "p_spec.h"
+#include "st_main.h"
 
 
 // a weapon is found with two clip loads,
@@ -701,7 +702,12 @@ void P_TouchSpecialThing(mobj_t* special, mobj_t* toucher)
 			player->itemcount++;
 
 		if(special->flags & MF_COUNTSECRET)
+		{
 			player->secretcount++;
+
+			if(player == &players[consoleplayer])
+				ST_FoundSecret(FOUNDSECRETITEM);
+		}
 
 		P_RemoveMobj(special);
 		player->bonuscount += BONUSADD;

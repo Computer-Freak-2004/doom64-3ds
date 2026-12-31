@@ -4,6 +4,7 @@
 #include "doomtype.h"
 
 void ST_ClearMessage(void);
+void ST_FoundSecret(const char* msg);
 void ST_Ticker(void);
 void ST_Drawer(void);
 void ST_DrawScreenFade(rcolor color, int alpha);

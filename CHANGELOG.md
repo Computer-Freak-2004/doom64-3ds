@@ -3,9 +3,14 @@
 ## Unreleased
 
 - Bugfixes
-  - The sky is drawn behind the walls in 3D (it looked like it was in front of them)
+  - The sky is drawn behind the walls in 3D (it looked like it was in front of them, #3)
   - A new game no longer keeps the demon keys and the backpack of a loaded save
   - After dying with a backpack, the maximum ammo stays doubled (it was reset, and a new backpack did not double it again)
+- Display
+  - The map shows everything that needs a key in the color of the key (not only doors)
+  - "You found a secret area!" and the new "You found a secret item!" are shown in yellow on their own line, other messages below them (as in the remaster)
+  - Lightning brightens the sky more
+
 
 ## v1.1 - The Lost Levels and performance improvements
 
@@ -14,7 +19,7 @@
 - Display
   - Sprites are lit like on the N64 and get brighter in blinking light (example: demon key in level 30)
   - Light, sky and fog colors use 24-bit colors instead of 15-bit (smoother gradients)
-  - The touch button for the map is labeled "MAP" instead of "M"
+  - The touch button for the map is labeled "MAP" instead of "M" (#2)
   - The finale text is now centered (it was a bit too far right)
 - Performance
   - Faster BSP culling, especially with 3D

@@ -13,6 +13,7 @@
 #include "sounds.h"
 #include "sc_main.h"
 #include "p_spec.h"
+#include "st_main.h"
 
 short globalint = 0;
 static byte tryopentype[3];
@@ -1813,8 +1814,12 @@ void P_PlayerInSpecialSector(player_t* player)
     if(sector->flags & MS_SECRET)
     {
         player->secretcount++;
-        player->message = FOUNDSECRET;	//villsa
-        player->messagepic = 40;
+
+        // its own yellow line, not player->message: an item picked up in the same tic
+        // would otherwise lose its message
+        if(player == &players[consoleplayer])
+            ST_FoundSecret(FOUNDSECRET);
+
         sector->flags &= ~MS_SECRET;
     }
     

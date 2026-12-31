@@ -188,18 +188,20 @@ static void AM_DoFollowPlayer(void)
 
 //
 // AM_SpecialColor
-// Doors get their own colors (key doors by key), other specials stay yellow.
+// Everything that needs a key gets the color of the key (doors, switches and other lines),
+// other doors their own color, other specials stay yellow.
 //
 
 static int AM_SpecialColor(int special)
 {
+    if(special & MLU_BLUE)   return 8;
+    if(special & MLU_YELLOW) return 9;
+    if(special & MLU_RED)    return 10;
+
     switch(SPECIALMASK(special))
     {
     case 1: case 2: case 3: case 4: case 16:
     case 108: case 109: case 110: case 117: case 118:
-        if(special & MLU_BLUE)   return 8;
-        if(special & MLU_YELLOW) return 9;
-        if(special & MLU_RED)    return 10;
         return 7;
     }
 
@@ -452,9 +454,9 @@ void AM_Start(void)
     I_SetSubPalette(5, 0xCC, 0xCC, 0x00);
     I_SetSubPalette(6, 0x33, 0x73, 0xB3);
     I_SetSubPalette(7, 0xFF, 0x80, 0x00);   // door
-    I_SetSubPalette(8, 0x40, 0x80, 0xFF);   // blue key door
-    I_SetSubPalette(9, 0xFF, 0xE0, 0x00);   // yellow key door
-    I_SetSubPalette(10, 0xFF, 0x30, 0x30);  // red key door
+    I_SetSubPalette(8, 0x40, 0x80, 0xFF);   // needs the blue key (doors, switches, ...)
+    I_SetSubPalette(9, 0xFF, 0xFF, 0x00);   // needs the yellow key (brighter than the other specials)
+    I_SetSubPalette(10, 0xFF, 0x30, 0x30);  // needs the red key
     
     stopped = false;
     automapactive = false;

@@ -60,6 +60,13 @@ static byte         st_flashalpha;
 static int          st_msgtic = 0;
 static int          st_msgalpha = 0xf0;
 static char*        st_msg = NULL;
+
+// "You found a secret area!" and "You found a secret item!" have their own line in yellow
+// at the top (as in the remaster), so that a message that comes right after them (like the
+// item that was picked up) does not replace them
+static const char*  st_secretmsg = FOUNDSECRET;
+static int          st_secrettic = 0;
+static int          st_secretalpha = 0;
 static int          lump_bfontnum;
 static lumpinfo_t*  lump_bfont;
 static short*       lump_sfont;
@@ -128,6 +135,21 @@ void ST_ClearMessage(void)
     st_msg = NULL;
 }
 
+static void ST_ClearSecretMessage(void)
+{
+    st_secrettic = 0;
+    st_secretalpha = 0;
+}
+
+// Shows msg in the yellow line (a secret area from P_PlayerInSpecialSector, a secret item
+// from P_TouchSpecialThing)
+void ST_FoundSecret(const char* msg)
+{
+    st_secretmsg = msg;
+    st_secrettic = 0;
+    st_secretalpha = 0xf0;
+}
+
 //
 // ST_Ticker
 //
@@ -180,6 +202,17 @@ void ST_Ticker(void)
         ST_ClearMessage();
         st_msg = plyr->message;
         plyr->message = NULL;
+    }
+
+    if(st_secretalpha > 0)
+    {
+        st_secrettic++;
+
+        if(st_secrettic >= ST_MSGFADESTART)
+            st_secretalpha = MAX((st_secretalpha - ST_MSGFADETIME), 0);
+
+        if(st_secrettic >= ST_MSGTIMEOUT)
+            ST_ClearSecretMessage();
     }
     
     if(st_msg || plyr->messagepic >= 0)
@@ -389,16 +422,19 @@ void ST_Drawer(void)
 
     GX_Begin2DTopLeft();
 
-    // messages
-    if(st_msg && m_showmessages)
+    // messages: a found secret in yellow at the top, the other messages below it
+    if(m_showmessages)
     {
-        int alpha = (st_msgalpha >> 3);
+        int y = 10;
 
-        if(alpha > 0)
+        if((st_secretalpha >> 3) > 0)
         {
-            ST_DrawMessage(10, 10,
-                ARGB16(alpha, 31, 31, 31), st_msg);
+            ST_DrawMessage(10, y, ARGB16((st_secretalpha >> 3), 31, 31, 0), st_secretmsg);
+            y += 10;
         }
+
+        if(st_msg && (st_msgalpha >> 3) > 0)
+            ST_DrawMessage(10, y, ARGB16((st_msgalpha >> 3), 31, 31, 31), st_msg);
     }
 
     if(!automapactive && !menuactive && m_showstatusbar)
@@ -1063,5 +1099,6 @@ void ST_Init(void)
     // setup hud messages
     
     ST_ClearMessage();
+    ST_ClearSecretMessage();
 }
 

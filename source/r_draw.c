@@ -1659,20 +1659,28 @@ static void R_DrawSkyPic(int lump, int yoffset)
 //
 // R_CloudThunder
 //
-// With reduced flashing the sky does not flicker 6 times; instead it brightens softly once
-// per lightning (lightning_soft counts the tics down, see R_LightningAmount).
+// A lightning flickers the sky 6 times (lightning_flash is on or off). With reduced flashing
+// it brightens softly once instead (lightning_soft counts the tics down). Both only change
+// the color the clouds are drawn with (see R_LightningAmount and R_SkyColor).
 //
 
 #define LIGHTNING_TICS      20      // length of the soft brightening
 #define LIGHTNING_RISE      5       // tics up to the brightest point
-#define LIGHTNING_PEAK      0x11    // brightest point (8 bit), like one flicker of the original
+#define LIGHTNING_PEAK      0x30    // brightest point (8 bit, the original added 0x11, too weak here)
 
 static int lightning_soft = 0;
+static dboolean lightning_flash = false;
 
 // How much the sky is brightened now (8 bit, 0 = not at all)
 static int R_LightningAmount(void)
 {
     int elapsed = LIGHTNING_TICS - lightning_soft;
+
+    if(!(sky->flags & SKF_THUNDER))
+        return 0;
+
+    if(!m_reduceflash)
+        return lightning_flash ? LIGHTNING_PEAK : 0;
 
     if(lightning_soft <= 0)
         return 0;
@@ -1724,23 +1732,13 @@ static void R_CloudThunder(void)
         int rand = (M_Random() & 7);
         thunderCounter = (((rand << 4) - rand) << 2) + 60;
         lightningCounter = 0;
+        lightning_flash = false;
         return;
     }
     
-    // the lightning flickers the sky (with reduced flashing it brightens softly instead)
-    if(!m_reduceflash)
-    {
-        if((lightningCounter & 1) == 0)
-        {
-            sky->skycolor[0] += RGB24(0x11, 0x11, 0);
-            sky->skycolor[2] += RGB24(0x11, 0x11, 0);
-        }
-        else
-        {
-            sky->skycolor[0] -= RGB24(0x11, 0x11, 0);
-            sky->skycolor[2] -= RGB24(0x11, 0x11, 0);
-        }
-    }
+    // the lightning flickers the sky: on, off, on, ... (with reduced flashing it brightens
+    // softly instead, see R_LightningAmount)
+    lightning_flash = ((lightningCounter & 1) == 0);
     
     thunderCounter = (M_Random() & 7) + 1;	// Do short delay loops for lightning flickers
     lightningCounter++;
