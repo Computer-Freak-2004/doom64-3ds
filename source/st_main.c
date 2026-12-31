@@ -143,6 +143,13 @@ static void ST_ClearSecretMessage(void)
 
 // Shows msg in the yellow line (a secret area from P_PlayerInSpecialSector, a secret item
 // from P_TouchSpecialThing)
+// shows a message right away, also while a menu pauses the game
+void ST_ShowMessage(char* msg)
+{
+    ST_ClearMessage();
+    st_msg = msg;
+}
+
 void ST_FoundSecret(const char* msg)
 {
     st_secretmsg = msg;
@@ -417,9 +424,6 @@ void ST_Drawer(void)
     if(demoplayback)
         return;
 
-    if(plyr->cheats & CF_NOCLIP)
-        return;
-
     GX_Begin2DTopLeft();
 
     // messages: a found secret in yellow at the top, the other messages below it
@@ -436,6 +440,10 @@ void ST_Drawer(void)
         if(st_msg && (st_msgalpha >> 3) > 0)
             ST_DrawMessage(10, y, ARGB16((st_msgalpha >> 3), 31, 31, 31), st_msg);
     }
+
+    // no clip: only the messages
+    if(plyr->cheats & CF_NOCLIP)
+        return;
 
     if(!automapactive && !menuactive && m_showstatusbar)
     {

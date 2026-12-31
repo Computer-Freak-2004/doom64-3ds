@@ -187,6 +187,15 @@
 #define STSTR_NCON		"No Clipping Mode ON"
 #define STSTR_NCOFF		"No Clipping Mode OFF"
 
+#define STSTR_DEVON		"Developer Mode ON"
+#define STSTR_DEVOFF	"Developer Mode OFF"
+
+#define STSTR_MAPON		"Full Map Mode ON"
+#define STSTR_MAPOFF	"Full Map Mode OFF"
+
+#define STSTR_LOCKON	"Frozen Monster Mode ON"
+#define STSTR_LOCKOFF	"Frozen Monster Mode OFF"
+
 
 //
 // Character cast strings F_FINALE.C

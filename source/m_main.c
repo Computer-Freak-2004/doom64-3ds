@@ -8,6 +8,7 @@
 #include "st_main.h"
 #include "r_local.h"
 #include "g_game.h"
+#include "d_englsh.h"
 
 typedef struct
 {
@@ -1467,23 +1468,20 @@ void M_Ticker(void)
             break;
         case menu_godmode:
             S_StartSound(NULL, sfx_switch2);
-            if(p->cheats & CF_GODMODE)
-                p->cheats &= ~CF_GODMODE;
-            else
-                p->cheats |= CF_GODMODE;
+            p->cheats ^= CF_GODMODE;
+            ST_ShowMessage((p->cheats & CF_GODMODE) ? STSTR_DQDON : STSTR_DQDOFF);
             break;
         case menu_noclip:
             S_StartSound(NULL, sfx_switch2);
-            if(p->cheats & CF_NOCLIP)
-                p->cheats &= ~CF_NOCLIP;
-            else
-                p->cheats |= CF_NOCLIP;
+            p->cheats ^= CF_NOCLIP;
+            ST_ShowMessage((p->cheats & CF_NOCLIP) ? STSTR_NCON : STSTR_NCOFF);
             break;
         case menu_allkeys:
             for(i = 0; i < NUMCARDS; i++)
                 p->cards[i] = true;
 
             showfullitemvalue[0] = true;
+            ST_ShowMessage(STSTR_KFAADDED);
             break;
         case menu_allweapons:
             S_StartSound(NULL, sfx_switch2);
@@ -1505,18 +1503,22 @@ void M_Ticker(void)
             p->artifacts |= (1<<ART_FAST) | (1<<ART_DOUBLE) | (1<<ART_TRIPLE);
 
             showfullitemvalue[1] = true;
+            ST_ShowMessage(STSTR_FAADDED);
             break;
         case menu_mapall:
             S_StartSound(NULL, sfx_switch2);
             amCheating ^= 2;
+            ST_ShowMessage((amCheating & 2) ? STSTR_MAPON : STSTR_MAPOFF);
             break;
         case menu_lockmonsters:
             S_StartSound(NULL, sfx_switch2);
             lockmonsters ^= 1;
+            ST_ShowMessage(lockmonsters ? STSTR_LOCKON : STSTR_LOCKOFF);
             break;
         case menu_devmode:
             S_StartSound(NULL, sfx_switch2);
             devparm ^= 1;
+            ST_ShowMessage(devparm ? STSTR_DEVON : STSTR_DEVOFF);
             break;
         default:
             break;

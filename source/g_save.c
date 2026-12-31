@@ -1166,6 +1166,11 @@ static void RestoreState(void)
 
                 *mp = NULL;
                 P_SetTarget(mp, target);
+
+                // fade and explode need their object: it was not saved
+                // (a laser marker or an object that was being removed)
+                if(!target)
+                    P_RemoveThinker(ttab[i]);
             }
         }
     }
